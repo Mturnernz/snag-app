@@ -4,7 +4,7 @@ import { pastSetup, reachPassword } from './welcome';
 // Coming back to the tab must not look like signing in.
 //
 // This is the regression test for a bug reported from a phone: on step three of
-// the House walkthrough, "Take a photo of the rating plate" opened the camera,
+// the House walkthrough (Snag Home's now, with its own copy of this spec), "Take a photo of the rating plate" opened the camera,
 // and coming back landed on the List tab with the photo gone.
 //
 // Nothing to do with the camera. auth-js calls `_recoverAndRefresh` whenever a
@@ -66,30 +66,6 @@ async function leaveAndComeBack(page: Page) {
   // is the failure this is watching for.
   await page.waitForTimeout(3_000);
 }
-
-test('the walkthrough survives the tab going away and coming back', async ({ page }) => {
-  await signIn(page);
-
-  await page.getByText('House', { exact: true }).first().click();
-  // The House tab is a grid of rooms, and a room's + is on its own page. The
-  // grid may be showing only the rooms with something recorded, so ask for
-  // all of them when that choice is offered.
-  const allRooms = page.getByRole('radio', { name: 'All rooms' });
-  if (await allRooms.count()) await allRooms.click();
-  await page.getByRole('button', { name: 'Open Kitchen' }).click();
-  await page.getByLabel('Add something to Kitchen').click();
-  // The walkthrough opens on the photo now, which is the step the original
-  // report came from: the camera is what sends the tab away.
-  await expect(page.getByText('Photograph the label')).toBeVisible({ timeout: 30_000 });
-
-  await leaveAndComeBack(page);
-
-  // Both halves of the bug: the sheet is still on the photo step, and the
-  // unmount that took the whole sheet did not happen.
-  await expect(page.getByText('Photograph the label')).toBeVisible();
-  // The navigator must not have fallen back to its initial route.
-  await expect(page.getByLabel('Capture a new job')).toBeHidden();
-});
 
 test('a typed snag is not lost when the tab comes back', async ({ page }) => {
   await signIn(page);

@@ -92,7 +92,7 @@ export default function TermsPage() {
 
       <h2>Figures</h2>
       <p>
-        Totals on the Projects tab are arithmetic on the prices, bills and payments you enter.
+        Totals in Snag Projects are arithmetic on the prices, bills and payments you enter.
         They are a record to help you keep track, not accounting, tax or financial advice, and
         they are only as right as what was typed in.
       </p>

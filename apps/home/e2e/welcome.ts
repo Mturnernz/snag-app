@@ -27,3 +27,25 @@ export async function reachPassword(page: Page, email: string, path = '/') {
   await page.getByText('Continue', { exact: true }).click();
   await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
 }
+
+/**
+ * Past anything setup has still to show this account, onto the first tab.
+ *
+ * A step added after the account was set up — the tour, October 2026 — is
+ * shown once as a catch-up (*Welcome to Snag Home*, then the step) before the app. A
+ * person skips it; so does this, which also marks it seen, so later runs go
+ * straight to the list. Waits on whichever comes first, because which one
+ * comes depends on what the shared account has already been shown.
+ */
+export async function pastSetup(page: Page) {
+  const list = page.getByLabel('Add something to the house');
+  const catchUp = page.getByText('Welcome to Snag Home', { exact: true });
+  const tour = page.getByText('How Snag Home works', { exact: true });
+  await expect(list.or(catchUp).or(tour)).toBeVisible({ timeout: 90_000 });
+  if (await catchUp.isVisible()) {
+    await page.getByText('Continue', { exact: true }).click();
+    await expect(tour).toBeVisible();
+  }
+  if (await tour.isVisible()) await page.getByText('Skip', { exact: true }).click();
+  await expect(list).toBeVisible({ timeout: 90_000 });
+}

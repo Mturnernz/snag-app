@@ -24,10 +24,8 @@ const mock_getMyOrphanFilePaths = jest.fn().mockResolvedValue([]);
 const mock_deleteStoredFiles = jest.fn().mockResolvedValue(undefined);
 const mock_getMyAccountDeletions = jest.fn().mockResolvedValue([]);
 const mock_signOut = jest.fn().mockResolvedValue({ forced: false });
-const mock_getAllProjects = jest.fn().mockResolvedValue([]);
 const mock_getSnags = jest.fn().mockResolvedValue([]);
 
-const mock_setProjectsEnabled = jest.fn().mockResolvedValue(undefined);
 const mock_getMyData = jest.fn();
 const mock_saveFile = jest.fn().mockResolvedValue({ path: null });
 jest.mock('@snag/app-core/lib/download', () => ({ saveFile: (...a: unknown[]) => mock_saveFile(...a) }));
@@ -39,8 +37,6 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   getMyAccountDeletions: (...a: unknown[]) => mock_getMyAccountDeletions(...a),
   signOut: (...a: unknown[]) => mock_signOut(...a),
   upsertProfile: jest.fn().mockResolvedValue(undefined),
-  setProjectsEnabled: (...a: unknown[]) => mock_setProjectsEnabled(...a),
-  getAllProjects: (...a: unknown[]) => mock_getAllProjects(...a),
   getSnags: (...a: unknown[]) => mock_getSnags(...a),
 }));
 jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
@@ -97,7 +93,6 @@ beforeEach(() => {
   mock_deleteMyAccount.mockResolvedValue(undefined);
   mock_getMyAccountDeletions.mockResolvedValue([]);
   mock_signOut.mockResolvedValue({ forced: false });
-  mock_getAllProjects.mockResolvedValue([]);
   mock_getSnags.mockResolvedValue([]);
   mock_getMyData.mockResolvedValue({ exported_at: '2026-09-28T01:00:00Z', snags: [{ id: 's1' }] });
   mock_saveFile.mockResolvedValue({ path: null });
@@ -249,18 +244,11 @@ describe('downloading your data', () => {
 });
 
 describe('worth finishing', () => {
-  const project = (over: Record<string, unknown> = {}) => ({
-    id: 'p1', householdId: 'h', propertyId: 'prop', name: 'Downstairs laundry',
-    summary: null, status: 'underway',
-    startedOn: null, targetOn: null, finishedOn: null,
-    budget: null, budgetInclGst: true, photoPaths: [], documentPaths: [],
-    createdBy: 'me', createdAt: '', updatedAt: '',
-    propertyName: 'Home', createdByName: 'Kate',
-    elementCount: 1, shownElementCount: 0, fileCount: 0,
-    snagCount: 0, openSnagCount: 0, thingCount: 0, installedCount: 0,
-    itemCount: 0, pricedCount: 0, quotedCount: 0,
-    chosenTotal: null, rangeLow: null, rangeHigh: null, spentTotal: null,
-    ...over,
+  // A photo with no words and no room: the weakest thing the list can hold.
+  const bare = (over: Record<string, unknown> = {}) => ({
+    id: 's1', reference: 'SNAG-0001', propertyId: 'prop', room: null, description: null,
+    photoPaths: ['h/p.jpg'], status: 'open', parts: [], bought: [], linkedThings: [],
+    createdAt: '2026-09-01T00:00:00Z', ...over,
   });
 
   const open = (r: ReturnType<typeof render>, label: string) =>
@@ -271,7 +259,6 @@ describe('worth finishing', () => {
     )[0];
 
   it('draws nothing at all when there is nothing outstanding', async () => {
-    mock_getAllProjects.mockResolvedValue([]);
     mock_getSnags.mockResolvedValue([]);
     const r = await renderProfile();
     // A control at zero is a control dressed as a choice — the same rule as the
@@ -282,32 +269,27 @@ describe('worth finishing', () => {
   });
 
   it('is one muted line, collapsed, until it is asked to open', async () => {
-    mock_getAllProjects.mockResolvedValue([project({ installedCount: 2, thingCount: 0 })]);
-    mock_getSnags.mockResolvedValue([]);
+    mock_getSnags.mockResolvedValue([bare()]);
     const r = await renderProfile();
     r.getByText('1 thing worth finishing');
     // The detail is behind the line: somebody opening the You tab came to
     // change their name or sign out.
-    expect(r.queryByText('Recording one puts its model number where you’ll look for it in a shop.'))
+    expect(r.queryByText('A line about it, or the room it’s in, keeps the list readable in a fortnight.'))
       .toBeNull();
   });
 
   it('names the outstanding work and its payoff once opened', async () => {
-    mock_getAllProjects.mockResolvedValue([project({ installedCount: 2, thingCount: 0 })]);
-    mock_getSnags.mockResolvedValue([]);
+    mock_getSnags.mockResolvedValue([bare()]);
     const r = await renderProfile();
     await TestRenderer.act(async () => open(r, '1 thing worth finishing').props.onPress());
-    r.getByText('2 things put in by Downstairs laundry aren’t in the house record');
-    r.getByText('Recording one puts its model number where you’ll look for it in a shop.');
+    r.getByText('SNAG-0001 is a photo with no words');
+    r.getByText('A line about it, or the room it’s in, keeps the list readable in a fortnight.');
   });
 
   it('shows no percentage, meter or total of everything', async () => {
-    mock_getAllProjects.mockResolvedValue([
-      project({ installedCount: 2, thingCount: 0, itemCount: 40, pricedCount: 3 }),
-    ]);
-    mock_getSnags.mockResolvedValue([]);
+    mock_getSnags.mockResolvedValue([bare(), bare({ id: 's2' })]);
     const r = await renderProfile();
-    await TestRenderer.act(async () => open(r, '1 thing worth finishing').props.onPress());
+    await TestRenderer.act(async () => open(r, '2 things worth finishing').props.onPress());
     const text = r.getAllByType('Text').map((n) => n.children.join('')).join(' ');
     expect(text).not.toContain('%');
     expect(text).not.toMatch(/\b\d+\s+of\s+\d+\b/);
@@ -317,41 +299,16 @@ describe('worth finishing', () => {
   it('never stops somebody signing out when the reads fail', async () => {
     // This screen is also the escape hatch from a broken session. A list of
     // optional tidying must not be what takes it down.
-    mock_getAllProjects.mockRejectedValue(new Error('offline'));
     mock_getSnags.mockRejectedValue(new Error('offline'));
     const r = await renderProfile();
     expect(r.getByText('Sign out')).toBeTruthy();
   });
 });
 
-// ---------------------------------------------------------------- projects off
-//
-// v1 ships without the renovations tab. It is off for everybody but the two
-// accounts it was turned on for in SQL, and the You tab offers no way to turn
-// it on: a switch here would be offering everybody a tab the launch does not
-// include. `profiles.projects_enabled` still decides whether the tab exists.
-
-describe('projects in v1', () => {
-  it('offers no switch to show or hide them', async () => {
-    const r = await renderProfile();
-    const labels = r.root
-      .findAll((n: any) => typeof n.props?.accessibilityLabel === 'string', { deep: true })
-      .map((n: any) => n.props.accessibilityLabel);
-    expect(labels).not.toContain('Show projects');
-    expect(labels).not.toContain('Hide projects');
-    const said = r.getAllByType('Text').map((n: any) => String(n.props.children ?? ''));
-    expect(said).not.toContain('Projects');
-    expect(mock_setProjectsEnabled).not.toHaveBeenCalled();
-  });
-
-  it('asks for neither the renovations nor their jobs once they are off', async () => {
-    mock_getAllProjects.mockClear();
-    mock_getSnags.mockClear();
-    (global as any).__household.profile.projectsEnabled = false;
+describe('what belongs to the other apps', () => {
+  it('asks for issues alone, and offers no renovation', async () => {
     await renderProfile();
-
-    expect(mock_getAllProjects).not.toHaveBeenCalled();
-    expect(mock_getSnags).toHaveBeenCalledWith({ excludeProjectSnags: true });
+    expect(mock_getSnags.mock.calls).toEqual([[{ kind: 'issue' }]]);
   });
 });
 
@@ -359,7 +316,7 @@ describe('How Snag works', () => {
   it('opens the tour again, with no Try it', async () => {
     const r = await renderProfile();
     await TestRenderer.act(async () => { pressableAround(r, 'How Snag works').props.onPress(); });
-    expect(r.queryByText('Set up your house')).not.toBeNull();
-    expect(r.queryByText('Add a room')).toBeNull();
+    expect(r.queryByText('Say what it needs')).not.toBeNull();
+    expect(r.queryByText('Log a job')).toBeNull();
   });
 });

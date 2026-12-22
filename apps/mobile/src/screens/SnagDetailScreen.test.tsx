@@ -112,6 +112,11 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   addSupportMessage: jest.fn().mockResolvedValue(undefined),
   closeSupportRequest: jest.fn().mockResolvedValue(undefined),
 }));
+const mock_openUrl = jest.fn();
+jest.mock('@snag/app-core/lib/openUrl', () => ({
+  ...jest.requireActual('@snag/app-core/lib/openUrl'),
+  openUrl: (...a: unknown[]) => mock_openUrl(...a),
+}));
 const mock_showToast = jest.fn();
 jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
 jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: jest.fn() }));
@@ -128,6 +133,11 @@ const mock_household = {
   reloadLocations: jest.fn().mockResolvedValue(undefined),
 };
 jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => mock_household }));
+
+// The page is tested joined to the house record, which is the larger page; how
+// it ships, unjoined, has a block of its own.
+beforeEach(() => { process.env.EXPO_PUBLIC_SEAM_JOB_ITEMS = 'on'; });
+afterAll(() => { delete process.env.EXPO_PUBLIC_SEAM_JOB_ITEMS; });
 
 const DAY = 86_400_000;
 const ahead = (days: number) => new Date(Date.now() + days * DAY).toISOString();
@@ -194,23 +204,6 @@ describe('finishing a snag', () => {
 
     await press(button(r, 'Return to list'));
     expect(mock_goBack).toHaveBeenCalled();
-  });
-
-  // The load-bearing case. A repeating job is back on the list before the phone
-  // is down, so a dialog saying well done would be the app claiming something
-  // the list flatly contradicts.
-  it('does not congratulate a repeating job that only rolled forward', async () => {
-    const r = await arrange(snag({ repeatDays: 180, dueAt: ahead(1) }));
-    mock_setSnagStatus.mockResolvedValue(snag({
-      repeatDays: 180, status: 'open', dueAt: ahead(180), lastDoneAt: new Date().toISOString(),
-    }));
-
-    await press(button(r, 'Mark done'));
-
-    expect(r.queryByText('Congratulations')).toBeNull();
-    // It keeps the toast that says what actually happened.
-    expect(mock_showToast).toHaveBeenCalledWith(expect.stringContaining('back on the list'));
-    expect(mock_goBack).not.toHaveBeenCalled();
   });
 
   it('says nothing when a done snag is reopened', async () => {
@@ -387,7 +380,7 @@ describe('linked assets', () => {
     const r = await arrange(snag({ linkedThings: [linked({ id: 't9' })] }));
 
     await press(byLabel(r, 'Open Heat pump'));
-    expect(mock_navigation.navigate).toHaveBeenCalledWith('ThingDetail', { thingId: 't9' });
+    expect(mock_openUrl).toHaveBeenCalledWith('https://home.snaghq.co.nz/things/t9');
     expect(mock_updateSnag).not.toHaveBeenCalled();
   });
 
@@ -852,285 +845,47 @@ describe('photos added on this phone or the other one', () => {
 // or *Every [n] [days · weeks · months · years]*. Taps write when pressed, the
 // number when it is left, and there is no line of prose under it.
 
-describe('repeats, and no due date', () => {
-  const texts = (r: ReturnType<typeof render>) =>
-    r.getAllByType('Text').map((n: any) => String(n.props.children ?? ''));
-
-  /** The Repeats row on the page — its label carries the answer. */
-  const repeatsRow = (r: ReturnType<typeof render>) => r.root.findAll(
-    (n: any) => typeof n.type !== 'string' && !!n.props?.onPress
-      && typeof n.props?.accessibilityLabel === 'string'
-      && n.props.accessibilityLabel.startsWith('Repeats:'),
-    { deep: true },
-  )[0];
-
-  /** A radio in the sheet — Never, Every, or a unit — by its words. Absent while the sheet is shut. */
-  const radio = (r: ReturnType<typeof render>, label: string) => r.root.findAll(
-    (n: any) => typeof n.type !== 'string' && n.props?.accessibilityRole === 'radio'
-      && n.props?.accessibilityLabel === label && !!n.props?.onPress,
-    { deep: true },
-  )[0];
-  const lit = (node: any) => node.props.accessibilityState.selected;
-
-  /** The number box, looked up fresh each time because every keystroke re-renders it. */
-  const box = (r: ReturnType<typeof render>) => r.root.findAll(
-    (n: any) => typeof n.type !== 'string' && !!n.props?.onChangeText
-      && n.props?.accessibilityLabel === 'How many',
-    { deep: true },
-  )[0];
-
-  const openRepeats = async (r: ReturnType<typeof render>) => { await press(repeatsRow(r)); };
-  const typeIn = async (r: ReturnType<typeof render>, text: string) => {
-    await TestRenderer.act(async () => { box(r).props.onChangeText(text); });
-  };
-  const leave = async (r: ReturnType<typeof render>) => {
-    await TestRenderer.act(async () => { await box(r).props.onBlur(); });
-  };
-  const done = async (r: ReturnType<typeof render>) => {
-    const all = r.root.findAll((n: any) => typeof n.type !== 'string'
-      && n.props?.accessibilityLabel === 'Done' && !!n.props?.onPress, { deep: true });
-    await press(all[all.length - 1]);
-  };
-
-  it('has no date box and no quick dates, repeating or not', async () => {
-    for (const row of [snag({ repeatDays: null, dueAt: null }), snag({ repeatDays: 180, dueAt: ahead(30) })]) {
-      const r = await arrange(row);
-      expect(r.queryByText("When's it due?")).toBeNull();
-      expect(button(r, 'This weekend')).toBeUndefined();
-      expect(button(r, 'Next week')).toBeUndefined();
-      const dateBoxes = r.root.findAll((n: any) => typeof n.type !== 'string'
-        && n.props?.accessibilityLabel === 'Date' && !!n.props?.onChangeText, { deep: true });
-      expect(dateBoxes).toEqual([]);
-    }
+describe('a job that comes round', () => {
+  // Nothing in this app lists one, so this is a link from before the split.
+  it('says it is in Snag Home now, and opens it there', async () => {
+    const r = await arrange(snag({ kind: 'upkeep', repeatDays: 180, dueAt: ahead(30) }));
+    r.getByText('This is in Snag Home now');
+    expect(button(r, 'Mark done')).toBeUndefined();
+    await press(button(r, 'Open it in Snag Home'));
+    expect(mock_openUrl).toHaveBeenCalledWith('https://home.snaghq.co.nz/upkeep/s1');
   });
 
-  // The four common answers are one tap each above the box (November 2026):
-  // *monthly* had become three presses and a keyboard.
-  it('sets a common repeat in one tap, and closes', async () => {
-    mock_updateSnag.mockClear();
-    mock_updateSnag.mockResolvedValue(snag({ repeatDays: 30, dueAt: ahead(30) }));
-    const r = await arrange(snag({ repeatDays: null, dueAt: null }));
-    await openRepeats(r);
-    await press(byLabel(r, 'Monthly'));
-    expect(mock_updateSnag).toHaveBeenCalledTimes(1);
-    expect(mock_updateSnag.mock.calls[0][1]).toEqual(expect.objectContaining({ repeatDays: 30 }));
-    expect(byLabel(r, 'Monthly')).toBeUndefined();
+  it('has no repeat, no date box and no quick dates on a job of its own', async () => {
+    const r = await arrange(snag());
+    expect(r.queryByText("Doesn't repeat")).toBeNull();
+    expect(r.queryByText("When's it due?")).toBeNull();
+    const dateBoxes = r.root.findAll((n: any) => typeof n.type !== 'string'
+      && n.props?.accessibilityLabel === 'Date' && !!n.props?.onChangeText, { deep: true });
+    expect(dateBoxes).toEqual([]);
   });
+});
 
-  // One pill saying the answer, and nothing behind a Yes: the sheet is the
-  // common answers as chips, then Never, or every so many of a unit.
-  it('is one row stating the answer, with Never or every so many behind it', async () => {
-    const r = await arrange(snag({ repeatDays: null }));
-
-    expect(repeatsRow(r).props.accessibilityLabel).toBe('Repeats: Never');
-    expect(box(r)).toBeUndefined();
-    expect(button(r, 'Yes')).toBeUndefined();
-
-    await openRepeats(r);
-    expect(lit(radio(r, 'Never'))).toBe(true);
-    expect(lit(radio(r, 'Every'))).toBe(false);
-    expect(box(r).props.value).toBe('1');
-    expect(lit(radio(r, 'month'))).toBe(true);
-    expect(radio(r, 'Every 6 months')).toBeUndefined();
-    expect(r.queryByText("When's the next one due?")).toBeNull();
-  });
-
-  it('sets a repeat when the box is left, not per keystroke, dating it a cycle out', async () => {
-    mock_updateSnag.mockClear();
-    mock_updateSnag.mockResolvedValue(snag({ repeatDays: 180, dueAt: ahead(180) }));
-    const r = await arrange(snag({ repeatDays: null, dueAt: null }));
-
-    await openRepeats(r);
-    await typeIn(r, '6');
-    expect(mock_updateSnag).not.toHaveBeenCalled();
-    expect(lit(radio(r, 'Every'))).toBe(true);
-
-    await leave(r);
-    expect(mock_updateSnag).toHaveBeenCalledTimes(1);
-    const [, update] = mock_updateSnag.mock.calls[0];
-    expect(update.repeatDays).toBe(180);
-    expect(Math.round((new Date(update.dueAt).getTime() - Date.now()) / DAY)).toBe(180);
-    // The sheet stays open, because the unit may be next.
-    expect(box(r)).toBeDefined();
-    expect(repeatsRow(r).props.accessibilityLabel).toBe('Repeats: Every 6 months');
-  });
-
-  // Return and the blur after it land in one gesture.
-  it('writes once when Return and the blur land together', async () => {
-    mock_updateSnag.mockClear();
-    mock_updateSnag.mockResolvedValue(snag({ repeatDays: 60, dueAt: ahead(60) }));
-    const r = await arrange(snag({ repeatDays: null, dueAt: null }));
-
-    await openRepeats(r);
-    await typeIn(r, '2');
-    await TestRenderer.act(async () => {
-      await box(r).props.onSubmitEditing();
-      await box(r).props.onBlur();
-    });
-    expect(mock_updateSnag).toHaveBeenCalledTimes(1);
-    expect(mock_updateSnag.mock.calls[0][1].repeatDays).toBe(60);
-  });
-
-  it('writes the unit as soon as it is picked, and leaves a set date alone', async () => {
-    const due = ahead(30);
-    mock_updateSnag.mockClear();
-    mock_updateSnag.mockResolvedValue(snag({ repeatDays: 42, dueAt: due }));
-    const r = await arrange(snag({ repeatDays: 180, dueAt: due }));
-
-    await openRepeats(r);
-    expect(box(r).props.value).toBe('6');
-    expect(lit(radio(r, 'months'))).toBe(true);
-    await press(radio(r, 'weeks'));
-    expect(mock_updateSnag).toHaveBeenCalledWith('s1', { repeatDays: 42, dueAt: due });
-  });
-
-  it('leaves a date already set alone when a repeat is chosen', async () => {
-    const due = ahead(10);
-    mock_updateSnag.mockResolvedValue(snag({ repeatDays: 30, dueAt: due }));
-    const r = await arrange(snag({ repeatDays: null, dueAt: due }));
-
-    await openRepeats(r);
-    await press(radio(r, 'Every'));
-    expect(mock_updateSnag).toHaveBeenCalledWith('s1', { repeatDays: 30, dueAt: due });
-  });
-
-  // Tabbing through the box must not start a repeat, and a number that says
-  // what is already there is not a change.
-  it('writes nothing when the box is left saying what it said', async () => {
-    mock_updateSnag.mockClear();
-    const r = await arrange(snag({ repeatDays: 180, dueAt: ahead(30) }));
-
-    await openRepeats(r);
-    await leave(r);
-    await typeIn(r, '6');
-    await leave(r);
-    await done(r);
-    expect(mock_updateSnag).not.toHaveBeenCalled();
-    expect(box(r)).toBeUndefined();
-  });
-
-  it('writes nothing when a sheet opened on Never is closed untouched', async () => {
-    mock_updateSnag.mockClear();
-    const r = await arrange(snag({ repeatDays: null, dueAt: null }));
-
-    await openRepeats(r);
-    await leave(r);
-    await done(r);
-    expect(mock_updateSnag).not.toHaveBeenCalled();
-  });
-
-  // A repeat with no date never comes round, and with no date box pressing
-  // Every is the only way such a row can be given one.
-  it('dates a repeat that has no date when Every is pressed', async () => {
-    mock_updateSnag.mockResolvedValue(snag({ repeatDays: 180, dueAt: ahead(180) }));
-    const r = await arrange(snag({ repeatDays: 180, dueAt: null }));
-    expect(texts(r)).toContain('No date yet');
-
-    await openRepeats(r);
-    await press(radio(r, 'Every'));
-    const [, update] = mock_updateSnag.mock.calls[0];
-    expect(update.repeatDays).toBe(180);
-    expect(Math.round((new Date(update.dueAt).getTime() - Date.now()) / DAY)).toBe(180);
-  });
-
-  // With no box to clear it from, a date a stopped repeat left behind would
-  // sit under Due soon and go overdue for ever.
-  it('clears the date as well as the repeat on Never, and closes', async () => {
-    mock_updateSnag.mockResolvedValue(snag({ repeatDays: null, dueAt: null }));
-    const r = await arrange(snag({ repeatDays: 180, dueAt: ahead(30) }));
-
-    await openRepeats(r);
-    await press(radio(r, 'Never'));
-    expect(mock_updateSnag).toHaveBeenCalledWith('s1', { repeatDays: null, dueAt: null });
-    expect(box(r)).toBeUndefined();
-  });
-
-  it('writes nothing on Never when there is neither a repeat nor a date', async () => {
-    mock_updateSnag.mockClear();
-    const r = await arrange(snag({ repeatDays: null, dueAt: null }));
-
-    await openRepeats(r);
-    await press(radio(r, 'Never'));
-    expect(mock_updateSnag).not.toHaveBeenCalled();
-  });
-
-  // A heat pump serviced every two years arrives from the thing page with 730
-  // days; the sheet says it the way the row does.
-  it('opens on the cycle the job carries, said the way the row says it', async () => {
-    const r = await arrange(snag({ repeatDays: 730, dueAt: ahead(30) }));
-    expect(repeatsRow(r).props.accessibilityLabel).toBe('Repeats: Every 2 years');
-
-    await openRepeats(r);
-    expect(lit(radio(r, 'Every'))).toBe(true);
-    expect(lit(radio(r, 'Never'))).toBe(false);
-    expect(box(r).props.value).toBe('2');
-    expect(lit(radio(r, 'years'))).toBe(true);
-  });
-
-  it('keeps weeks as weeks', async () => {
-    const r = await arrange(snag({ repeatDays: 56, dueAt: ahead(30) }));
-    expect(repeatsRow(r).props.accessibilityLabel).toBe('Repeats: Every 8 weeks');
-
-    await openRepeats(r);
-    expect(box(r).props.value).toBe('8');
-    expect(lit(radio(r, 'weeks'))).toBe(true);
-  });
-
-  // Nothing else on the page shows the day any more, so the row does — the
-  // local day, day first, never just the month. And the sheet carries no line
-  // of prose, by the owner's decision.
-  it('states the day it is next due on the row, and nothing under the choices', async () => {
-    const r = await arrange(snag({ repeatDays: 180, dueAt: '2026-11-08T00:00:00.000' }));
-    expect(texts(r)).toContain('Next due 08/11/2026');
-
-    await openRepeats(r);
-    const said = texts(r).join(' ');
-    expect(said).not.toContain('Due soon');
-    expect(said).not.toContain('reminders');
-  });
-
-  // Leaving writes what is still in a box — the sheet's Done included, since a
-  // press does not reliably blur a box on native.
-  it('writes a number still in the box when the sheet is closed', async () => {
-    mock_updateSnag.mockClear();
-    mock_updateSnag.mockResolvedValue(snag({ repeatDays: 90, dueAt: ahead(90) }));
-    const r = await arrange(snag({ repeatDays: null, dueAt: null }));
-
-    await openRepeats(r);
-    await typeIn(r, '3');
-    await done(r);
-    expect(mock_updateSnag).toHaveBeenCalledTimes(1);
-    expect(mock_updateSnag.mock.calls[0][1].repeatDays).toBe(90);
-    expect(box(r)).toBeUndefined();
-  });
-
-  it('refuses a number that cannot be a repeat, in words, and stays open', async () => {
-    mock_updateSnag.mockClear();
-    const r = await arrange(snag({ repeatDays: null, dueAt: null }));
-
-    await openRepeats(r);
-    await typeIn(r, '');
-    await leave(r);
-    expect(texts(r)).toContain('Type how many');
-    await done(r);
-    expect(box(r)).toBeDefined();
-
-    await typeIn(r, '11');
-    await press(radio(r, 'years'));
-    expect(texts(r)).toContain('Ten years is the longest');
-    expect(mock_updateSnag).not.toHaveBeenCalled();
-  });
-
-  // A refusal is a fact about the press, so it is said where the press was,
-  // with the sheet still open.
-  it('keeps the sheet open and says why when the write is refused', async () => {
-    mock_updateSnag.mockRejectedValueOnce(new Error('Could not save that'));
-    const r = await arrange(snag({ repeatDays: null, dueAt: null }));
-
-    await openRepeats(r);
-    await press(radio(r, 'Every'));
-    expect(box(r)).toBeDefined();
-    expect(texts(r)).toContain('Could not save that');
+/**
+ * The house record is Snag Home's. Everything on this page that reads or links
+ * it is behind one switch, and the app ships with it off.
+ */
+describe('while the house record is not joined up', () => {
+  it('draws the shopping list alone, and reads nothing of the record', async () => {
+    delete process.env.EXPO_PUBLIC_SEAM_JOB_ITEMS;
+    mock_getThings.mockClear();
+    mock_getThingNotes.mockClear();
+    const r = await arrange(snag({
+      thingId: 't1', thingName: 'Heat pump',
+      linkedThings: [{ id: 't1', name: 'Heat pump', room: 'Bathroom', make: null, model: null, kind: 'appliance' }],
+    }));
+    r.getByText('Shopping list');
+    expect(r.queryByText('Items and shopping')).toBeNull();
+    expect(r.queryByText('Linked items (1)')).toBeNull();
+    expect(byLabel(r, 'Open Heat pump')).toBeUndefined();
+    expect(byLabel(r, 'Something to pick up') ?? r.root.findAll((n: any) =>
+      n.props?.accessibilityLabel === 'Something to pick up')[0]).toBeDefined();
+    expect(mock_getThings).not.toHaveBeenCalled();
+    expect(mock_getThingNotes).not.toHaveBeenCalled();
   });
 });
 
@@ -1238,7 +993,7 @@ describe('leaving the page', () => {
 // then what to get and what it is about, then whether it comes round, then the
 // one state change a person makes by hand. The owner's order, from the preview.
 describe('the order down the page', () => {
-  it('reads the talk, then what to get, then what it is about, then the repeat', async () => {
+  it('reads the talk, then what to get, then what it is about', async () => {
     const r = await arrange(snag({ room: 'Bathroom', repeatDays: null }));
 
     // Flattened, in case a heading renders as an array of children and
@@ -1246,8 +1001,7 @@ describe('the order down the page', () => {
     const flat = (node: any): string =>
       (node.children ?? []).map((c: any) => (typeof c === 'string' ? c : flat(c))).join('');
 
-    // The repeat is a pill beside the room now, above the talk.
-    const wanted = ["Doesn't repeat", 'Notes', 'Ask SnagHQ about this', 'Items and shopping',
+    const wanted = ['Notes', 'Ask SnagHQ about this', 'Items and shopping',
       'Add to shopping list', 'Linked items'];
     const seen = r.getAllByType('Text')
       .map((n: any) => flat(n).trim())

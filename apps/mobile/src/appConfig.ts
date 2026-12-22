@@ -1,54 +1,46 @@
 import type { AppConfig } from '@snag/app-core/config';
 import { APPS } from '@snag/integrations/links';
 
-import { labelReadingEnabled } from './lib/labelReading';
-
 /** What this app is, for the code it shares with the others. See `AppConfig`. */
 export const config: AppConfig = {
   id: 'issues',
   ...APPS.issues,
   scheme: 'snag',
   tagline: 'The list of things that need doing around the house',
-  // A specific snag or project, never the tab: only a record is something one
+  // A specific snag, never the tab: only a record is something one
   // person sends the other.
-  preservedPaths: [/^\/snags\/[^/]+/, /^\/projects\/[^/]+/],
+  preservedPaths: [/^\/snags\/[^/]+/],
   tabGlyphs: {
     Snags: ['list', 'list-fill'],
-    House: ['house', 'house-fill'],
-    Projects: ['projects', 'projects-fill'],
-    Schedule: ['calendar', 'calendar-fill'],
     Profile: ['person', 'person-fill'],
   },
   dockFallback: { label: 'New job', route: 'Snags', params: () => ({ newJob: Date.now() }) },
-  roomsChangeLater: 'the House tab, under Add a room',
+  roomsChangeLater: 'any job, where you pick its room',
   tour: {
     stepId: 'tour',
     whatsNew: 'A quick look at how Snag works',
-    hint: 'Your house, an appliance, an issue',
-    // Every sentence is something the app does today. The appliance card says
-    // the label is read only while label reading is on.
+    hint: 'A photo, the shopping list, what gets done',
+    // Every sentence is something the app does today.
     cards: () => [
-      {
-        key: 'addRoom',
-        icon: 'home-outline',
-        title: 'Set up your house',
-        body: 'Add the rooms you have on the House tab. Jobs and everything you record are filed by room.',
-        tryLabel: 'Add a room',
-      },
-      {
-        key: 'addThing',
-        icon: 'cube-outline',
-        title: 'Add an appliance',
-        body: labelReadingEnabled()
-          ? 'Photograph its label. Snag reads the make and model, and suggests the room — you check it before it is kept.'
-          : 'Photograph its label and add the make and model, so the right part is on hand in the shop.',
-        tryLabel: 'Record an appliance',
-      },
       {
         key: 'logJob',
         icon: 'camera-outline',
         title: 'Log an issue',
-        body: 'Tap + on the list and photograph what needs doing, or type a line. It goes on the list your house shares.',
+        body: 'Tap + and photograph what needs doing, or type a line. It goes on the list your house shares.',
+        tryLabel: 'Log a job',
+      },
+      {
+        key: 'logJob',
+        icon: 'cart-outline',
+        title: 'Say what it needs',
+        body: 'Add what to buy on a job. The cart gathers every job’s shopping by room, to tick off in the shop.',
+        tryLabel: 'Log a job',
+      },
+      {
+        key: 'logJob',
+        icon: 'checkmark-circle-outline',
+        title: 'Tick it off',
+        body: 'A finished job leaves the list. Leave a note on one that is waiting, and whoever opens it next sees why.',
         tryLabel: 'Log a job',
       },
     ],

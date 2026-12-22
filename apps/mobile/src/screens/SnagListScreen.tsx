@@ -39,7 +39,7 @@ import { useCreateRoom } from '@snag/app-core/hooks/useCreateRoom';
 import { useFirstCapture } from '@snag/app-core/hooks/useFirstCapture';
 import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
 import {
-  createSnag, getComments, getFileUrls, getNotesSince, getSnags, getThings, markListSeen, setPartBought,
+  createSnag, getComments, getFileUrls, getNotesSince, getSnags, markListSeen, setPartBought,
   setSnagStatus, updateSnag,
 } from '@snag/app-core/lib/supabase';
 import { canShareFiles, shareFile } from '@snag/app-core/lib/share';
@@ -52,12 +52,12 @@ import { isForeground, NEW_VISIT_MS, RETURN_RELOAD_MS } from '@snag/app-core/lib
 import InstallCard from '@snag/app-core/components/InstallCard';
 import HomePickerSheet from '@snag/app-core/components/HomePickerSheet';
 import {
-  dueState, exportDateStamp, exportFileName, isDoneForNow, placeTitle, quoteBrief, searchSnags,
+  dueState, exportDateStamp, exportFileName, placeTitle, quoteBrief, searchSnags,
   shoppingCount, shoppingList, snagExportPhotos, snagExportTable, snagHeadline, snagQuoteTable,
   snagsWithNewNotes, type NoteStamp,
 } from '@snag/supabase-queries';
 import { loadExportImages, renderPdf, writeExport, type ExportFormat } from '@snag/app-core/lib/exportFile';
-import { RootStackParamList, Snag, Thing } from '../types';
+import { RootStackParamList, Snag } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -206,32 +206,9 @@ export default function SnagListScreen() {
   /** Bumped per build, so a slower build for the other notes answer cannot land last. */
   const shareSeq = useRef(0);
   const [amending, setAmending] = useState(false);
-  /**
-   * The house record, for the amend sheet's "is it about one of these?" step.
-   *
-   * **Fetched when a snag is filed, not when the list loads.** The list is the
-   * screen people open constantly and this serves a sheet that only appears
-   * after capture, so putting it in `load()` would spend a request on every
-   * pull-to-refresh to answer a question nobody asked. Keyed by property, so
-   * moving between the house and the bach re-reads rather than offering the
-   * wrong place's appliances.
-   */
-  const [things, setThings] = useState<Thing[]>([]);
-  const thingsFor = useRef<string | null>(null);
   const seenThisVisit = useRef(false);
 
   const propertyId = properties.length > 1 ? activeProperty?.id ?? null : null;
-  /**
-   * Projects off means the punch list goes too.
-   *
-   * A job filed against a renovation is reachable from that renovation's page,
-   * and with the tab gone there is no page — so what is left on the list is a
-   * row that names a job nothing can open. Asked of Postgres rather than
-   * filtered here, so the header count, the shopping pill and both extracts get
-   * the same answer rather than four subtractions that have to agree.
-   */
-  const excludeProjectSnags = !profile.projectsEnabled;
-
   /**
    * Only the newest read is drawn. The list now reads itself from several
    * places — a tab switch, coming back to the app, the two-minute refresh, and
@@ -252,10 +229,10 @@ export default function SnagListScreen() {
     let covers: string[] = [];
     try {
       const [open, finished] = await Promise.all([
-        getSnags({ propertyId, excludeProjectSnags, status: ['open', 'doing'] }, 'newest'),
+        getSnags({ propertyId, kind: 'issue', status: ['open', 'doing'] }, 'newest'),
         // Small by construction — a household finishes a handful a week, and
         // only the last week of them is ever rendered.
-        getSnags({ propertyId, excludeProjectSnags, status: ['done'] }, 'newest'),
+        getSnags({ propertyId, kind: 'issue', status: ['done'] }, 'newest'),
       ]);
       if (seq !== loadSeq.current) return;
       setSnags(open);
@@ -276,7 +253,7 @@ export default function SnagListScreen() {
     // lands, and `getFileUrls` hands back the same link while it is fresh.
     const urls = await getFileUrls(covers).catch(() => ({} as Record<string, string>));
     if (seq === loadSeq.current) setPhotoUrls((now) => ({ ...now, ...urls }));
-  }, [propertyId, excludeProjectSnags]);
+  }, [propertyId]);
 
   useEffect(() => {
     setLoading(true);
@@ -562,7 +539,7 @@ export default function SnagListScreen() {
   // What somebody else has put on the list since you last looked — a new job,
   // or a new note on one.
   const isNewJob = useCallback((s: Snag) => !!seenBefore
-    && s.reporterId !== profile.id && s.createdAt > seenBefore && !isDoneForNow(s), [seenBefore, profile.id]);
+    && s.reporterId !== profile.id && s.createdAt > seenBefore, [seenBefore, profile.id]);
   const fresh = useMemo(() => {
     if (!seenBefore) return [];
     return visible.filter((s) => isNewJob(s) || noteNews.has(s.id));
@@ -670,14 +647,8 @@ export default function SnagListScreen() {
     return done.filter((s) => new Date(s.doneAt ?? s.updatedAt).getTime() >= cutoff);
   }, [done]);
 
-  /**
-   * What the header counts.
-   *
-   * A repeating job that has been done this cycle is not something to do, and
-   * saying "3 to do" over a list where one of them is dimmed and parked at the
-   * bottom is the screen contradicting itself.
-   */
-  const toDo = useMemo(() => visible.filter((s) => !isDoneForNow(s)).length, [visible]);
+  /** What the header counts. */
+  const toDo = visible.length;
 
   /** Everything but whatever the amend sheet is asking about. */
   const rest0 = (rows: Snag[]) => (justAdded ? rows.filter((s) => s.id !== justAdded.id) : rows);
@@ -690,14 +661,6 @@ export default function SnagListScreen() {
     // off-screen behind the row asking about it.
     const pinned = justAdded ? visible.filter((s) => s.id === justAdded.id) : [];
     const pinnedId = pinned[0]?.id;
-    // A repeating job that has been done sinks past every room to the foot of
-    // the list. It cannot *leave* the way a finished snag does — the RPC rolls
-    // it forward and leaves it open — so this is the only version of that
-    // reward available to it, and leaving it sitting in its room means the one
-    // thing on the list nobody has to think about is competing with the ones
-    // they do. It comes back up on its own when the date arrives.
-    const settled = rest0(visible).filter((s) => isDoneForNow(s));
-    const settledIds = new Set(settled.map((s) => s.id));
     /**
      * **Due soon** — overdue, or due in the next seven days — sits under New
      * and above every room.
@@ -706,11 +669,10 @@ export default function SnagListScreen() {
      * there is. Grouped by room, a job due on Saturday sat in Outside with
      * everything else and the overdue filter change sat in the Laundry, and
      * the only ways to see what was coming were a sort behind a button and a
-     * whole other tab. Soonest first. A parked repeat is left out: it comes
-     * back up on its own the day its date arrives, and then it is overdue.
+     * whole other tab. Soonest first.
      */
     const soon = rest0(visible)
-      .filter((s) => !freshIds.has(s.id) && !settledIds.has(s.id))
+      .filter((s) => !freshIds.has(s.id))
       .filter((s) => {
         const state = dueState(s);
         return state === 'overdue' || state === 'due-soon';
@@ -718,7 +680,7 @@ export default function SnagListScreen() {
       .sort((a, b) => new Date(a.dueAt!).getTime() - new Date(b.dueAt!).getTime());
     const soonIds = new Set(soon.map((s) => s.id));
     const rest = visible.filter((s) =>
-      !freshIds.has(s.id) && s.id !== pinnedId && !settledIds.has(s.id) && !soonIds.has(s.id));
+      !freshIds.has(s.id) && s.id !== pinnedId && !soonIds.has(s.id));
     // A key that survives the count in the title changing, and the section
     // moving up or down the list as work is filed and finished. Folding by
     // index would fold whatever slid into that position.
@@ -756,12 +718,6 @@ export default function SnagListScreen() {
         title: `${name} · ${byRoom.get(name)!.length}`,
         data: byRoom.get(name)!,
       });
-    }
-
-    if (settled.length > 0) {
-      // The Schedule tab's words for the same fact, so the two screens do not
-      // invent two names for one mechanism.
-      out.push({ key: 'settled', title: `Comes round again · ${settled.length}`, data: settled });
     }
 
     if (showDone && recentlyDone.length > 0) {
@@ -930,17 +886,11 @@ export default function SnagListScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProperty, firstCapture, household.id]);
 
-  // The tour's *Try it*. Logging a job is this screen's + and its sheet; the
-  // rooms and the walkthrough are the House tab's, which takes them there.
+  // The tour's *Try it*: this screen's + and its sheet.
   useEffect(() => {
     if (!activeProperty) return;
-    if (firstCapture.takeAction(['logJob'])) {
-      setCapturing(true);
-      return;
-    }
-    const waiting = firstCapture.peekAction();
-    if (waiting === 'addRoom' || waiting === 'addThing') navigation.navigate('House' as never);
-  }, [activeProperty, firstCapture, navigation]);
+    if (firstCapture.takeAction(['logJob'])) setCapturing(true);
+  }, [activeProperty, firstCapture]);
 
   /**
    * The prompt after a photo.
@@ -955,19 +905,6 @@ export default function SnagListScreen() {
    * every one of these controls edits something that exists, so none of them
    * can block anybody and walking away leaves a perfectly good entry.
    */
-  const loadThings = useCallback(async (placeId: string) => {
-    if (thingsFor.current === placeId) return;
-    try {
-      const found = await getThings(placeId);
-      thingsFor.current = placeId;
-      setThings(found);
-    } catch (err) {
-      // The step simply does not appear. A capture sheet is not the place to
-      // report that the house record could not be read.
-      console.error('Failed to load the house record:', err);
-    }
-  }, []);
-
   /**
    * No toast. The sheet itself shows the answer landing — the words stay in
    * the box, the room lights up — and a toast reading "Kitchen" over a sheet
@@ -1383,7 +1320,7 @@ export default function SnagListScreen() {
             {/* Everything finished, past the week this list keeps: a job leaves
                 after seven days, and "when did we last do the gutters?" had no
                 answer short of a dot on the calendar. */}
-            {done.length > 0 || snags.some((s) => s.lastDoneAt) ? (
+            {done.length > 0 ? (
               <ExportFooter
                 label="All finished jobs"
                 icon="time-outline"
@@ -1459,7 +1396,7 @@ export default function SnagListScreen() {
 
       {/* The + replaced the compose bar (October 2026): one way in, and the
           list's foot back. It opens CaptureSheet — Take photo, or Continue
-          without picture. ComposeBar lives on for a thing's Report a problem. */}
+          without picture. */}
       {selecting ? (
         <StickyActionBar stacked hint={selected!.size === 0 ? 'Tap the jobs to share' : undefined}>
           <Button

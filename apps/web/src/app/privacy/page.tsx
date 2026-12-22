@@ -62,8 +62,15 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        On your device, the app keeps your sign-in and which sections of a list you have folded
+        On your device, each app keeps your sign-in and which sections of a list you have folded
         away. Snag has no advertising and no analytics trackers.
+      </p>
+
+      <h2>One account, three apps</h2>
+      <p>
+        Snag, Snag Home and Snag Projects share one account, one household and one set of rooms.
+        What you record in one is kept with the rest, and seen by the same people. Deleting your
+        account in any of them deletes it in all of them.
       </p>
 
       <h2>Why</h2>
@@ -92,7 +99,7 @@ export default function PrivacyPage() {
           no other purpose:
           <ul>
             <li>Supabase stores the data and the files, and signs you in (Sydney, Australia).</li>
-            <li>Netlify serves the app and this site.</li>
+            <li>Netlify serves the apps and this site.</li>
             <li>
               Resend sends Snag&apos;s emails, and receives bills you forward to a project&apos;s
               address (Japan).

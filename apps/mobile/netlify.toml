@@ -26,6 +26,14 @@
   status = 301
   force = true
 
+# Projects is an app of its own. A project link sent before the split goes to
+# it with the path kept. Before the catch-all, which would open the list.
+[[redirects]]
+  from = "/projects/*"
+  to = "https://projects.snaghq.co.nz/projects/:splat"
+  status = 301
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

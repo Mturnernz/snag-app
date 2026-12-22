@@ -14,6 +14,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import ScreenHeader from '@snag/app-core/components/ScreenHeader';
 import Card from '@snag/app-core/components/Card';
+import EmptyState from '@snag/app-core/components/EmptyState';
 import Button from '@snag/app-core/components/Button';
 import Icon from '@snag/app-core/components/Icon';
 import StatusBadge from '@snag/app-core/components/StatusBadge';
@@ -33,7 +34,6 @@ import LinkAssetsSheet from '@snag/app-core/components/LinkAssetsSheet';
 import { Group, Row, SectionTitle } from '@snag/app-core/components/Grouped';
 import Sheet from '@snag/app-core/components/Sheet';
 import { relativeDay } from '@snag/app-core/lib/relativeDay';
-import RepeatSheet from '@snag/app-core/components/RepeatSheet';
 import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
@@ -42,18 +42,19 @@ import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import {
   getSnag, getComments, updateSnag, setSnagStatus, deleteSnag,
   deleteStoredFiles, getSnagAdvice, deleteSnagAdvice, setPartBought,
-  getThingNotes, getThings, setSnagThings,
   getSupportRequestForSnag, createSupportRequest, addSupportMessage, closeSupportRequest,
 } from '@snag/app-core/lib/supabase';
 import { showAlert } from '@snag/app-core/lib/alert';
+import { openUrl } from '@snag/app-core/lib/openUrl';
+import { seam } from '@snag/integrations';
+import { upkeepUrl } from '@snag/integrations/links';
 import LinkedText from '@snag/app-core/components/LinkedText';
 import {
-  dayKey, describeCycle, dueState, formatDayFirst, snagHeadline,
+  dueState, snagHeadline,
   thingHeadline, thingsInArea,
 } from '@snag/supabase-queries';
 import {
   Comment, LinkedThing, RootStackParamList, Snag, SnagAdvice, SupportRequest, Thing, ThingNote,
-  REPEAT_PRESETS,
 } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -68,8 +69,6 @@ type Route = RouteProp<RootStackParamList, 'SnagDetail'>;
  * quick one", "this needs a part"), and making someone confirm each one turns
  * sorting a pile of twelve into forty taps.
  */
-const DAY_MS = 86_400_000;
-
 /**
  * `thingHeadline`'s rule, against the trimmed row the view hands over.
  *
@@ -100,32 +99,6 @@ function byline(snag: Snag, me: string): string {
 /** The thing page's words for the same fact, so two screens do not invent two. */
 function unsavedHint(count: number): string {
   return count === 1 ? '1 unsaved change' : `${count} unsaved changes`;
-}
-
-/**
- * The *Repeats* row's value: a preset's own word when the cycle is one
- * (*Monthly*, *Yearly*), otherwise `describeCycle`'s — *Every 8 weeks* — or
- * *Never*.
- */
-function repeatLabel(snag: Snag): string {
-  if (!snag.repeatDays) return 'Never';
-  return REPEAT_PRESETS.find((preset) => preset.days === snag.repeatDays)?.label
-    ?? `Every ${describeCycle(snag.repeatDays)}`;
-}
-
-/**
- * The row's own line under it — a fact, never commentary, as every V2 row's
- * is: the day it next comes round, because nothing else on the page says it
- * now the due-date box is gone. `dayKey` is the one place an instant becomes a
- * local calendar day, and `formatDayFirst` writes it the way people here do.
- *
- * A repeat with no date never comes up, and choosing a cycle always dates one,
- * so *No date yet* only happens to a row from before; pressing *Every* in the
- * sheet dates it.
- */
-function repeatFact(snag: Snag): string | null {
-  if (!snag.repeatDays) return null;
-  return snag.dueAt ? `Next due ${formatDayFirst(dayKey(snag.dueAt))}` : 'No date yet';
 }
 
 export default function SnagDetailScreen() {
@@ -162,12 +135,12 @@ export default function SnagDetailScreen() {
   const [celebrating, setCelebrating] = useState(false);
   /** Editing what the job says — its words and its room, together. */
   const [editing, setEditing] = useState(false);
-  /** Whether the Repeats sheet is up. */
-  const [repeating, setRepeating] = useState(false);
   /** The place's record, read when the picker opens rather than on page load. */
   const [things, setThings] = useState<Thing[]>([]);
   const [thingsLoading, setThingsLoading] = useState(false);
   const [picking, setPicking] = useState(false);
+  /** The house record, while the two apps are joined. Null hides every part of it. */
+  const items = seam('jobItems');
   const thingsFor = useRef<string | null>(null);
   /** What has been written about the same asset, on its other jobs. */
   const [thingNotes, setThingNotes] = useState<ThingNote[]>([]);
@@ -195,8 +168,8 @@ export default function SnagDetailScreen() {
       // What has been said on the asset's *other* jobs. Read after the snag
       // rather than beside it, because it needs the snag's `thingId` — and
       // never fatal: history nobody can fetch must not take the page down.
-      setThingNotes(next.thingId
-        ? await getThingNotes(next.thingId, next.id).catch(() => [])
+      setThingNotes(next.thingId && items
+        ? await items.history(next.thingId, next.id).catch(() => [])
         : []);
     } catch (err: any) {
       showAlert("Couldn't load that", err?.message ?? 'It may have been deleted.');
@@ -222,7 +195,7 @@ export default function SnagDetailScreen() {
    * so the card needs no second read to draw itself and cannot drift from what
    * the database holds.
    */
-  const linked = snag?.linkedThings ?? [];
+  const linked = items ? snag?.linkedThings ?? [] : [];
 
   /**
    * The picker reads the place's record, and only when it is opened.
@@ -233,12 +206,12 @@ export default function SnagDetailScreen() {
    * never offer the bach's appliances for a job at the house.
    */
   async function openAssets() {
-    if (!snag || busy) return;
+    if (!snag || !items || busy) return;
     setPicking(true);
     if (thingsFor.current === snag.propertyId) return;
     setThingsLoading(true);
     try {
-      setThings(await getThings(snag.propertyId));
+      setThings(await items.items(snag.propertyId));
       thingsFor.current = snag.propertyId;
     } catch {
       // The sheet still opens, with its own words for an empty record. A failed
@@ -259,9 +232,9 @@ export default function SnagDetailScreen() {
   useEffect(() => {
     // A linked item's parts are offered too, so a job with a link reads the
     // record even when it has no room.
-    if ((!roomOf && !hasLinks) || !placeOf || thingsFor.current === placeOf) return;
+    if (!items || (!roomOf && !hasLinks) || !placeOf || thingsFor.current === placeOf) return;
     let cancelled = false;
-    getThings(placeOf)
+    items.items(placeOf)
       .then((found) => {
         if (cancelled) return;
         thingsFor.current = placeOf;
@@ -311,10 +284,10 @@ export default function SnagDetailScreen() {
 
   /** Replacing the whole set, which is the one call the server offers. */
   async function saveAssets(ids: string[]) {
-    if (!snag) return;
+    if (!snag || !items) return;
     setBusy(true);
     try {
-      await setSnagThings(snag.id, ids);
+      await items.link(snag.id, ids);
       setSnag(await getSnag(snag.id));
       setPicking(false);
     } catch (err: any) {
@@ -434,36 +407,6 @@ export default function SnagDetailScreen() {
    * re-rendered: reading the state both would see the same word and add it
    * twice.
    */
-  /**
-   * A choice in the Repeats sheet, onto the row — the rules the chips had,
-   * unchanged. A cycle dates an undated job a cycle out and leaves a set date
-   * alone; the lit cycle on a repeat with no date dates it; *Never* clears the
-   * date with the repeat. A press that would change nothing writes nothing.
-   *
-   * Not through `patch`, which says a failure in an alert: this throws, so the
-   * sheet stays open and says it under the choices, where the press was.
-   */
-  async function pickRepeat(days: number | null) {
-    if (!snag) return;
-    let update: Parameters<typeof updateSnag>[1];
-    if (days === null) {
-      if (!snag.repeatDays && !snag.dueAt) return;
-      update = { repeatDays: null, dueAt: null };
-    } else {
-      if (snag.repeatDays === days && snag.dueAt) return;
-      update = {
-        repeatDays: days,
-        dueAt: snag.dueAt ?? new Date(Date.now() + days * DAY_MS).toISOString(),
-      };
-    }
-    setBusy(true);
-    try {
-      setSnag(await updateSnag(snag.id, update));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function addPart() {
     const item = partRef.current.trim();
     if (!snag || !item || busy) return;
@@ -479,20 +422,7 @@ export default function SnagDetailScreen() {
     try {
       const updated = await setSnagStatus(snag.id, next);
       setSnag(updated);
-      // A repeating snag doesn't close — the RPC rolls it forward instead, so
-      // say what actually happened rather than what was asked for.
-      //
-      // Which is also why only one of these two branches congratulates
-      // anybody: the job that rolled forward is back on the list before the
-      // phone is down, and a dialog saying well done over a snag that is still
-      // there would be the app claiming something the list contradicts. It
-      // dims and sinks to the foot of the list instead (`isDoneForNow`), and
-      // keeps the toast that says so.
-      if (next === 'done' && updated.status === 'open') {
-        showToast(`Done — back on the list ${updated.dueAt ? 'when it’s next due' : 'again'}`);
-      } else if (next === 'done') {
-        setCelebrating(true);
-      }
+      if (next === 'done') setCelebrating(true);
     } catch (err: any) {
       showAlert("Couldn't update that", err?.message ?? 'Please try again.');
     } finally {
@@ -577,6 +507,25 @@ export default function SnagDetailScreen() {
     return (
       <View style={styles.loading}>
         <ActivityIndicator size="large" color={Colors.primary} />
+      </View>
+    );
+  }
+
+  // A job that comes round is Snag Home's. Nothing here lists one, so this is
+  // a link sent or kept from before the two were separate apps.
+  if (snag.kind === 'upkeep') {
+    return (
+      <View style={styles.flex}>
+        <ScreenHeader title={snag.room ?? 'Job'} onBack={() => navigation.goBack()} />
+        <View style={styles.elsewhere}>
+          <EmptyState
+            icon="open-outline"
+            title="This is in Snag Home now"
+            message={`${snagHeadline(snag)} comes round again, so it moved there with its notes and photos.`}
+            actionLabel="Open it in Snag Home"
+            onAction={() => openUrl(upkeepUrl(snag.id))}
+          />
+        </View>
       </View>
     );
   }
@@ -673,21 +622,17 @@ export default function SnagDetailScreen() {
         </View>
 
         {/* ── The facts at the top ──
-            What state it is in, which room, and — for a repeat — when it next
-            comes round. The room is a pill with a ▾, because it is the one of
-            the three that opens something: the same sheet the pencil does,
+            What state it is in and which room. The room is a pill with a ▾, because it is the one
+            that opens something: the same sheet the pencil does,
             never a second way to write. One writer per fact. It was grey words
             beside a pin, which read as a caption rather than a control.
 
-            **The due date is stated, never offered.** A one-off job does not
-            get a date any more; only a repeat carries one, set a cycle out by
-            the Repeats chips at the foot of the page. So the badge appears when
-            there is a date and is not a control, and there is no *No date* chip
-            — asking for a date nothing on the page can set would be a door to
-            nowhere.
+            **The due date is stated, never offered.** Nothing gives a one-off
+            job a date any more, so the badge appears only for one that already
+            had one, and is not a control.
 
             Status is deliberately not a control either. It is derived — a job
-            starts when somebody decides what to buy or sets a repeat — and the
+            starts when somebody decides what to buy — and the
             one state change made by hand is *Mark done*, at the foot. Each
             badge sits in the same 48pt centred box, because `StatusBadge`
             aligns itself to the top of whatever row it is in and read higher
@@ -716,31 +661,7 @@ export default function SnagDetailScreen() {
               <Icon name="chevron-down" size="sm" color={Colors.textMuted} />
             </View>
           </Pressable>
-
-          {/* Whether it comes round again, beside the room: both are facts
-              about the job that open a sheet. It was a row at the foot of the
-              page, past every card (November 2026, by the owner's decision).
-              `RepeatSheet` and what a write does are unchanged. */}
-          <Pressable
-            onPress={() => setRepeating(true)}
-            disabled={busy}
-            style={styles.metaChip}
-            accessibilityRole="button"
-            accessibilityLabel={`Repeats: ${repeatLabel(snag)}`}
-          >
-            <View style={styles.roomPill}>
-              <Icon name="repeat" size="sm" color={Colors.textSecondary} />
-              <Text style={styles.roomPillText}>
-                {snag.repeatDays ? repeatLabel(snag) : "Doesn't repeat"}
-              </Text>
-              <Icon name="chevron-down" size="sm" color={Colors.textMuted} />
-            </View>
-          </Pressable>
-
         </View>
-
-        {/* The day a repeat next comes round: the one place the day is written. */}
-        {repeatFact(snag) ? <Text style={styles.reportedBy}>{repeatFact(snag)}</Text> : null}
 
         {/* Who filed it is news only when it was somebody else — with no
             notifications, "Added by Sam" is how you learn the other person put
@@ -865,9 +786,9 @@ export default function SnagDetailScreen() {
             of their own under the words saying where they came from — inline
             after the words they wrapped half under them. */}
         <View style={styles.block}>
-          <SectionTitle title="Items and shopping" />
+          <SectionTitle title={items ? 'Items and shopping' : 'Shopping list'} />
           <Card elevation="md" style={styles.card}>
-            <Text style={styles.halfTitle}>Add to shopping list</Text>
+            {items ? <Text style={styles.halfTitle}>Add to shopping list</Text> : null}
             {snag.parts.map((item, index) => {
               const got = snag.bought.includes(item);
               return (
@@ -944,6 +865,8 @@ export default function SnagDetailScreen() {
               </View>
             ) : null}
 
+            {items ? (
+            <>
             <View style={styles.halfRule} />
 
             <View style={styles.halfHead}>
@@ -967,7 +890,7 @@ export default function SnagDetailScreen() {
             {linked.map((item) => (
               <View key={item.id} style={styles.assetRow}>
                 <Pressable
-                  onPress={() => navigation.navigate('ThingDetail', { thingId: item.id })}
+                  onPress={() => openUrl(items!.itemUrl(item.id))}
                   style={styles.assetOpen}
                   accessibilityRole="button"
                   accessibilityLabel={`Open ${linkedHeadline(item)}`}
@@ -1028,6 +951,8 @@ export default function SnagDetailScreen() {
                 </View>
               </View>
             ) : null}
+            </>
+            ) : null}
           </Card>
         </View>
 
@@ -1057,33 +982,6 @@ export default function SnagDetailScreen() {
           />
         ) : null}
 
-        {/* ── Repeats ──
-            The last section, and the only date control left on the page.
-
-            **A one-off job has no due date any more.** There was a date box
-            here with *This weekend* and *Next week* beside it; it came off by
-            the owner's decision after the September 2026 design review. The job
-            that comes round — the filter, the gutters — still has a date, and
-            that date is the repeat's to set.
-
-            **It is one row that opens a sheet** — *Repeats … Never ›* — by the
-            owner's decision, where it was a rail of five chips taking three
-            lines. The row states the answer and the day it next comes round;
-            `RepeatSheet` holds the choice — *Never*, or *Every n days, weeks,
-            months or years*. Taps write when pressed and the number when it is
-            left, and opening the sheet and closing it again writes nothing:
-            the trap the old modal behind a *Yes* set does not come back.
-
-            What a write does is unchanged. A cycle dates an undated job a
-            cycle out and leaves a date already set alone (a heat pump's service
-            arrives from the thing page already dated). **Never clears the date
-            as well as the repeat**: with no box to clear it from, a date a
-            stopped repeat left behind would sit under *Due soon* and go overdue
-            for ever. Pressing *Every* on a repeat with no date dates it — the
-            only way such a row, from before, can come round.
-
-            A repeat is one of the four things that start a job, which is right:
-            deciding it comes round is deciding to do it. */}
       </ScrollView>
 
       {/* ── Mark done ──
@@ -1149,14 +1047,6 @@ export default function SnagDetailScreen() {
       </Sheet>
 
 
-
-      <RepeatSheet
-        visible={repeating}
-        current={snag.repeatDays}
-        onPick={pickRepeat}
-        onClose={() => setRepeating(false)}
-      />
-
       <AskSnagHQSheet
         visible={asking && askSnagHQEnabled()}
         busy={busy}
@@ -1219,6 +1109,7 @@ export default function SnagDetailScreen() {
 const styles = StyleSheet.create({
   askButton: { marginTop: Spacing.lg },
   flex: { flex: 1, backgroundColor: Colors.background },
+  elsewhere: { flex: 1, justifyContent: 'center', padding: Spacing.lg },
   loading: {
     flex: 1,
     alignItems: 'center',

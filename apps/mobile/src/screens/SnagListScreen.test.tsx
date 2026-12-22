@@ -552,78 +552,17 @@ describe('the shopping list', () => {
 
 // ─── a repeat that has been done ──────────────────────────────────────────────
 
-describe('a job that comes round again', () => {
-  const DAY = 86_400_000;
-  const at = (days: number) => new Date(Date.now() + days * DAY).toISOString();
-
-  const sectionTitles = (r: ReturnType<typeof render>) =>
-    r.root.findAll((n: any) => typeof n.type !== 'string'
-      && typeof n.props?.sections === 'object')[0]?.props.sections.map((x: any) => x.title);
-
-  const withParked = () => {
-    arrange();
-    const all = [
-      snag({ id: 'a', room: 'Kitchen', description: 'Cupboard door' }),
-      snag({
-        id: 'b', room: 'Outside', description: 'Heat pump filter',
-        repeatDays: 180, lastDoneAt: at(-1), dueAt: at(179),
-      }),
-    ];
-    mock_getSnags.mockImplementation(async (filter: any) =>
-      all.filter((s) => filter.status.includes(s.status)));
-  };
-
-  it('sinks past every room to the foot of the list', async () => {
-    // It cannot leave the way a finished snag does, so this is the only version
-    // of that reward available to it.
-    withParked();
-    const r = render(<SnagListScreen />);
+describe('whose jobs these are', () => {
+  // A job that comes round is Snag Home's: its row would open nothing here.
+  // Asked of Postgres, so the count, the cart and the export all agree.
+  it('asks only for issues, open and finished, project ones included', async () => {
+    render(<SnagListScreen />);
     await settle();
-
-    const titles = sectionTitles(r);
-    expect(titles[titles.length - 1]).toBe('Comes round again · 1');
-    expect(titles).toContain('Kitchen · 1');
-    expect(titles).not.toContain('Outside · 1');
-  });
-
-  it('is dimmed, and still opens', async () => {
-    withParked();
-    const r = render(<SnagListScreen />);
-    await settle();
-
-    const card = r.root.findAll((n: any) => typeof n.type !== 'string'
-      && n.props?.snag?.id === 'b')[0];
-    expect(card).toBeDefined();
-    expect(typeof card.props.onPress).toBe('function');
-    // The translucency is the card's own, the same one a finished snag gets.
-    const styles = card.findAll((n: any) => typeof n.type === 'string'
-      && Array.isArray(n.props?.style))[0]?.props.style.flat();
-    expect(JSON.stringify(styles)).toContain('0.62');
-  });
-
-  it('is not counted as something to do', async () => {
-    // "2 to do" over a list where one is dimmed and parked at the bottom is the
-    // screen contradicting itself.
-    withParked();
-    const r = render(<SnagListScreen />);
-    await settle();
-    expect(r.queryByText('1 to do')).not.toBeNull();
-  });
-
-  it('leaves an ordinary repeat exactly where it was', async () => {
-    // Due next month and never done: there is work to do, so it stays in its
-    // room with everything else.
-    arrange();
-    const all = [snag({
-      id: 'b', room: 'Outside', description: 'Gutters', repeatDays: 180, dueAt: at(30),
-    })];
-    mock_getSnags.mockImplementation(async (filter: any) =>
-      all.filter((s) => filter.status.includes(s.status)));
-    const r = render(<SnagListScreen />);
-    await settle();
-
-    expect(sectionTitles(r)).toContain('Outside · 1');
-    expect(r.queryByText('1 to do')).not.toBeNull();
+    expect(mock_getSnags.mock.calls.length).toBeGreaterThan(0);
+    for (const [filter] of mock_getSnags.mock.calls) {
+      expect(filter.kind).toBe('issue');
+      expect(filter.excludeProjectSnags).toBeUndefined();
+    }
   });
 });
 
@@ -663,17 +602,6 @@ describe('what is due soon', () => {
     expect(titles).not.toContain('Garage · 1');
     const words = texts(r);
     expect(words.indexOf('Filter')).toBeLessThan(words.indexOf('Tap'));
-  });
-
-  it('leaves a repeat that is parked until next time out of it', async () => {
-    const all = [snag({
-      id: 'a', room: 'Kitchen', description: 'Filter', repeatDays: 7, dueAt: at(5), lastDoneAt: ago(2),
-    })];
-    mock_getSnags.mockImplementation(async (filter: any) =>
-      all.filter((s) => filter.status.includes(s.status)));
-    const r = render(<SnagListScreen />);
-    await settle();
-    expect(sectionTitles(r).some((t) => t.startsWith('Due soon'))).toBe(false);
   });
 
   it('has no Show me button any more — the cart is the only lens', async () => {
@@ -1146,15 +1074,6 @@ describe('what the tour asked for', () => {
     expect(mock_navigate).not.toHaveBeenCalled();
   });
 
-  it('sends the rooms and an appliance to the House tab', async () => {
-    render(
-      <FirstCaptureProvider uri={null} action="addThing">
-        <SnagListScreen />
-      </FirstCaptureProvider>
-    );
-    await settle();
-    expect(mock_navigate).toHaveBeenCalledWith('House');
-  });
 });
 
 // A reply on an existing job is news as much as a new job is: the product

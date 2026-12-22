@@ -15,11 +15,85 @@ is commit `604a62c` on `main`, and the reasoning behind every decision below is 
 `SNAG_HOME_PIVOT_REVIEW.md`. When something here looks over-engineered for a household, check
 there before "simplifying" it — several things are deliberate.
 
+## Three apps (December 2026)
+
+By the owner's decision the one app became three. **Where anything below disagrees about which app a
+screen is in, this section wins**; the sections themselves still hold for the screens they describe.
+
+| App | Folder | Address | Tabs |
+|---|---|---|---|
+| **Snag** — one-off jobs and the shopping list | `apps/mobile` | app.snaghq.co.nz | List · You |
+| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | House · Upkeep · Schedule · You |
+| **Snag Projects** — renovations | `apps/projects` | projects.snaghq.co.nz | Projects · You |
+
+- **They share everything below the screens**: one Supabase project, the `home` schema, one login, one
+  household, one set of rooms. No data moved. So deleting an account, a household or a place, taking
+  somebody out, and renaming or removing a room act on all three, and those confirmations say so.
+- **`apps/mobile` kept its folder name** so its Netlify site, EAS project, scheme and bundle id carried
+  on. It is Snag, the issues list.
+- **`packages/app-core` is what the apps share**: the components, theme, auth, uploads, setup, the
+  account and household screens. It knows no app: what differs is an `AppConfig` each app hands
+  `configureApp` in `index.js`, before `Boot`. Import by path (`@snag/app-core/components/Text`); there
+  is no barrel, because one import through it would load `theme.ts` before the colour scheme settles.
+- **`packages/integrations` is the only place one app may know about another.** See below.
+
+### Which app a job belongs to
+
+`home.snags.kind` (`20261222090000`): `issue` or `upkeep`. A trigger sets `upkeep` whenever a repeat is
+set **and never takes it back**, or stopping a repeat would drop the job into the issues list.
+`getSnags` takes `kind` and filters in Postgres, so the count, the cart, search and the exports agree.
+**Every call says which it wants**; `appSeparation.test.ts` fails one that does not.
+
+- **Snag has no repeat, no Schedule and no *Comes round again*.** A link to an upkeep job says *This is
+  in Snag Home now* and opens it there. Jobs filed against a project are on the list for everybody:
+  hidden, they would be in no app at all.
+- **Upkeep** (`UpkeepScreen`) is *Due now* (overdue or this week), *Coming up*, *No date yet*. Its +
+  asks what, which room and how often, and is **one `create_snag`** carrying the date and the repeat.
+  On its page *Never* is not offered in the repeat sheet. **Stop doing this** clears the repeat and then
+  finishes the job, in that order, or finishing would roll it forward. Changing how often puts an open
+  job back to open: rearranging is not starting.
+- **Snag Projects is for accounts with `projects_enabled`.** Anybody else who signs in reads *Projects
+  isn't open yet*. `/projects/*` on app.snaghq.co.nz redirects there.
+
+### The seams
+
+The apps ship apart and are scaffolded to be joined. Each connection is a named switch in
+`seams.ts`, off unless its `EXPO_PUBLIC_SEAM_*` is exactly `on`, and a port in `ports.ts` wrapping RPCs
+that already exist. `seam('shopping')` answers null while off, so the control cannot draw.
+
+| Seam | App | What it shows |
+|---|---|---|
+| `jobItems` | Snag | Linked items, their parts and history on a job |
+| `reportProblem` | Home | *Report a problem* on an item |
+| `shopping` | Home | The cart and *Running low* |
+| `handover` | Home, Projects | *Installed during*; what a project left behind |
+| `punchList` | Projects | *To sort out* |
+| `calendar` | Home | Project dates in Schedule |
+
+- **An app never imports another, and never calls another's functions itself.** `appSeparation.test.ts`
+  holds both. Add to a port, or add a port.
+- **A port opens the other app; it never embeds its screens.** *Add to the house record* on a project
+  will open Home's walkthrough at an address, not carry it.
+- **`links.ts` holds every address one app may send somebody to**, and each app's `linking.test.ts`
+  holds it to its own. App configs import `@snag/integrations/links`, not the index: the index reaches
+  Supabase, and a config runs before `Boot`.
+- **Specs that pin a joined page turn the seam on; each has one that pins it off**, which is how it ships.
+
+### Changing the shared code
+
+A change in `packages/` rebuilds all three app sites and the portal. The specs for the deployed CSP, the
+manifest, the ignore script and the edge insets run over **every** folder in `apps/` with an `app.json`,
+so a fourth app is held to them the day it exists. A setup step's `since` is per app: `home-tour` and
+`projects-tour` are each app's own, and everything else in the baseline is shared.
+
+What is outside git — the two Netlify sites, the redirect allow-list, the order to deploy in — is in
+`SNAG_INFRA_NOTES.md` under *Three apps*.
+
 ## Tech Stack
 
 | Layer | Choice |
 |---|---|
-| Mobile framework | Expo SDK 54 (React Native 0.81, React 19), `apps/mobile` |
+| Mobile framework | Expo SDK 54 (React Native 0.81, React 19), `apps/mobile`, `apps/home`, `apps/projects` |
 | Web | Next.js: `apps/web` (password recovery) and `apps/staff` (the SnagHQ staff portal), see below |
 | Language | TypeScript (strict mode) |
 | Navigation | React Navigation v6 — bottom tabs + native stack |
@@ -35,20 +109,17 @@ apps or packages.
 ```
 snag/
 ├── apps/
-│   ├── mobile/                    # the app
-│   │   ├── App.tsx                # three gates: signed in? in a household? go.
-│   │   │                           #   (Setup answers a waiting invitation before asking.)
-│   │   │                           #   Before any of it: src/setup/ — hello, sign-in, the steps.
-│   │   └── src/
-│   │       ├── constants/theme.ts # ALL design tokens
-│   │       ├── lib/supabase.ts    # client (schema: home), auth, photo upload
-│   │       ├── hooks/useHousehold.tsx
-│   │       ├── screens/           # SnagList (home), SnagDetail, House, HouseRoom, ThingDetail,
-│   │       │                       #   Household, LocationTags, Profile, Join
-│   │       └── components/
+│   ├── mobile/                    # Snag: the issues list (SnagList, SnagDetail, History)
+│   ├── home/                      # Snag Home: House, HouseRoom, ThingDetail, Upkeep, Schedule
+│   ├── projects/                  # Snag Projects: Projects, ProjectDetail and its sheets
+│   │                               #   each: index.js (configureApp, then Boot), src/appConfig.ts,
+│   │                               #   src/navigation, src/screens, its own app.json and netlify.toml
 │   ├── web/                       # Next.js — the front page, /privacy, /terms, /forgot-password, /reset-password
 │   └── staff/                     # Next.js — the SnagHQ staff portal, staff.snaghq.co.nz
 ├── packages/
+│   ├── app-core/                  # what the three apps share: components, theme, auth, setup, account
+│   │                               #   AppShell.tsx has the gates: signed in? in a household? go.
+│   ├── integrations/              # the one place an app may know about another: links, seams, ports
 │   ├── shared-types/              # @snag/shared-types — enums, row types, labels, nav params
 │   └── supabase-queries/          # @snag/supabase-queries — every read and write, each taking a client
 │                                   #   (…/staff is the portal's own entry point; the app never imports it)
@@ -5543,7 +5614,7 @@ authorises clearing them, and that a new member goes to the places that were pic
 
 ## Design System (DO NOT deviate)
 
-All tokens in `apps/mobile/src/constants/theme.ts`. Never hardcode colours, spacing or shadows.
+All tokens in `packages/app-core/constants/theme.ts`. Never hardcode colours, spacing or shadows.
 `apps/web/src/app/globals.css` and `apps/staff/src/app/globals.css` mirror the light values (the
 fern scheme) — change all three.
 
@@ -5905,7 +5976,9 @@ under *The staff portal*.
 
 | Host | What it serves |
 |---|---|
-| `app.snaghq.co.nz` | `apps/mobile`'s Expo web export — the app people install |
+| `app.snaghq.co.nz` | `apps/mobile` — Snag, the issues list |
+| `home.snaghq.co.nz` | `apps/home` — Snag Home |
+| `projects.snaghq.co.nz` | `apps/projects` — Snag Projects |
 | `www.snaghq.co.nz` | `apps/web` — the front page, the privacy statement, the terms and password recovery |
 | `staff.snaghq.co.nz` | `apps/staff` — the SnagHQ staff portal |
 | `snagv1.netlify.app` | 301 to `app.snaghq.co.nz`, path kept (`apps/mobile/netlify.toml`) |
@@ -6145,7 +6218,7 @@ still wins on its surface.
 
 ## Environment Setup
 
-1. Copy `apps/mobile/.env.example` → `apps/mobile/.env`, fill in `EXPO_PUBLIC_SUPABASE_URL` and
+1. Copy `apps/mobile/.env.example` → `.env` in each of `apps/mobile`, `apps/home` and `apps/projects`, fill in `EXPO_PUBLIC_SUPABASE_URL` and
    `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 2. Copy `apps/web/.env.example` → `apps/web/.env.local` (`NEXT_PUBLIC_SUPABASE_*`) — same project.
 3. Copy `apps/staff/.env.example` → `apps/staff/.env.local` — the same two, plus `RESEND_API_KEY` if
@@ -6155,20 +6228,22 @@ still wins on its surface.
 
 ```bash
 npm install          # repo root — installs every workspace
-npm run mobile       # Expo
+npm run mobile       # Snag, on :8081
+npm run home         # Snag Home, on :8082
+npm run projects     # Snag Projects, on :8083
 npm run web          # Next.js — recovery, on :3000
 npm run staff        # Next.js — the staff portal, on :3001
 npm run typecheck
-npm run test:mobile  # jest
+npm run test:mobile  # jest, every app and package
 ```
 
 ## Common Tasks
 
 ### Add a screen
-1. `apps/mobile/src/screens/NewScreen.tsx`
-2. Add the route to `packages/shared-types/src/index.ts` — `apps/mobile/src/types/index.ts` only
-   re-exports that package
-3. Register it in `apps/mobile/src/navigation/index.tsx`
+1. `src/screens/NewScreen.tsx` in the app it belongs to, or `packages/app-core/screens` if every app
+   has it
+2. Add the route to that app's `src/types/index.ts`. Param lists are each app's own
+3. Register it in that app's `src/navigation/index.tsx`
 
 ### Add a column or table
 1. New timestamped file in `supabase/migrations/` — never edit a past one
@@ -6213,7 +6288,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=
 It runs in one transaction and rolls back.
 
 ### Add a setup question
-Add a step to `SETUP_STEPS` in `apps/mobile/src/setup/steps.ts` with the next `since`, a
+Add a step to `setupSteps` in `packages/app-core/setup/steps.ts` with the next `since`, a
 `whatsNew` line and, if it can be put off, `changeLater`; add its id to the union and to
 `EVER_SHIPPED` in `steps.test.ts`; give it a screen in `SetupFlow.tsx`'s `SCREENS`, built on
 `SetupShell` and writing through the same function the settings screen uses. No migration: the
@@ -6222,7 +6297,7 @@ baseline backfill stays as it is, which is exactly how existing accounts come to
 
 ### Add a query
 `packages/supabase-queries/src/index.ts`. Each function takes a `SupabaseClient` so both apps can
-call it with their own; `apps/mobile/src/lib/supabase.ts` re-exports them bound to its client and
+call it with their own; `packages/app-core/lib/supabase.ts` re-exports them bound to its client and
 should contain no logic of its own.
 
 **Count the requests a screen will make, not just their cost.** PostgREST's pool on this project

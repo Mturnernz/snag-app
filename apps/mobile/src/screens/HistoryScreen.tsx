@@ -28,20 +28,17 @@ function dayLabel(iso: string): string {
  *
  * The list keeps a finished job for seven days and then lets it go, which is
  * the reward for finishing: the list gets shorter. But "when did we last do
- * the gutters?" then had no answer short of hunting for a dot on the Schedule
- * tab. This is that answer: every finished job of the place being shown, the
- * newest month first, and each repeat at the last time it was done (a repeat
- * never reaches *done*; `set_snag_status` rolls it forward). The search is the
+ * the cistern?" then had no answer. This is that answer: every finished job of
+ * the place being shown, the newest month first. The search is the
  * list's own, run on what is already in hand.
  *
  * **It is a read.** Nothing here writes; every row opens the job, where
- * *Reopen* is. Projects off means the punch list goes, as everywhere else.
+ * *Reopen* is.
  */
 export default function HistoryScreen() {
   const navigation = useNavigation<Nav>();
-  const { profile, activeProperty, properties } = useHousehold();
+  const { activeProperty, properties } = useHousehold();
   const [done, setDone] = useState<Snag[]>([]);
-  const [open, setOpen] = useState<Snag[]>([]);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -49,18 +46,13 @@ export default function HistoryScreen() {
   const [query, setQuery] = useState('');
 
   const propertyId = properties.length > 1 ? activeProperty?.id ?? null : null;
-  const excludeProjectSnags = !profile.projectsEnabled;
 
   const load = useCallback(async () => {
     try {
-      const [finished, current] = await Promise.all([
-        getSnags({ propertyId, excludeProjectSnags, status: ['done'] }, 'newest'),
-        getSnags({ propertyId, excludeProjectSnags, status: ['open', 'doing'] }, 'newest'),
-      ]);
+      const finished = await getSnags({ propertyId, kind: 'issue', status: ['done'] }, 'newest');
       setDone(finished);
-      setOpen(current.filter((s) => s.lastDoneAt));
       setFailed(false);
-      const covers = [...finished, ...current].map((s) => s.photoPaths[0]).filter(Boolean) as string[];
+      const covers = finished.map((s) => s.photoPaths[0]).filter(Boolean) as string[];
       setPhotoUrls(covers.length ? await getFileUrls(covers) : {});
     } catch (err) {
       console.error('Failed to load history:', err);
@@ -69,18 +61,18 @@ export default function HistoryScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [propertyId, excludeProjectSnags]);
+  }, [propertyId]);
 
   useEffect(() => { void load(); }, [load]);
 
   const months = useMemo(() => {
-    const entries = historyEntries(searchSnags(done, query), searchSnags(open, query));
+    const entries = historyEntries(searchSnags(done, query), []);
     return historyMonths(entries).map((month) => ({
       key: month.key,
       title: month.label,
       data: month.entries,
     }));
-  }, [done, open, query]);
+  }, [done, query]);
 
   const count = months.reduce((n, month) => n + month.data.length, 0);
   const searching = query.trim().length > 0;
@@ -121,7 +113,7 @@ export default function HistoryScreen() {
               onPress={() => navigation.navigate('SnagDetail', { snagId: item.snag.id })}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={`${snagHeadline(item.snag)}, ${item.repeat ? 'last done' : 'done'} ${dayLabel(item.at)}`}
+              accessibilityLabel={`${snagHeadline(item.snag)}, done ${dayLabel(item.at)}`}
             >
               <View style={styles.thumb}>
                 {url ? (
@@ -133,8 +125,7 @@ export default function HistoryScreen() {
               <View style={styles.body}>
                 <Text style={styles.headline} numberOfLines={2}>{snagHeadline(item.snag)}</Text>
                 <Text style={styles.meta} numberOfLines={1}>
-                  {[dayLabel(item.at), item.snag.room, item.repeat ? 'Comes round again' : null]
-                    .filter(Boolean).join('  ·  ')}
+                  {[dayLabel(item.at), item.snag.room].filter(Boolean).join('  ·  ')}
                 </Text>
               </View>
               <Icon name="chevron-forward" size="sm" color={Colors.chevron} />
@@ -147,7 +138,7 @@ export default function HistoryScreen() {
         ListEmptyComponent={loading ? null : failed ? (
           <EmptyState icon="alert-circle-outline" title="Couldn't load what was done" message="Pull down to try again." />
         ) : searching ? (
-          <EmptyState icon="search" title={`Nothing done matches “${query.trim()}”`} message="Search looks at what each job says, its room, its parts and what it is linked to." />
+          <EmptyState icon="search" title={`Nothing done matches “${query.trim()}”`} message="Search looks at what each job says, its room and its parts." />
         ) : (
           <EmptyState icon="checkmark-circle-outline" title="Nothing finished yet" message="A job ticked off on the list lands here, by month." />
         )}

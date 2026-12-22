@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { EXPO_APPS, ROOT } from './apps';
+import { APPS } from '../links';
 
 // The deployed CSP is part of whether this app works, not just whether it is
 // safe — and it is the one part of the app no test, no typecheck and no local
@@ -140,6 +141,18 @@ describe('the SPA rewrite a join code depends on', () => {
         force: true,
       });
       expect(old).toBeLessThan(all.findIndex((one) => one.from === '/*'));
+    });
+  }
+
+  // A project link sent while Projects was a tab here.
+  if (app === 'mobile') {
+    it('sends an old project link to the app that has projects now', () => {
+      const all = redirects();
+      const at = all.findIndex((one) => one.from === '/projects/*');
+      expect(all[at]).toEqual({
+        from: '/projects/*', to: `${APPS.projects.url}/projects/:splat`, status: '301', force: true,
+      });
+      expect(at).toBeLessThan(all.findIndex((one) => one.from === '/*'));
     });
   }
 

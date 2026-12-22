@@ -19,6 +19,10 @@ const sources = (app: string) => shipped(path.join(ROOT, 'apps', app, 'src'));
  * package, one of these is a join nobody can switch off.
  */
 const NOT_YOURS: Record<string, string[]> = {
+  mobile: [
+    'getThing', 'getThings', 'createThing', 'updateThing', 'setSnagThings', 'getThingNotes',
+    'getProjects', 'getAllProjects', 'getProjectPage', 'createProject', 'updateProject',
+  ],
   home: [
     'getProjects', 'getAllProjects', 'getProjectPage', 'createProject', 'updateProject',
     'setPartBought', 'getSnagAdvice', 'createSupportRequest',
@@ -51,9 +55,7 @@ describe.each(EXPO_APPS)('apps/%s', (app) => {
 
   // `getSnags` with no kind reads both apps' jobs, so the row a person taps
   // may open nothing. Asked of Postgres rather than filtered afterwards.
-  // The current app still shows both until it becomes Issues, its last change.
-  const itOnceSplit = app === 'mobile' ? it.skip : it;
-  itOnceSplit('says whose jobs it wants every time it lists them', () => {
+  it('says whose jobs it wants every time it lists them', () => {
     const offenders = sources(app).flatMap((file) => read(file).split(/\bgetSnags\(/).slice(1)
       .filter((rest) => !/^[^;]*?\bkind:/.test(rest))
       .map(() => rel(file)));

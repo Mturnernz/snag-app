@@ -6,7 +6,7 @@ import path from 'path';
 /**
  * scripts/netlify-ignore.sh decides whether a production build runs, and a
  * production deploy is 15 Netlify credits. It fails in two directions and
- * both are silent: skip too little and every merge rebuilds three sites, which
+ * both are silent: skip too little and every merge rebuilds every site, which
  * is what was happening; skip too much and a change reaches `production` and
  * never goes live, with nothing anywhere saying so.
  *
@@ -16,9 +16,9 @@ import path from 'path';
  * never be noticed.
  */
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const SCRIPT = path.join(REPO_ROOT, 'scripts', 'netlify-ignore.sh');
-const SITES = ['apps/mobile', 'apps/web', 'apps/staff'] as const;
+const SITES = ['apps/mobile', 'apps/home', 'apps/projects', 'apps/web', 'apps/staff'] as const;
 type Site = (typeof SITES)[number];
 
 describe('each site’s netlify.toml', () => {
@@ -93,6 +93,8 @@ describe('scripts/netlify-ignore.sh', () => {
     git('config', 'commit.gpgsign', 'false');
     base = commit(
       'apps/mobile/App.tsx',
+      'apps/home/App.tsx',
+      'apps/projects/App.tsx',
       'apps/web/page.tsx',
       'apps/staff/page.tsx',
       'packages/supabase-queries/src/index.ts',
@@ -114,11 +116,12 @@ describe('scripts/netlify-ignore.sh', () => {
 
   it('builds only the site whose own directory changed', () => {
     expect(whichBuild(base, commit('apps/mobile/App.tsx'))).toEqual(['apps/mobile']);
+    expect(whichBuild(git('rev-parse', 'HEAD'), commit('apps/home/App.tsx'))).toEqual(['apps/home']);
   });
 
-  it('counts packages/ for the app and the portal, but not for www', () => {
+  it('counts packages/ for the apps and the portal, but not for www', () => {
     const next = commit('packages/supabase-queries/src/index.ts');
-    expect(whichBuild(base, next)).toEqual(['apps/mobile', 'apps/staff']);
+    expect(whichBuild(base, next)).toEqual(['apps/mobile', 'apps/home', 'apps/projects', 'apps/staff']);
   });
 
   it('builds every site when the shared lockfile changed', () => {

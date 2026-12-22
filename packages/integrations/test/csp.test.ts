@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { EXPO_APPS, ROOT } from './apps';
 
 // The deployed CSP is part of whether this app works, not just whether it is
 // safe — and it is the one part of the app no test, no typecheck and no local
@@ -13,10 +14,11 @@ import { join } from 'path';
 // deployed header — only that the file we deploy still says what the code
 // needs.
 
+describe.each(EXPO_APPS)('apps/%s', (app) => {
 const CSP = (() => {
-  const toml = readFileSync(join(__dirname, '..', '..', 'netlify.toml'), 'utf8');
+  const toml = readFileSync(join(ROOT, 'apps', app, 'netlify.toml'), 'utf8');
   const match = toml.match(/Content-Security-Policy\s*=\s*"([^"]+)"/);
-  if (!match) throw new Error('No Content-Security-Policy in apps/mobile/netlify.toml');
+  if (!match) throw new Error(`No Content-Security-Policy in apps/${app}/netlify.toml`);
   return match[1];
 })();
 
@@ -103,7 +105,7 @@ describe('the directives an extract download depends on', () => {
 // that nothing local enforces, and whose absence is silent until somebody in a
 // kitchen points a camera at a code.
 describe('the SPA rewrite a join code depends on', () => {
-  const TOML = readFileSync(join(__dirname, '..', '..', 'netlify.toml'), 'utf8');
+  const TOML = readFileSync(join(ROOT, 'apps', app, 'netlify.toml'), 'utf8');
 
   // `/join/<token>` is a path, not a query string, and the export publishes one
   // index.html and no /join directory. Without a catch-all rewrite Netlify
@@ -122,26 +124,29 @@ describe('the SPA rewrite a join code depends on', () => {
     expect(rewrite).toEqual({ from: '/*', to: '/index.html', status: '200', force: false });
   });
 
-  // QR codes encoding snagv1.netlify.app were printed and put on walls. The old
-  // host sends people to the current one with the path kept, so a printed
-  // /join/<token> still lands on the join question — and it comes before the
-  // catch-all, because Netlify takes the first rule that matches.
-  it('sends the old address to the current one, path and all', () => {
-    const all = redirects();
-    const old = all.findIndex((one) => one.from === 'https://snagv1.netlify.app/*');
-    expect(old).toBeGreaterThanOrEqual(0);
-    expect(all[old]).toEqual({
-      from: 'https://snagv1.netlify.app/*',
-      to: 'https://app.snaghq.co.nz/:splat',
-      status: '301',
-      force: true,
+  if (app === 'mobile') {
+    // QR codes encoding snagv1.netlify.app were printed and put on walls. The old
+    // host sends people to the current one with the path kept, so a printed
+    // /join/<token> still lands on the join question — and it comes before the
+    // catch-all, because Netlify takes the first rule that matches.
+    it('sends the old address to the current one, path and all', () => {
+      const all = redirects();
+      const old = all.findIndex((one) => one.from === 'https://snagv1.netlify.app/*');
+      expect(old).toBeGreaterThanOrEqual(0);
+      expect(all[old]).toEqual({
+        from: 'https://snagv1.netlify.app/*',
+        to: 'https://app.snaghq.co.nz/:splat',
+        status: '301',
+        force: true,
+      });
+      expect(old).toBeLessThan(all.findIndex((one) => one.from === '/*'));
     });
-    expect(old).toBeLessThan(all.findIndex((one) => one.from === '/*'));
-  });
+  }
 
   // A QR landing page inside an iframe is the classic phishing shell: the code
   // looks like it came from Snag and the page around it is somebody else's.
   it('refuses to be framed, which is what a join landing page invites', () => {
     expect(directive('frame-ancestors')).toEqual(["'none'"]);
   });
+});
 });

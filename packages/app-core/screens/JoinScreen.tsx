@@ -154,8 +154,8 @@ export default function JoinScreen({ token, profile, onJoined, onDismiss }: Prop
         <Icon name="home-outline" size="xxl" color={Colors.primary} />
         <Text style={styles.title}>Join {places}?</Text>
         <Text style={styles.body}>
-          {invitation.invitedByName} invited you to {places}. You'll see its jobs and its house
-          record, and you can leave whenever you like.
+          {invitation.invitedByName} invited you to {places}. You'll see everything kept there,
+          in every Snag app, and you can leave whenever you like.
         </Text>
 
         {needsName ? (

@@ -38,6 +38,10 @@ export interface AppConfig {
   name: string;
   /** Where its web build lives, with no trailing slash. Invite links carry it. */
   url: string;
+  /** Its own link scheme on a phone build, as in `app.json`: `snag`. */
+  scheme: string;
+  /** What it is for, in the line under its name on the first screen. */
+  tagline: string;
   /**
    * Paths that survive signing in: the ones somebody can be *sent*. Anything
    * added to the app's `linking.ts` that names a record belongs here too.

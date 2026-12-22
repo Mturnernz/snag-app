@@ -724,8 +724,8 @@ export default function HouseholdScreen() {
         <Card elevation="md" style={styles.section}>
           <Text style={styles.sectionTitle}>Add another home</Text>
           <Text style={styles.sectionHint}>
-            A bach, a rental, a parent's place — a separate household with its own list and its
-            own people. Only people you invite will see it.
+            A bach, a rental, a parent's place — a separate household with its own
+            records and its own people. Only people you invite will see it.
           </Text>
           <TextInput
             style={styles.input}
@@ -751,8 +751,8 @@ export default function HouseholdScreen() {
         <View style={styles.note}>
           <Icon name="information-circle-outline" size="sm" color={Colors.textMuted} />
           <Text style={styles.noteText}>
-            Everyone on a place can see and change its jobs and its house record. Only its owner
-            can add or remove people, share it or delete it. Anybody can leave.
+            Everyone on a place can see and change everything kept there, in every Snag app. Only
+            its owner can add or remove people, share it or delete it. Anybody can leave.
           </Text>
         </View>
 
@@ -789,8 +789,8 @@ export default function HouseholdScreen() {
           ? `Leave ${confirmRemove?.placeName ?? ''}?`
           : `Remove ${confirmRemove?.name ?? ''} from ${confirmRemove?.placeName ?? ''}?`}
         message={confirmRemove?.id === profile.id
-          ? "You lose its jobs and its house record. Anything you filed stays, still in your name."
-          : 'They lose its jobs and its house record. Anything they filed stays, still in their name.'}
+          ? "You lose everything kept there, in every Snag app. Anything you filed stays, still in your name."
+          : 'They lose everything kept there, in every Snag app. Anything they filed stays, still in their name.'}
         confirmLabel={confirmRemove?.id === profile.id ? 'Leave' : 'Remove'}
         destructive
         onConfirm={handleRemoveFromPlace}
@@ -809,7 +809,7 @@ export default function HouseholdScreen() {
       <ConfirmDialog
         visible={confirmLeave}
         title={`Leave ${household.name}?`}
-        message="You lose the list, the house record and the places. A place you own that somebody else is on is handed to them. Anything you filed stays, still in your name."
+        message="You lose its places and everything kept in them, in every Snag app. A place you own that somebody else is on is handed to them. Anything you filed stays, still in your name."
         confirmLabel="Leave"
         destructive
         onConfirm={handleLeave}
@@ -819,7 +819,7 @@ export default function HouseholdScreen() {
       <ConfirmDialog
         visible={confirmDeleteHouse}
         title={`Delete ${household.name}?`}
-        message="You're the only one here, so this deletes the household and everything in it — every place, every job, every photo. It cannot be undone."
+        message="You're the only one here, so this deletes the household and everything in it — every place, job, item, project and photo — from every Snag app. It cannot be undone."
         confirmLabel="Delete"
         confirmText={household.name}
         destructive
@@ -834,7 +834,7 @@ export default function HouseholdScreen() {
           confirmPlace
             ? `${confirmPlace.snags} ${confirmPlace.snags === 1 ? 'job' : 'jobs'} and ` +
               `${confirmPlace.things} ${confirmPlace.things === 1 ? 'item' : 'items'} go with it, ` +
-              'along with its rooms and every photo. It cannot be undone.'
+              'along with its projects, its rooms and every photo, from every Snag app. It cannot be undone.'
             : undefined
         }
         confirmLabel="Delete"

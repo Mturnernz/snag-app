@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { EXPO_APPS, ROOT } from './apps';
 
 /**
  * The web app manifest exists so an "Add to Home screen" shortcut gets a real
@@ -13,9 +14,6 @@ import path from 'path';
  * at the sizes the manifest advertises, and the manifest agreeing with the
  * `web` block in app.json rather than drifting from it.
  */
-
-const MOBILE_ROOT = path.resolve(__dirname, '..', '..');
-const PUBLIC_DIR = path.join(MOBILE_ROOT, 'public');
 
 const readJson = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
@@ -32,8 +30,11 @@ const pngSize = (file: string): { width: number; height: number } => {
   return { width: header.readUInt32BE(16), height: header.readUInt32BE(20) };
 };
 
+describe.each(EXPO_APPS)('apps/%s', (app) => {
+const APP_ROOT = path.join(ROOT, 'apps', app);
+const PUBLIC_DIR = path.join(APP_ROOT, 'public');
 const manifest = readJson(path.join(PUBLIC_DIR, 'manifest.webmanifest'));
-const appJson = readJson(path.join(MOBILE_ROOT, 'app.json'));
+const appJson = readJson(path.join(APP_ROOT, 'app.json'));
 const indexHtml = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
 
 describe('web app manifest', () => {
@@ -203,4 +204,5 @@ describe('web HTML shell', () => {
     expect(reset).not.toBeNull();
     expect(reset![1]).toMatch(/background-color:\s*#FAF9F6/i);
   });
+});
 });

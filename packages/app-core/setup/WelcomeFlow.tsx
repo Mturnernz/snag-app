@@ -500,7 +500,7 @@ function Hello({ onStart }: { onStart: () => void }) {
           <Icon name="home" size="lg" color={Colors.primary} />
           <Text style={styles.brandName}>{appConfig().name}</Text>
         </View>
-        <Text style={styles.tagline}>The list of things that need doing around the house</Text>
+        <Text style={styles.tagline}>{appConfig().tagline}</Text>
       </View>
       <View style={styles.helloFoot}>
         <Button label="Get started" onPress={onStart} fullWidth />

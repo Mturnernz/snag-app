@@ -466,11 +466,11 @@ export function describeAccountDeletion(deletes: AccountDeletion[] | null): stri
   const end = 'This cannot be undone.';
   if (deletes === null) {
     return "You'll be signed out for good. A household you made and nobody else is in is deleted " +
-      `with every job, item and photo in it; everything you share stays. ${end}`;
+      `with every job, item, project and photo in it. That is your account in every Snag app, not only this one. Everything you share stays. ${end}`;
   }
   if (deletes.length === 0) {
     return "You'll be signed out for good. Nothing is deleted with you: you leave each household, " +
-      `and a place you own that somebody else is on is handed to them. ${end}`;
+      `and a place you own that somebody else is on is handed to them. That is your account in every Snag app, not only this one. ${end}`;
   }
   const named = deletes.map((d) => {
     const places = d.propertyNames.filter((n) => n !== d.householdName);
@@ -478,7 +478,7 @@ export function describeAccountDeletion(deletes: AccountDeletion[] | null): stri
   });
   return `You'll be signed out for good, and ${describePlaces(named, '')} — nobody else is in ` +
     `${deletes.length === 1 ? 'it' : 'them'} — ${deletes.length === 1 ? 'is' : 'are'} deleted with ` +
-    `every job, item and photo. Everything you share stays. ${end}`;
+    `every job, item, project and photo. That is your account in every Snag app, not only this one. Everything you share stays. ${end}`;
 }
 
 const styles = StyleSheet.create({

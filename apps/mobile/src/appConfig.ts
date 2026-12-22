@@ -1,12 +1,14 @@
 import type { AppConfig } from '@snag/app-core/config';
+import { APPS } from '@snag/integrations/links';
 
 import { labelReadingEnabled } from './lib/labelReading';
 
 /** What this app is, for the code it shares with the others. See `AppConfig`. */
 export const config: AppConfig = {
   id: 'issues',
-  name: 'Snag',
-  url: 'https://app.snaghq.co.nz',
+  ...APPS.issues,
+  scheme: 'snag',
+  tagline: 'The list of things that need doing around the house',
   // A specific snag or project, never the tab: only a record is something one
   // person sends the other.
   preservedPaths: [/^\/snags\/[^/]+/, /^\/projects\/[^/]+/],

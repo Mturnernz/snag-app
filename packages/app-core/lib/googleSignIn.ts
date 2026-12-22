@@ -1,11 +1,12 @@
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 
+import { appConfig } from '../config';
 import { supabase } from './supabase';
 import { isPreservedUrl } from './webLocation';
 
 /** Where Google sends a native sign-in back to. On the allow-list in Supabase → Auth. */
-export const NATIVE_AUTH_REDIRECT = 'snag://auth-callback';
+const nativeAuthRedirect = () => `${appConfig().scheme}://auth-callback`;
 
 export type GoogleOutcome = 'redirecting' | 'signed-in' | 'cancelled';
 
@@ -88,12 +89,12 @@ export async function signInWithGoogle(): Promise<GoogleOutcome> {
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: NATIVE_AUTH_REDIRECT, skipBrowserRedirect: true },
+    options: { redirectTo: nativeAuthRedirect(), skipBrowserRedirect: true },
   });
   if (error) throw error;
   if (!data?.url) throw new Error("Google didn't answer. Please try again.");
 
-  const result = await WebBrowser.openAuthSessionAsync(data.url, NATIVE_AUTH_REDIRECT);
+  const result = await WebBrowser.openAuthSessionAsync(data.url, nativeAuthRedirect());
   if (result.type !== 'success') return 'cancelled';
 
   const tokens = tokensFromRedirect(result.url);

@@ -120,7 +120,12 @@ export function DockProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function Dock({ state, descriptors, navigation }: BottomTabBarProps) {
+interface Props extends BottomTabBarProps {
+  /** False where there is nothing to add: a + that does nothing is worse than none. */
+  plus?: boolean;
+}
+
+export default function Dock({ state, descriptors, navigation, plus = true }: Props) {
   const dock = useContext(DockContext);
   const actions = useContext(DockActions);
   const keyboard = useKeyboardInset();
@@ -181,13 +186,13 @@ export default function Dock({ state, descriptors, navigation }: BottomTabBarPro
                 </Text>
               </View>
             </Pressable>
-            {index === plusAfter ? <View style={styles.plusSlot} /> : null}
+            {plus && index === plusAfter ? <View style={styles.plusSlot} /> : null}
             </React.Fragment>
           );
         })}
       </View>
       {/* Drawn outside the dock's frame, which clips, so it can stand proud of it. */}
-      <View style={[styles.plusRow, { bottom }]} pointerEvents="box-none">
+      {plus ? <View style={[styles.plusRow, { bottom }]} pointerEvents="box-none">
         <View style={{ flex: plusAfter + 1 }} pointerEvents="none" />
         <Pressable
           onPress={action.onPress}
@@ -205,7 +210,7 @@ export default function Dock({ state, descriptors, navigation }: BottomTabBarPro
           <Icon name={action.icon} size="xl" color={Colors.onPrimary} />
         </Pressable>
         <View style={{ flex: state.routes.length - plusAfter - 1 }} pointerEvents="none" />
-      </View>
+      </View> : null}
     </>
   );
 }

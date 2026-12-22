@@ -5,6 +5,8 @@ export const testConfig: AppConfig = {
   id: 'issues',
   name: 'Snag',
   url: 'https://app.snaghq.co.nz',
+  scheme: 'snag',
+  tagline: 'The list of things that need doing around the house',
   preservedPaths: [/^\/snags\/[^/]+/, /^\/projects\/[^/]+/],
   tabGlyphs: { Snags: ['list', 'list-fill'], Profile: ['person', 'person-fill'] },
   dockFallback: { label: 'New job', route: 'Snags', params: () => ({ newJob: Date.now() }) },

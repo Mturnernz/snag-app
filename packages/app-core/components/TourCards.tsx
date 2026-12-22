@@ -63,7 +63,7 @@ export default function TourCards({ index, onIndex, onTry }: Props) {
         accessibilityLabel={`${cards[index].title}, ${index + 1} of ${cards.length}`}
       >
         {cards.map((card) => (
-          <View key={card.key} style={[styles.page, width > 0 && { width }]}>
+          <View key={card.title} style={[styles.page, width > 0 && { width }]}>
             <View style={styles.card}>
               <View style={styles.badge}>
                 <Icon name={card.icon} size="xl" color={Colors.primary} />
@@ -83,7 +83,7 @@ export default function TourCards({ index, onIndex, onTry }: Props) {
       </ScrollView>
       <View style={styles.dots}>
         {cards.map((card, i) => (
-          <View key={card.key} style={[styles.dot, i === index && styles.dotOn]} />
+          <View key={card.title} style={[styles.dot, i === index && styles.dotOn]} />
         ))}
       </View>
     </View>

@@ -12,7 +12,6 @@ import { Text, TextInput } from '@snag/app-core/components/Text';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import SignedImage from '@snag/app-core/components/SignedImage';
 import ScreenHeader from '@snag/app-core/components/ScreenHeader';
 import Card from '@snag/app-core/components/Card';
 import Button from '@snag/app-core/components/Button';
@@ -21,13 +20,13 @@ import StatusBadge from '@snag/app-core/components/StatusBadge';
 import DueBadge from '@snag/app-core/components/DueBadge';
 import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
 import StickyActionBar from '@snag/app-core/components/StickyActionBar';
-import PhotoRemoveButton from '@snag/app-core/components/PhotoRemoveButton';
-import PhotoViewer from '@snag/app-core/components/PhotoViewer';
 import AdviceCard from '../components/AdviceCard';
 import SupportCard from '../components/SupportCard';
 import ServicedByPill from '@snag/app-core/components/ServicedByPill';
 import AskSnagHQSheet from '../components/AskSnagHQSheet';
 import { askSnagHQEnabled } from '../lib/askSnagHQ';
+import JobNotes from '@snag/app-core/components/JobNotes';
+import { useJobPhotos } from '@snag/app-core/hooks/useJobPhotos';
 import DoneDialog from '@snag/app-core/components/DoneDialog';
 import EditSnagSheet from '@snag/app-core/components/EditSnagSheet';
 import LinkAssetsSheet from '@snag/app-core/components/LinkAssetsSheet';
@@ -39,19 +38,14 @@ import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@s
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { useCreateRoom } from '@snag/app-core/hooks/useCreateRoom';
-import { PHOTO_REFRESH_MS, useKeepCurrent } from '@snag/app-core/hooks/useKeepCurrent';
 import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import {
-  getSnag, getComments, addComment, updateComment, updateSnag, setSnagStatus, deleteSnag, getFileUrls,
+  getSnag, getComments, updateSnag, setSnagStatus, deleteSnag,
   deleteStoredFiles, getSnagAdvice, deleteSnagAdvice, setPartBought,
   getThingNotes, getThings, setSnagThings,
   getSupportRequestForSnag, createSupportRequest, addSupportMessage, closeSupportRequest,
 } from '@snag/app-core/lib/supabase';
 import { showAlert } from '@snag/app-core/lib/alert';
-import { deleteNoteLater, keepNote } from '@snag/app-core/lib/noteEdits';
-import { readNoteDraft, writeNoteDraft } from '@snag/app-core/lib/noteDrafts';
-import { addPhotos, PhotoSource } from '@snag/app-core/lib/addPhotos';
-import { deleteFileLater, keepFile, withoutPhoto, withPhotoBack } from '@snag/app-core/lib/photoEdits';
 import LinkedText from '@snag/app-core/components/LinkedText';
 import {
   dayKey, describeCycle, dueState, formatDayFirst, snagHeadline,
@@ -149,64 +143,12 @@ export default function SnagDetailScreen() {
 
   const [snag, setSnag] = useState<Snag | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
-  /** Your own note being changed in place, and what its box holds. */
-  const [editingNote, setEditingNote] = useState<string | null>(null);
-  const [noteEdit, setNoteEdit] = useState('');
-  /** Notes taken back and waiting out their Undo, hidden meanwhile. */
-  const [hiddenNotes, setHiddenNotes] = useState<Set<string>>(() => new Set());
   const [advice, setAdvice] = useState<SnagAdvice | null>(null);
   /** The latest question asked of SnagHQ about this job, open or not. */
   const [support, setSupport] = useState<SupportRequest | null>(null);
   const [asking, setAsking] = useState(false);
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
-  // Whether the links have been asked for and answered at least once: a photo
-  // still without one after that is a photo that cannot be opened.
-  const [signedOnce, setSignedOnce] = useState(false);
-  // A path with no link yet — the page just opened, a photo was just added
-  // here, or the other phone added one — is signed as it arrives. It used to be
-  // signed only when the page loaded, so a photo added on this page sat as an
-  // empty frame until the job was opened again.
-  const photoKey = snag?.photoPaths.join('\n') ?? '';
-  useEffect(() => {
-    const paths = photoKey ? photoKey.split('\n') : [];
-    if (!paths.some((path) => !photoUrls[path])) return undefined;
-    let live = true;
-    getFileUrls(paths)
-      .then((urls) => {
-        if (!live) return;
-        setPhotoUrls((prev) => ({ ...prev, ...urls }));
-        setSignedOnce(true);
-      })
-      .catch(() => {});
-    return () => { live = false; };
-  }, [photoKey]);
-  // Which photo is open full screen, or null. An index rather than a URL, so
-  // the viewer's own next/previous walk the same strip.
-  const [viewing, setViewing] = useState<number | null>(null);
-  const [draft, setDraft] = useState('');
-  /**
-   * A note half-typed here is kept on this device and put back when the job is
-   * opened again (`lib/noteDrafts.ts`) — never sent: a note is a message, and
-   * `add_comment` starts the job. A kept draft never lands over words typed
-   * since the page opened.
-   */
-  const noteTouched = useRef(false);
-  useEffect(() => {
-    let live = true;
-    readNoteDraft(params.snagId).then((kept) => {
-      if (live && kept && !noteTouched.current) setDraft(kept);
-    });
-    return () => { live = false; };
-  }, [params.snagId]);
-  const changeNote = useCallback((text: string) => {
-    noteTouched.current = true;
-    setDraft(text);
-    void writeNoteDraft(params.snagId, text);
-  }, [params.snagId]);
-  /** Whether the note box has the cursor. It opens to four lines while it
-   *  does, or while it holds words. */
-  const [noteFocused, setNoteFocused] = useState(false);
-  const noteOpen = noteFocused || draft.length > 0;
+  /** Words typed into the note box and not added yet. */
+  const [noteWaiting, setNoteWaiting] = useState(false);
   const [partDraft, setPartDraftState] = useState('');
   const partRef = useRef('');
   const setPartDraft = useCallback((next: string) => {
@@ -216,9 +158,6 @@ export default function SnagDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [addingPhoto, setAddingPhoto] = useState(false);
-  /** A photo whose × was pressed when it is all the job has, while that is said. */
-  const [onlyPhoto, setOnlyPhoto] = useState<string | null>(null);
   /** Whether the congratulations dialog is up. Only a real finish sets it. */
   const [celebrating, setCelebrating] = useState(false);
   /** Editing what the job says — its words and its room, together. */
@@ -269,37 +208,10 @@ export default function SnagDetailScreen() {
     load();
   }, [load]);
 
-  /**
-   * **The photos stay current while the page is open.** A photo added or taken
-   * off on the other phone reaches this one when the app comes back to the
-   * front and every half minute while the page is showing (`useKeepCurrent`).
-   * Only the photos and their links, never the rest of the page: a re-read of
-   * the whole job could land on top of something half typed in a box. Never
-   * while a write of this page's own is in flight or the viewer is open on an
-   * index, and never fatal.
-   *
-   * `photoSeq` orders it against this page's own photo writes: a read that
-   * started before a write and landed after it would put the old strip back.
-   */
-  const photoSeq = useRef(0);
-  const refreshPhotos = useCallback(async () => {
-    if (navigation.isFocused && !navigation.isFocused()) return;
-    const seq = ++photoSeq.current;
-    try {
-      const fresh = await getSnag(params.snagId);
-      if (seq !== photoSeq.current) return;
-      setSnag((s) => (s ? { ...s, photoPaths: fresh.photoPaths } : s));
-      // Signed again on the way past: a link kept since the page opened may
-      // have expired. getFileUrls hands back the ones it has while they last.
-      // Merged rather than replaced, so a photo taken off a moment ago keeps
-      // its link for *Undo* to put back.
-      const urls = await getFileUrls(fresh.photoPaths);
-      if (seq === photoSeq.current) setPhotoUrls((prev) => ({ ...prev, ...urls }));
-    } catch {
-      // The strip stays as it was.
-    }
-  }, [params.snagId, navigation]);
-  useKeepCurrent(refreshPhotos, PHOTO_REFRESH_MS, busy || viewing !== null);
+
+  const photos = useJobPhotos({
+    snagId: params.snagId, snag, setSnag, busy, setBusy, navigation, onSayWhatsWrong: () => setEditing(true),
+  });
 
   /**
    * What this job says it is about, straight off the row.
@@ -426,13 +338,6 @@ export default function SnagDetailScreen() {
    * lie. (The due-date box was the other, and it is gone.)
    */
   const unsaved = partDraft.trim() ? 1 : 0;
-  /**
-   * A note typed and not added. Not an unsaved change — leaving never sends it
-   * — but not "All changes saved" either, which would be the footer saying
-   * something untrue about the box directly above it. It is kept on this
-   * device (`lib/noteDrafts.ts`), and the footer says so.
-   */
-  const noteWaiting = draft.trim().length > 0;
 
   /**
    * Whatever is sitting in the box, onto the row. **Leaving saves.**
@@ -479,107 +384,6 @@ export default function SnagDetailScreen() {
     });
   }, [navigation]);
 
-  /**
-   * Another angle, or the plate you went back for.
-   *
-   * Every photo write starts from the paths **as they are now**, read just
-   * before it. The strip on screen is whatever was there when the page last
-   * read it, and a list built from it would put back a photo the other phone
-   * took off, or drop one it added — a change that reached everybody, undone
-   * by somebody who never saw it.
-   */
-  async function handleAddPhotos(source: PhotoSource) {
-    if (!snag || busy) return;
-    setBusy(true);
-    try {
-      await addPhotos(snag.householdId, async (added) => {
-        photoSeq.current += 1;
-        const fresh = await getSnag(snag.id);
-        setSnag(await updateSnag(snag.id, { photoPaths: [...fresh.photoPaths, ...added] }));
-        showToast(added.length === 1 ? 'Photo added' : `${added.length} photos added`);
-      }, source);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /**
-   * Whether this photo is all the job has: no other photo and no words.
-   * `snags_has_something` refuses to leave a job with neither, so removing it
-   * is not offered. The dialog offers to say what's wrong instead, which is
-   * what makes the photo removable.
-   */
-  function onlyThing(row: Snag, path: string): boolean {
-    return row.photoPaths.every((p) => p === path) && !row.description?.trim();
-  }
-
-  /**
-   * One photo off the job, at once, with *Undo* on the toast — the thing
-   * page's ×, which asks nothing, with a way back from a mis-tap instead.
-   *
-   * The row is written now, so it is gone for everyone. The file waits until
-   * Undo can no longer want it (`deleteFileLater`), and only once the row has
-   * been written: a file deleted under a row still pointing at it is a blank
-   * tile on both phones. Removing a photo does not start the job, for the same
-   * reason adding one doesn't.
-   */
-  async function handleRemovePhoto(path: string) {
-    if (!snag || busy) return;
-    if (onlyThing(snag, path)) {
-      setOnlyPhoto(path);
-      return;
-    }
-    const snagId = snag.id;
-    setBusy(true);
-    try {
-      photoSeq.current += 1;
-      const fresh = await getSnag(snagId);
-      const index = fresh.photoPaths.indexOf(path);
-      if (index < 0) {
-        // Already taken off, on the other phone.
-        setSnag(fresh);
-        return;
-      }
-      if (onlyThing(fresh, path)) {
-        // The words went, on the other phone, since the page last read them.
-        setSnag(fresh);
-        setOnlyPhoto(path);
-        return;
-      }
-      setSnag(await updateSnag(snagId, { photoPaths: withoutPhoto(fresh.photoPaths, path) }));
-      deleteFileLater(path);
-      showToast('Photo removed', {
-        label: 'Undo',
-        onPress: () => { void undoRemovePhoto(snagId, path, index); },
-      });
-    } catch (err: any) {
-      showAlert("Couldn't remove that", err?.message ?? 'Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /**
-   * The photo back where it was. The file is kept first, before anything can
-   * wait, so the timer cannot win. Written into the paths as they are now, so
-   * a photo the other phone added meanwhile stays. It may land after the page
-   * is gone — the toast outlives it — and the row is put right either way.
-   */
-  async function undoRemovePhoto(snagId: string, path: string, index: number) {
-    keepFile(path);
-    photoSeq.current += 1;
-    setBusy(true);
-    try {
-      const fresh = await getSnag(snagId);
-      setSnag(await updateSnag(snagId, { photoPaths: withPhotoBack(fresh.photoPaths, path, index) }));
-    } catch (err: any) {
-      // Not back on the row, so nothing points at the file: let it go after all.
-      deleteFileLater(path);
-      showAlert("Couldn't put that back", err?.message ?? 'Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   /**
    * Off the list, or back onto it.
@@ -691,71 +495,6 @@ export default function SnagDetailScreen() {
       }
     } catch (err: any) {
       showAlert("Couldn't update that", err?.message ?? 'Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /**
-   * Changing a note you wrote. Only yours offer it, and the server refuses
-   * anybody else's in words. It never starts the job — correcting a note is
-   * not new work — and the note says *edited* afterwards, so a change made
-   * after the other person read it does not pass for what they read.
-   */
-  async function saveNoteEdit(comment: Comment) {
-    const body = noteEdit.trim();
-    if (!body) return;
-    if (body === comment.body) {
-      setEditingNote(null);
-      return;
-    }
-    setBusy(true);
-    try {
-      const saved = await updateComment(comment.id, body);
-      setComments((now) => now.map((one) => (one.id === comment.id ? { ...saved, authorName: one.authorName } : one)));
-      setEditingNote(null);
-    } catch (err: any) {
-      showAlert("Couldn't change that note", err?.message ?? 'Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /** Taking a note back: gone from the page now, deleted once Undo has had its chance. */
-  function removeNote(comment: Comment) {
-    setEditingNote(null);
-    setHiddenNotes((now) => new Set(now).add(comment.id));
-    const unhide = () => setHiddenNotes((now) => {
-      const next = new Set(now);
-      next.delete(comment.id);
-      return next;
-    });
-    deleteNoteLater(comment.id).then((deleted) => {
-      if (deleted) setComments((now) => now.filter((one) => one.id !== comment.id));
-      else {
-        unhide();
-        showAlert("Couldn't delete that note", 'It is still on the job.');
-      }
-    });
-    showToast('Note deleted', {
-      label: 'Undo',
-      onPress: () => {
-        keepNote(comment.id);
-        unhide();
-      },
-    });
-  }
-
-  async function handleComment() {
-    if (!snag || !draft.trim()) return;
-    setBusy(true);
-    try {
-      await addComment(snag.id, draft.trim());
-      setDraft('');
-      void writeNoteDraft(snag.id, '');
-      setComments(await getComments(snag.id));
-    } catch (err: any) {
-      showAlert("Couldn't add that", err?.message ?? 'Please try again.');
     } finally {
       setBusy(false);
     }
@@ -902,45 +641,7 @@ export default function SnagDetailScreen() {
             **And one can be taken off**: a blurry shot, or the wrong job's
             photo. `PhotoRemoveButton`, the thing page's ×: it removes at once
             and the toast offers *Undo*. */}
-        {snag.photoPaths.length === 1 ? (
-          // One photograph gets the page's width: at 220pt it sat beside a
-          // blank half of the screen, on the page opened to look at it.
-          <View style={styles.photoHeroCell}>
-            <Pressable
-              onPress={() => setViewing(0)}
-              disabled={!photoUrls[snag.photoPaths[0]]}
-              accessibilityRole="imagebutton"
-              accessibilityLabel="Open this photo"
-            >
-              <SignedImage uri={photoUrls[snag.photoPaths[0]]} style={styles.photoHero} resizeMode="cover" />
-            </Pressable>
-            {/* Removing is in the viewer. A photo that will not open has no
-                viewer to remove it from, so it keeps the × here. */}
-            {signedOnce && !photoUrls[snag.photoPaths[0]] ? (
-              <PhotoRemoveButton onPress={() => handleRemovePhoto(snag.photoPaths[0])} disabled={busy} />
-            ) : null}
-          </View>
-        ) : snag.photoPaths.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoStrip}>
-            {snag.photoPaths.map((path, i) => (
-              <View key={path} style={styles.photoCell}>
-                <Pressable
-                  onPress={() => setViewing(i)}
-                  disabled={!photoUrls[path]}
-                  accessibilityRole="imagebutton"
-                  accessibilityLabel="Open this photo"
-                >
-                  <SignedImage uri={photoUrls[path]} style={styles.photo} resizeMode="cover" />
-                </Pressable>
-                {/* Removing is in the viewer. A photo that will not open has no
-                viewer to remove it from, so it keeps the × here. */}
-            {signedOnce && !photoUrls[path] ? (
-              <PhotoRemoveButton onPress={() => handleRemovePhoto(path)} disabled={busy} />
-            ) : null}
-              </View>
-            ))}
-          </ScrollView>
-        ) : null}
+        {photos.strip}
 
         {/* The words and the room were answerable for ten seconds after the
             photo and never again. A pencil on the headline is the way back to
@@ -961,7 +662,7 @@ export default function SnagDetailScreen() {
               browser open the camera. It was a third pill in the facts row,
               and wrapped to a line of its own on a narrow phone. */}
           <Pressable
-            onPress={() => setAddingPhoto(true)}
+            onPress={() => photos.ask()}
             disabled={busy}
             style={[styles.titleEdit, busy && styles.photoAddOff]}
             accessibilityRole="button"
@@ -1058,140 +759,13 @@ export default function SnagDetailScreen() {
             the part, arriving Tuesday" is the whole answer — so the notes and
             Ask SnagHQ sit above *Items and shopping*, by the owner's decision
             after the September 2026 design review. */}
-        <View style={styles.block}>
-          <SectionTitle title={comments.length > 0 ? `Notes (${comments.length})` : 'Notes'} />
-          <Card elevation="md" style={styles.card}>
-            {comments.filter((one) => !hiddenNotes.has(one.id)).map((comment, index) => {
-              const mine = comment.authorId === profile.id;
-              const editing = editingNote === comment.id;
-              return (
-                <View key={comment.id} style={[styles.comment, index === 0 && styles.commentFirst]}>
-                  <View style={styles.commentHead}>
-                    <Text style={styles.commentAuthor}>
-                      {mine ? 'You' : comment.authorName}
-                      <Text style={styles.commentDate}>
-                        {'  '}
-                        {relativeDay(comment.createdAt)}
-                        {comment.editedAt ? '  ·  edited' : ''}
-                      </Text>
-                    </Text>
-                    {/* Only your own notes can be changed: each person says
-                        their own piece. */}
-                    {mine && !editing ? (
-                      <Pressable
-                        onPress={() => { setEditingNote(comment.id); setNoteEdit(comment.body); }}
-                        style={styles.noteEditTap}
-                        accessibilityRole="button"
-                        accessibilityLabel="Change this note"
-                      >
-                        <Text style={styles.noteEditLabel}>Edit</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                  {editing ? (
-                    <View style={styles.commentBox}>
-                      <TextInput
-                        style={[styles.commentInput, styles.noteEditInput]}
-                        value={noteEdit}
-                        onChangeText={setNoteEdit}
-                        multiline
-                        autoFocus
-                        maxLength={4000}
-                        accessibilityLabel="Change the note"
-                      />
-                      <View style={styles.noteEditActions}>
-                        <Pressable
-                          onPress={() => removeNote(comment)}
-                          style={styles.noteEditTap}
-                          accessibilityRole="button"
-                          accessibilityLabel="Delete this note"
-                        >
-                          <Text style={[styles.noteEditLabel, styles.noteDelete]}>Delete</Text>
-                        </Pressable>
-                        <View style={styles.flexGap} />
-                        <Pressable
-                          onPress={() => setEditingNote(null)}
-                          style={styles.noteEditTap}
-                          accessibilityRole="button"
-                          accessibilityLabel="Keep the note as it was"
-                        >
-                          <Text style={[styles.noteEditLabel, styles.noteCancel]}>Cancel</Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => saveNoteEdit(comment)}
-                          disabled={!noteEdit.trim() || busy}
-                          style={[styles.commentSend, (!noteEdit.trim() || busy) && styles.commentSendOff]}
-                          accessibilityRole="button"
-                          accessibilityLabel="Save the note"
-                        >
-                          <Text style={[styles.commentSendLabel, (!noteEdit.trim() || busy) && styles.commentSendLabelOff]}>
-                            Save
-                          </Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  ) : (
-                    <LinkedText style={styles.commentBody}>{comment.body}</LinkedText>
-                  )}
-                </View>
-              );
-            })}
-            {/* One line until it is used, then four. It was a four-line box
-                with *Add note* under it on every job, which is a card of mostly
-                empty space on a page that is mostly read — so it rests as one
-                line and opens to four lines the moment somebody taps it, which
-                is the moment the room is needed: this is the only channel by
-                which one person tells the other anything, and a slot showing
-                eight words of itself gets a message written shorter than it
-                needed to be. It stays open while it holds words.
-
-                *Add note* appears with it, and stays a word under the box
-                rather than a send arrow beside it: this is not a chat. A note is
-                never sent on blur — it is a message to somebody, and a
-                half-written one posted because a thumb touched the photo would
-                also start the job (`add_comment` moves it to doing).
-
-                The placeholder names what the box is for rather than showing a
-                message somebody might have sent. An example reads as something
-                already entered — which on the one box holding what the other
-                person said is the worst place for it. */}
-            <View style={styles.commentBox}>
-              <TextInput
-                style={[styles.commentInput, !noteOpen && styles.commentInputShut]}
-                value={draft}
-                onChangeText={changeNote}
-                onFocus={() => setNoteFocused(true)}
-                onBlur={() => setNoteFocused(false)}
-                placeholder="Add a note, or what you did"
-                placeholderTextColor={Colors.textMuted}
-                multiline
-                numberOfLines={noteOpen ? 4 : 1}
-                maxLength={4000}
-                accessibilityLabel="Add a note"
-              />
-              {noteOpen ? (
-                <View style={styles.commentActions}>
-                  <Pressable
-                    onPress={handleComment}
-                    disabled={!draft.trim() || busy}
-                    style={[styles.commentSend, (!draft.trim() || busy) && styles.commentSendOff]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Add note"
-                  >
-                    <Text
-                      style={[
-                        styles.commentSendLabel,
-                        (!draft.trim() || busy) && styles.commentSendLabelOff,
-                      ]}
-                    >
-                      Add note
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
-            </View>
-          </Card>
-        </View>
+        <JobNotes
+          jobId={snag.id}
+          me={profile.id}
+          comments={comments}
+          onComments={setComments}
+          onWaiting={setNoteWaiting}
+        />
 
         {/* ── Asked SnagHQ ──
             One button, directly under the notes. Asking somebody at SnagHQ is
@@ -1574,42 +1148,7 @@ export default function SnagDetailScreen() {
         </Group>
       </Sheet>
 
-      <Sheet visible={addingPhoto} title="Add a photo" onClose={() => setAddingPhoto(false)}>
-        <Group>
-          <Row
-            title="Take photo"
-            accessibilityLabel="Take a photo"
-            leading={<Icon name="camera-outline" size="md" color={Colors.primary} />}
-            onPress={() => {
-              setAddingPhoto(false);
-              handleAddPhotos('camera');
-            }}
-          />
-          <Row
-            title="Choose photos"
-            leading={<Icon name="images-outline" size="md" color={Colors.primary} />}
-            onPress={() => {
-              setAddingPhoto(false);
-              handleAddPhotos('library');
-            }}
-          />
-        </Group>
-      </Sheet>
 
-      <PhotoViewer
-        visible={viewing !== null}
-        photos={snag.photoPaths.map((path) => photoUrls[path]).filter(Boolean)}
-        startIndex={viewing ?? 0}
-        onClose={() => setViewing(null)}
-        // Removing is in the viewer, where the photo has just been looked at.
-        // The viewer closes first: the toast's Undo, and the dialog for a
-        // photo that is all the job has, both belong to the page under it.
-        onRemove={(index) => {
-          const path = snag.photoPaths.filter((one) => photoUrls[one])[index];
-          setViewing(null);
-          if (path) handleRemovePhoto(path);
-        }}
-      />
 
       <RepeatSheet
         visible={repeating}
@@ -1661,21 +1200,8 @@ export default function SnagDetailScreen() {
         }}
       />
 
-      {/* The one time the × does not remove at once. A photo that is all the
-          job has cannot go (`snags_has_something`), so this offers the words
-          that would let it go instead of a removal the server would refuse. */}
-      <ConfirmDialog
-        visible={onlyPhoto !== null}
-        title="This photo is all the job has"
-        message="Say what's wrong first, then the photo can go. Otherwise there'd be nothing to go on."
-        confirmLabel="Say what's wrong"
-        cancelLabel="Keep it"
-        onConfirm={() => {
-          setOnlyPhoto(null);
-          setEditing(true);
-        }}
-        onCancel={() => setOnlyPhoto(null)}
-      />
+      {photos.overlays}
+
 
       <ConfirmDialog
         visible={confirmDelete}
@@ -1700,7 +1226,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   content: { padding: Spacing.lg, paddingBottom: Spacing.xxxl, gap: Spacing.sm },
-  photoStrip: { marginBottom: Spacing.sm },
   photoAddOff: { opacity: 0.6 },
   assetAdd: {
     flexDirection: 'row',
@@ -1773,20 +1298,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.sunken,
   },
   suggestText: { fontSize: Typography.sm, color: Colors.textSecondary, flexShrink: 1 },
-  photo: {
-    width: 220,
-    height: 165,
-    borderRadius: Radius.card,
-    backgroundColor: Colors.border,
-  },
-  photoCell: { marginRight: Spacing.sm },
-  // Edge to edge, flush under the header: the photo is the page.
-  photoHeroCell: { marginHorizontal: -Spacing.lg, marginTop: -Spacing.lg, marginBottom: Spacing.sm },
-  photoHero: {
-    width: '100%',
-    aspectRatio: 3 / 2,
-    backgroundColor: Colors.border,
-  },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
   title: {
     flex: 1,
@@ -1932,14 +1443,6 @@ const styles = StyleSheet.create({
   // The first note sits at the top of its card now that the heading is above
   // the card rather than in it, so a rule over it would divide it from nothing.
   commentFirst: { borderTopWidth: 0, paddingTop: 0 },
-  commentHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
-  noteEditTap: { minHeight: MIN_TOUCH_TARGET, minWidth: MIN_TOUCH_TARGET, justifyContent: 'center', alignItems: 'center', paddingHorizontal: Spacing.sm },
-  noteEditLabel: { fontSize: Typography.sm, fontWeight: Typography.semibold, color: Colors.primary },
-  noteDelete: { color: Colors.danger },
-  noteCancel: { color: Colors.textSecondary },
-  noteEditInput: { minHeight: 96 },
-  noteEditActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  flexGap: { flex: 1 },
   commentAuthor: {
     fontSize: Typography.sm,
     fontWeight: Typography.semibold,
@@ -1947,51 +1450,4 @@ const styles = StyleSheet.create({
   },
   commentDate: { fontWeight: Typography.regular, color: Colors.textMuted },
   commentBody: { fontSize: Typography.base, color: Colors.textPrimary },
-  commentBox: { gap: Spacing.sm },
-  // One line at rest: the box's own padding plus a line of `Typography.base`,
-  // at the 48pt a control needs to be tapped.
-  commentInputShut: { minHeight: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET },
-  commentActions: { flexDirection: 'row', justifyContent: 'flex-end' },
-  commentInput: {
-    // Full width, with the control underneath rather than beside it. Nothing
-    // is flexed around it any more, so the `minWidth: 0` that a flexed
-    // TextInput needs on web is no longer load-bearing here — it is kept
-    // because an <input>'s intrinsic ~20-character width is still what a
-    // narrow phone would otherwise measure against.
-    //
-    // A sunken well with no border, like the shopping box above it. It was the
-    // one box on the page drawn plaster-with-a-border, so the page had two
-    // styles of box and this one read as a different kind of control.
-    minWidth: 0,
-    borderRadius: Radius.input,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    fontSize: Typography.base,
-    color: Colors.textPrimary,
-    backgroundColor: Colors.sunken,
-    // Four lines. `numberOfLines` is an Android-only hint on a multiline
-    // TextInput and does nothing on the build people install, so the height is
-    // stated: four lines of `Typography.base` plus the vertical padding.
-    minHeight: 112,
-    maxHeight: 200,
-    textAlignVertical: 'top',
-  },
-  commentSend: {
-    minWidth: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    paddingHorizontal: Spacing.md,
-    borderRadius: Radius.input,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Neutral, not a faded fern — see the note on Button's disabled state. Half
-  // strength on this ground is a pale sage that reads as broken.
-  commentSendOff: { backgroundColor: Colors.sunken },
-  commentSendLabel: {
-    fontSize: Typography.sm,
-    fontWeight: Typography.semibold,
-    color: Colors.white,
-  },
-  commentSendLabelOff: { color: Colors.textMuted },
 });

@@ -20,6 +20,8 @@ interface Props {
    */
   onPick: (days: number | null) => Promise<void>;
   onClose: () => void;
+  /** False where stopping is a decision of its own (Snag Home), so the sheet only sets how often. */
+  canStop?: boolean;
 }
 
 /** What the *Every* row shows on a job that does not repeat yet. */
@@ -46,7 +48,7 @@ function unitLabel(unit: CycleUnit, count: string): string {
  * says why, rather than closing over what somebody typed. There is no line of
  * prose under it, also by the owner's decision.
  */
-export default function RepeatSheet({ visible, current, onPick, onClose }: Props) {
+export default function RepeatSheet({ visible, current, onPick, onClose, canStop = true }: Props) {
   const [draft, setDraft] = useState('');
   const [unit, setUnit] = useState<CycleUnit>(FIRST.unit);
   // Typed into since the sheet opened or last wrote — which lights *Every*
@@ -197,7 +199,7 @@ export default function RepeatSheet({ visible, current, onPick, onClose }: Props
         })}
       </View>
       <Group>
-        <RadioRow title="Never" selected={!everyOn} onPress={never} />
+        {canStop ? <RadioRow title="Never" selected={!everyOn} onPress={never} /> : null}
         <View style={styles.every}>
           <View style={styles.everyLine}>
             <Pressable

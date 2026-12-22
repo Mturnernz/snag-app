@@ -110,7 +110,7 @@ export default function HouseholdStep({
         onBack={onBack}
         icon="home-outline"
         title={`Join ${describePlaces(invitation.propertyNames, invitation.householdName)}?`}
-        body={`${invitation.invitedByName} invited you to ${describePlaces(invitation.propertyNames, invitation.householdName)}. You'll see its jobs and its house record, and you can leave whenever you like.`}
+        body={`${invitation.invitedByName} invited you to ${describePlaces(invitation.propertyNames, invitation.householdName)}. You'll see everything kept there, in every Snag app, and you can leave whenever you like.`}
         primary={{
           label: 'Join',
           onPress: () => handleAnswer(invitation.id, true),
@@ -132,7 +132,7 @@ export default function HouseholdStep({
         onBack={() => setPage('choose')}
         icon="home-outline"
         title="What do you call your place?"
-        body="The name on the list everyone in the house shares."
+        body="The name everyone in the house shares."
         primary={{
           label: 'Create it',
           onPress: handleCreate,

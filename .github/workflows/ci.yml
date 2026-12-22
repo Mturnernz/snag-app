@@ -22,14 +22,21 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Typecheck every workspace
-        run: |
-          npm run typecheck --workspace=apps/web
-          npm run typecheck --workspace=apps/staff
-          npx tsc --noEmit -p apps/mobile
+        run: npm run typecheck
 
   unit:
-    name: Mobile unit tests
+    name: Unit tests (${{ matrix.workspace }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace:
+          - packages/supabase-queries
+          - packages/app-core
+          - packages/integrations
+          - apps/mobile
+          - apps/home
+          - apps/projects
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,11 +45,15 @@ jobs:
           cache: npm
       - run: npm ci
       # No browser and no network — the fastest signal in the suite.
-      - run: npm run test:mobile
+      - run: npm run test --workspace=${{ matrix.workspace }}
 
   mobile-e2e:
-    name: Mobile E2E (react-native-web)
+    name: App E2E (${{ matrix.app }}, react-native-web)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [mobile, home, projects]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -53,14 +64,14 @@ jobs:
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
-        working-directory: apps/mobile
+        working-directory: apps/${{ matrix.app }}
 
       # Metro needs the public Supabase config to boot the bundle at all —
       # without it lib/supabase.ts throws at module load and every spec fails on
       # a blank page. The one authenticated spec skips itself without E2E_EMAIL,
       # so this job stays green on a fork PR where secrets are unavailable.
       - name: Run Playwright
-        working-directory: apps/mobile
+        working-directory: apps/${{ matrix.app }}
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -71,8 +82,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report-mobile
-          path: apps/mobile/playwright-report/
+          name: playwright-report-${{ matrix.app }}
+          path: apps/${{ matrix.app }}/playwright-report/
           retention-days: 7
 
   e2e:

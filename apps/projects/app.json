@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "Snag Projects",
+    "slug": "snag-projects",
+    "scheme": "snagprojects",
+    "owner": "mturnernz1",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF9F6"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.snag.projects"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#825611"
+      },
+      "package": "com.snag.projects"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Snag Projects needs your photos so you can add one to a project.",
+          "cameraPermission": "Snag Projects needs your camera so you can photograph an invoice or the work."
+        }
+      ],
+      "expo-asset",
+      [
+        "expo-navigation-bar",
+        {
+          "visibility": "hidden",
+          "behavior": "overlay-swipe"
+        }
+      ]
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "Snag Projects",
+      "shortName": "Projects",
+      "description": "What a renovation costs, and where the money is going.",
+      "themeColor": "#FAF9F6",
+      "backgroundColor": "#FAF9F6",
+      "favicon": "./assets/icon.png"
+    },
+    "extra": {
+      "supabaseUrl": "",
+      "supabaseAnonKey": ""
+    }
+  }
+}

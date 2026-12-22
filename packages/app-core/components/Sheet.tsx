@@ -98,6 +98,7 @@ const styles = StyleSheet.create({
   close: { minHeight: MIN_TOUCH_TARGET, minWidth: MIN_TOUCH_TARGET, alignItems: 'flex-end', justifyContent: 'center', paddingLeft: Spacing.sm },
   closeLabel: { fontSize: Typography.body, color: Colors.primary },
   scroll: { marginTop: Spacing.lg },
-  content: { gap: Spacing.xl, paddingBottom: Spacing.lg },
+  // The 4 at each side is room for a focused box's ring, which a scroller clips.
+  content: { gap: Spacing.xl, paddingBottom: Spacing.lg, paddingHorizontal: Spacing.xs },
   footer: { paddingTop: Spacing.sm, gap: Spacing.sm },
 });

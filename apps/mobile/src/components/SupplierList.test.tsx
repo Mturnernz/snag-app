@@ -1,7 +1,7 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import { PanResponder, type PanResponderCallbacks } from 'react-native';
-import { render, type RenderResult } from '../test/render';
+import { render, type RenderResult } from '@snag/app-core/test/render';
 import SupplierList, { dropTarget } from './SupplierList';
 import type { SupplierEntry } from '@snag/supabase-queries';
 

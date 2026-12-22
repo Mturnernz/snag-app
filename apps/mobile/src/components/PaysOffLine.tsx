@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { View, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import Icon from './Icon';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import Icon from '@snag/app-core/components/Icon';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { expectedAmountIncl, type ExpectedMatch } from '@snag/supabase-queries';
 
 interface Props {

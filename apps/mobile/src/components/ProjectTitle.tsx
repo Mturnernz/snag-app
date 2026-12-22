@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text, TextInput } from './Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 import { useNavigation } from '@react-navigation/native';
 
-import Icon from './Icon';
-import { groupedStyles } from './Grouped';
-import { Colors, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import Icon from '@snag/app-core/components/Icon';
+import { groupedStyles } from '@snag/app-core/components/Grouped';
+import { Colors, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 
 /** The column's own limit (`projects_name_check`), so the box cannot take more than the row can hold. */
 const NAME_LIMIT = 80;

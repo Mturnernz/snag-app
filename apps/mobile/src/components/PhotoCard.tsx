@@ -1,9 +1,9 @@
 import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text } from './Text';
-import SignedImage from './SignedImage';
-import Icon from './Icon';
-import { Colors, Fonts, Radius, Shadow, Spacing, Typography } from '../constants/theme';
+import { Text } from '@snag/app-core/components/Text';
+import SignedImage from '@snag/app-core/components/SignedImage';
+import Icon from '@snag/app-core/components/Icon';
+import { Colors, Fonts, Radius, Shadow, Spacing, Typography } from '@snag/app-core/constants/theme';
 import { snagHeadline } from '@snag/supabase-queries';
 import type { Snag } from '../types';
 

@@ -1,8 +1,8 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import MoneySheet from './MoneySheet';
-import { element, item, quote } from '../test/projectFixtures';
+import { element, item, quote } from '../../../../packages/supabase-queries/test/projectFixtures';
 
 /**
  * The one way money gets onto a project.
@@ -30,7 +30,7 @@ const mock_createItem = jest.fn();
 const mock_setItemSetAside = jest.fn().mockResolvedValue(undefined);
 const mock_createExpectedCost = jest.fn().mockResolvedValue({});
 const mock_updateExpectedCost = jest.fn().mockResolvedValue(undefined);
-jest.mock('../lib/supabase', () => {
+jest.mock('@snag/app-core/lib/supabase', () => {
   const real = jest.requireActual('@snag/supabase-queries');
   return {
     createQuote: (...a: unknown[]) => mock_createQuote(...a),

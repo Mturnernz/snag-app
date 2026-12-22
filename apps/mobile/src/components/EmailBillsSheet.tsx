@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import Sheet from './Sheet';
-import { Group, PrimaryButton, TextButton, groupedStyles } from './Grouped';
-import { Colors, Fonts, Spacing, Typography } from '../constants/theme';
-import { getProjectInboxAddress, rotateProjectInbox } from '../lib/supabase';
-import { copyToClipboard } from '../lib/clipboard';
-import { useToast } from '../hooks/useToast';
+import Sheet from '@snag/app-core/components/Sheet';
+import { Group, PrimaryButton, TextButton, groupedStyles } from '@snag/app-core/components/Grouped';
+import { Colors, Fonts, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { getProjectInboxAddress, rotateProjectInbox } from '@snag/app-core/lib/supabase';
+import { copyToClipboard } from '@snag/app-core/lib/clipboard';
+import { useToast } from '@snag/app-core/hooks/useToast';
 
 interface Props {
   visible: boolean;

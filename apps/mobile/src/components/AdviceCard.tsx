@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text } from './Text';
-import Card from './Card';
-import Icon from './Icon';
-import { openUrl } from '../lib/openUrl';
-import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Text } from '@snag/app-core/components/Text';
+import Card from '@snag/app-core/components/Card';
+import Icon from '@snag/app-core/components/Icon';
+import { openUrl } from '@snag/app-core/lib/openUrl';
+import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { ADVICE_VERDICT_LABELS, type SnagAdvice } from '../types';
 
 interface Props {

@@ -1,11 +1,11 @@
 import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import SignedImage from './SignedImage';
-import ServicedByPill, { servicedByOf } from './ServicedByPill';
-import Icon from './Icon';
-import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import SignedImage from '@snag/app-core/components/SignedImage';
+import ServicedByPill, { servicedByOf } from '@snag/app-core/components/ServicedByPill';
+import Icon from '@snag/app-core/components/Icon';
+import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { Thing, ThingKind, ThingSuggestion } from '../types';
 import { describeCycle, swatchColour, thingDetailLine, thingHeadline } from '@snag/supabase-queries';
 

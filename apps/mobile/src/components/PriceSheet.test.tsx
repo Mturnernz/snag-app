@@ -1,8 +1,8 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import PriceSheet from './PriceSheet';
-import { quote } from '../test/projectFixtures';
+import { quote } from '../../../../packages/supabase-queries/test/projectFixtures';
 
 /**
  * One bill, or one agreed price. Every bill opens here — the old page had no
@@ -28,7 +28,7 @@ const mock_setQuoteRooms = jest.fn().mockResolvedValue([]);
 const mock_setQuoteKind = jest.fn().mockResolvedValue(undefined);
 const mock_updateExpectedCost = jest.fn().mockResolvedValue(undefined);
 const mock_setQuoteClaim = jest.fn().mockResolvedValue(undefined);
-jest.mock('../lib/supabase', () => {
+jest.mock('@snag/app-core/lib/supabase', () => {
   const real = jest.requireActual('@snag/supabase-queries');
   return {
     payBill: (...a: unknown[]) => mock_payBill(...a),

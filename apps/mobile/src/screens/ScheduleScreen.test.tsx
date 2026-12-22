@@ -1,7 +1,7 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render, flattenStyle, type RenderResult } from '../test/render';
-import { Colors } from '../constants/theme';
+import { render, flattenStyle, type RenderResult } from '@snag/app-core/test/render';
+import { Colors } from '@snag/app-core/constants/theme';
 import ScheduleScreen from './ScheduleScreen';
 
 // The tab is a read of the list, and two rules keep it honest on screen.
@@ -27,11 +27,11 @@ jest.mock('@react-navigation/native', () => ({
 
 const mock_getSnags = jest.fn();
 const mock_getProjects = jest.fn().mockResolvedValue([]);
-jest.mock('../lib/supabase', () => ({
+jest.mock('@snag/app-core/lib/supabase', () => ({
   getSnags: (...a: unknown[]) => mock_getSnags(...a),
   getProjects: (...a: unknown[]) => mock_getProjects(...a),
 }));
-jest.mock('../hooks/useHousehold', () => ({
+jest.mock('@snag/app-core/hooks/useHousehold', () => ({
   useHousehold: () => (global as any).__household,
 }));
 

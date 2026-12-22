@@ -1,8 +1,8 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render, type RenderResult } from '../test/render';
+import { render, type RenderResult } from '@snag/app-core/test/render';
 import FilePaperworkSheet from './FilePaperworkSheet';
-import { element, quote } from '../test/projectFixtures';
+import { element, quote } from '../../../../packages/supabase-queries/test/projectFixtures';
 import type { InvoiceReview } from '../types';
 
 // Where a piece of paperwork that came in by email goes. Filing moves files and

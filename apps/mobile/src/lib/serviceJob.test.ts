@@ -5,7 +5,7 @@ import { fileServiceJob } from './serviceJob';
 // used to file a new one on every press, and stop none of them.
 
 const mock_createSnag = jest.fn();
-jest.mock('./supabase', () => ({ createSnag: (...a: unknown[]) => mock_createSnag(...a) }));
+jest.mock('@snag/app-core/lib/supabase', () => ({ createSnag: (...a: unknown[]) => mock_createSnag(...a) }));
 
 const snag = (over: Partial<any> = {}): any => ({
   id: 's', status: 'open', thingId: null, linkedThings: [], repeatDays: null, dueAt: null, ...over,

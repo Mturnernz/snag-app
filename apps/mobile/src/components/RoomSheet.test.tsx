@@ -1,8 +1,8 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import RoomSheet, { describeSupplierGroup } from './RoomSheet';
-import { quote } from '../test/projectFixtures';
+import { quote } from '../../../../packages/supabase-queries/test/projectFixtures';
 
 /**
  * One room's money — here, the whole job's.
@@ -15,7 +15,7 @@ import { quote } from '../test/projectFixtures';
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-jest.mock('../lib/supabase', () => {
+jest.mock('@snag/app-core/lib/supabase', () => {
   const real = jest.requireActual('@snag/supabase-queries');
   return { formatMoney: real.formatMoney, inclGst: real.inclGst, isUndecided: real.isUndecided };
 });

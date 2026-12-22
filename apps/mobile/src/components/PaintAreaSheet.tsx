@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text, TextInput } from './Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 
-import Sheet from './Sheet';
-import { Group, TextButton, groupedStyles } from './Grouped';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import Sheet from '@snag/app-core/components/Sheet';
+import { Group, TextButton, groupedStyles } from '@snag/app-core/components/Grouped';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { PAINT_AREA_SUGGESTIONS } from '../types';
 
 interface Props {

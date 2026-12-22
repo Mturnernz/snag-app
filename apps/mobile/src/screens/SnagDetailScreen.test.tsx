@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import SnagDetailScreen from './SnagDetailScreen';
 
 // Ask SnagHQ is off for v1 (lib/askSnagHQ.ts). The page is pinned with it on,
@@ -44,8 +44,8 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mock_navigation,
   useRoute: () => ({ params: { snagId: 's1' } }),
 }));
-jest.mock('../hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
-jest.mock('../components/PhotoViewer', () => ({ __esModule: true, default: () => null }));
+jest.mock('@snag/app-core/hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
+jest.mock('@snag/app-core/components/PhotoViewer', () => ({ __esModule: true, default: () => null }));
 
 const mock_getSnag = jest.fn();
 const mock_setSnagStatus = jest.fn();
@@ -63,17 +63,17 @@ const mock_getFileUrls = jest.fn().mockResolvedValue({});
 // here it is enough that the page asks for it, and calls it off on Undo.
 const mock_deleteFileLater = jest.fn();
 const mock_keepFile = jest.fn();
-jest.mock('../lib/photoEdits', () => ({
-  ...jest.requireActual('../lib/photoEdits'),
+jest.mock('@snag/app-core/lib/photoEdits', () => ({
+  ...jest.requireActual('@snag/app-core/lib/photoEdits'),
   deleteFileLater: (...a: unknown[]) => mock_deleteFileLater(...a),
   keepFile: (...a: unknown[]) => mock_keepFile(...a),
 }));
 const mock_addPhotos = jest.fn();
-jest.mock('../lib/addPhotos', () => ({ addPhotos: (...a: unknown[]) => mock_addPhotos(...a) }));
+jest.mock('@snag/app-core/lib/addPhotos', () => ({ addPhotos: (...a: unknown[]) => mock_addPhotos(...a) }));
 // When the page reads its photos again is pinned in useKeepCurrent.test.tsx;
 // here the read itself is called by hand.
 const mock_keepCurrent: { refresh?: () => Promise<void>; everyMs?: number; paused?: boolean } = {};
-jest.mock('../hooks/useKeepCurrent', () => ({
+jest.mock('@snag/app-core/hooks/useKeepCurrent', () => ({
   PHOTO_REFRESH_MS: 30_000,
   useKeepCurrent: (refresh: () => Promise<void>, everyMs: number, paused: boolean) => {
     mock_keepCurrent.refresh = refresh;
@@ -85,11 +85,11 @@ const mock_getComments = jest.fn().mockResolvedValue([]);
 const mock_updateComment = jest.fn();
 const mock_deleteNoteLater = jest.fn().mockResolvedValue(true);
 const mock_keepNote = jest.fn();
-jest.mock('../lib/noteEdits', () => ({
+jest.mock('@snag/app-core/lib/noteEdits', () => ({
   deleteNoteLater: (...a: unknown[]) => mock_deleteNoteLater(...a),
   keepNote: (...a: unknown[]) => mock_keepNote(...a),
 }));
-jest.mock('../lib/supabase', () => ({
+jest.mock('@snag/app-core/lib/supabase', () => ({
   getSnag: (...a: unknown[]) => mock_getSnag(...a),
   getComments: (...a: unknown[]) => mock_getComments(...a),
   updateComment: (...a: unknown[]) => mock_updateComment(...a),
@@ -113,8 +113,8 @@ jest.mock('../lib/supabase', () => ({
   closeSupportRequest: jest.fn().mockResolvedValue(undefined),
 }));
 const mock_showToast = jest.fn();
-jest.mock('../hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
-jest.mock('../lib/alert', () => ({ showAlert: jest.fn() }));
+jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: jest.fn() }));
 // Prefixed `mock_` so jest's module factory may reference it, and stable so a
 // fresh literal per render cannot spin the screen's effects.
 const mock_household = {
@@ -127,7 +127,7 @@ const mock_household = {
   refresh: jest.fn().mockResolvedValue(undefined),
   reloadLocations: jest.fn().mockResolvedValue(undefined),
 };
-jest.mock('../hooks/useHousehold', () => ({ useHousehold: () => mock_household }));
+jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => mock_household }));
 
 const DAY = 86_400_000;
 const ahead = (days: number) => new Date(Date.now() + days * DAY).toISOString();

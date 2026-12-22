@@ -8,51 +8,51 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { Text, TextInput } from '../components/Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import SignedImage from '../components/SignedImage';
-import ScreenHeader from '../components/ScreenHeader';
-import Card from '../components/Card';
-import Button from '../components/Button';
-import Icon from '../components/Icon';
-import StatusBadge from '../components/StatusBadge';
-import DueBadge from '../components/DueBadge';
-import ConfirmDialog from '../components/ConfirmDialog';
-import StickyActionBar from '../components/StickyActionBar';
-import PhotoRemoveButton from '../components/PhotoRemoveButton';
-import PhotoViewer from '../components/PhotoViewer';
+import SignedImage from '@snag/app-core/components/SignedImage';
+import ScreenHeader from '@snag/app-core/components/ScreenHeader';
+import Card from '@snag/app-core/components/Card';
+import Button from '@snag/app-core/components/Button';
+import Icon from '@snag/app-core/components/Icon';
+import StatusBadge from '@snag/app-core/components/StatusBadge';
+import DueBadge from '@snag/app-core/components/DueBadge';
+import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
+import StickyActionBar from '@snag/app-core/components/StickyActionBar';
+import PhotoRemoveButton from '@snag/app-core/components/PhotoRemoveButton';
+import PhotoViewer from '@snag/app-core/components/PhotoViewer';
 import AdviceCard from '../components/AdviceCard';
 import SupportCard from '../components/SupportCard';
-import ServicedByPill from '../components/ServicedByPill';
+import ServicedByPill from '@snag/app-core/components/ServicedByPill';
 import AskSnagHQSheet from '../components/AskSnagHQSheet';
 import { askSnagHQEnabled } from '../lib/askSnagHQ';
-import DoneDialog from '../components/DoneDialog';
-import EditSnagSheet from '../components/EditSnagSheet';
-import LinkAssetsSheet from '../components/LinkAssetsSheet';
-import { Group, Row, SectionTitle } from '../components/Grouped';
-import Sheet from '../components/Sheet';
-import { relativeDay } from '../lib/relativeDay';
-import RepeatSheet from '../components/RepeatSheet';
-import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useHousehold } from '../hooks/useHousehold';
-import { useToast } from '../hooks/useToast';
-import { useCreateRoom } from '../hooks/useCreateRoom';
-import { PHOTO_REFRESH_MS, useKeepCurrent } from '../hooks/useKeepCurrent';
-import { useKeyboardInset } from '../hooks/useKeyboardInset';
+import DoneDialog from '@snag/app-core/components/DoneDialog';
+import EditSnagSheet from '@snag/app-core/components/EditSnagSheet';
+import LinkAssetsSheet from '@snag/app-core/components/LinkAssetsSheet';
+import { Group, Row, SectionTitle } from '@snag/app-core/components/Grouped';
+import Sheet from '@snag/app-core/components/Sheet';
+import { relativeDay } from '@snag/app-core/lib/relativeDay';
+import RepeatSheet from '@snag/app-core/components/RepeatSheet';
+import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
+import { useToast } from '@snag/app-core/hooks/useToast';
+import { useCreateRoom } from '@snag/app-core/hooks/useCreateRoom';
+import { PHOTO_REFRESH_MS, useKeepCurrent } from '@snag/app-core/hooks/useKeepCurrent';
+import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import {
   getSnag, getComments, addComment, updateComment, updateSnag, setSnagStatus, deleteSnag, getFileUrls,
   deleteStoredFiles, getSnagAdvice, deleteSnagAdvice, setPartBought,
   getThingNotes, getThings, setSnagThings,
   getSupportRequestForSnag, createSupportRequest, addSupportMessage, closeSupportRequest,
-} from '../lib/supabase';
-import { showAlert } from '../lib/alert';
-import { deleteNoteLater, keepNote } from '../lib/noteEdits';
-import { readNoteDraft, writeNoteDraft } from '../lib/noteDrafts';
-import { addPhotos, PhotoSource } from '../lib/addPhotos';
-import { deleteFileLater, keepFile, withoutPhoto, withPhotoBack } from '../lib/photoEdits';
-import LinkedText from '../components/LinkedText';
+} from '@snag/app-core/lib/supabase';
+import { showAlert } from '@snag/app-core/lib/alert';
+import { deleteNoteLater, keepNote } from '@snag/app-core/lib/noteEdits';
+import { readNoteDraft, writeNoteDraft } from '@snag/app-core/lib/noteDrafts';
+import { addPhotos, PhotoSource } from '@snag/app-core/lib/addPhotos';
+import { deleteFileLater, keepFile, withoutPhoto, withPhotoBack } from '@snag/app-core/lib/photoEdits';
+import LinkedText from '@snag/app-core/components/LinkedText';
 import {
   dayKey, describeCycle, dueState, formatDayFirst, snagHeadline,
   thingHeadline, thingsInArea,

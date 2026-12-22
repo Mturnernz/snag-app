@@ -8,18 +8,18 @@ import {
   Image,
   StyleSheet,
 } from 'react-native';
-import { Text, TextInput } from './Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 import * as DocumentPicker from 'expo-document-picker';
-import { useEdgeInsets } from '../hooks/useEdgeInsets';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 
-import Icon from './Icon';
-import { Pill, TextButton } from './Grouped';
-import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useKeyboardInset } from '../hooks/useKeyboardInset';
-import { compressAndUpload, photoFileName, pickPhotos, takePhoto } from '../lib/photoUpload';
-import { failureReason } from '../lib/deadline';
+import Icon from '@snag/app-core/components/Icon';
+import { Pill, TextButton } from '@snag/app-core/components/Grouped';
+import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
+import { compressAndUpload, photoFileName, pickPhotos, takePhoto } from '@snag/app-core/lib/photoUpload';
+import { failureReason } from '@snag/app-core/lib/deadline';
 import { labelReadingEnabled } from '../lib/labelReading';
-import { readLabel, resolveLabelReading, uploadFile } from '../lib/supabase';
+import { readLabel, resolveLabelReading, uploadFile } from '@snag/app-core/lib/supabase';
 import {
   applyLabelReading, catalogueSuggestions, describeCycle, documentFileName, documentName,
   LabelReadError, matchSuggestions, sameNamedThing, suggestionsForRoom, suggestRoom, swatchColour, thingsUsedFor,

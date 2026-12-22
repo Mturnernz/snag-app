@@ -1,11 +1,11 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render, flattenStyle } from '../test/render';
+import { render, flattenStyle } from '@snag/app-core/test/render';
 import LookAlikeSheet, { cardFacts, swipeOutcome, type LookAlikeContext } from './LookAlikeSheet';
-import ConfirmDialog from './ConfirmDialog';
-import { quote } from '../test/projectFixtures';
+import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
+import { quote } from '../../../../packages/supabase-queries/test/projectFixtures';
 import type { InvoiceReview } from '../types';
-import { Typography } from '../constants/theme';
+import { Typography } from '@snag/app-core/constants/theme';
 
 /**
  * Two prices that look like one, compared a card at a time from *Worth
@@ -16,9 +16,9 @@ import { Typography } from '../constants/theme';
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-jest.mock('../lib/supabase', () => ({ getFileUrl: jest.fn().mockResolvedValue('https://signed/doc') }));
-jest.mock('../lib/openUrl', () => ({ openUrl: jest.fn() }));
-jest.mock('../lib/alert', () => ({ showAlert: jest.fn() }));
+jest.mock('@snag/app-core/lib/supabase', () => ({ getFileUrl: jest.fn().mockResolvedValue('https://signed/doc') }));
+jest.mock('@snag/app-core/lib/openUrl', () => ({ openUrl: jest.fn() }));
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: jest.fn() }));
 
 const unnumbered = quote({
   id: 'a', projectId: 'p1', supplier: 'RELIABUILDER LIMITED', amount: 176755,
@@ -140,7 +140,7 @@ describe('a card', () => {
   });
 
   it('opens a file from the card', async () => {
-    const { openUrl } = jest.requireMock('../lib/openUrl');
+    const { openUrl } = jest.requireMock('@snag/app-core/lib/openUrl');
     const { r } = open();
     const file = r.root.findAll((n: any) => n.props?.accessibilityLabel === 'Open QU-0115.pdf' && n.props?.onPress, { deep: true });
     expect(file.length).toBeGreaterThan(0);

@@ -7,40 +7,40 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
-import { Text, TextInput } from '../components/Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useEdgeInsets } from '../hooks/useEdgeInsets';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 
 import {
   describeHouseRoom, exportDateStamp, houseRooms, placeTitle, searchThings, thingExportPhotos,
   thingExportTable, type HouseRoom,
 } from '@snag/supabase-queries';
 import ThingCard from '../components/ThingCard';
-import EmptyState from '../components/EmptyState';
-import Icon from '../components/Icon';
+import EmptyState from '@snag/app-core/components/EmptyState';
+import Icon from '@snag/app-core/components/Icon';
 import AddThingSheet from '../components/AddThingSheet';
-import AddRoomSheet from '../components/AddRoomSheet';
-import ExportFooter from '../components/ExportFooter';
-import ExportSheet, { type ExportScope } from '../components/ExportSheet';
-import { AddRow, Group, Pill, SectionTitle, Segmented, groupedStyles } from '../components/Grouped';
-import Fab from '../components/Fab';
-import HomePickerSheet from '../components/HomePickerSheet';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useHousehold } from '../hooks/useHousehold';
-import { useDockClearance } from '../navigation/Dock';
-import { useToast } from '../hooks/useToast';
+import AddRoomSheet from '@snag/app-core/components/AddRoomSheet';
+import ExportFooter from '@snag/app-core/components/ExportFooter';
+import ExportSheet, { type ExportScope } from '@snag/app-core/components/ExportSheet';
+import { AddRow, Group, Pill, SectionTitle, Segmented, groupedStyles } from '@snag/app-core/components/Grouped';
+import Fab from '@snag/app-core/components/Fab';
+import HomePickerSheet from '@snag/app-core/components/HomePickerSheet';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
+import { useDockClearance } from '@snag/app-core/navigation/Dock';
+import { useToast } from '@snag/app-core/hooks/useToast';
 import { useAddThing } from '../hooks/useAddThing';
-import { useOnReturn } from '../hooks/useOnReturn';
-import { useFirstCapture } from '../hooks/useFirstCapture';
-import { getAbsentThings, getFileUrls, getThings } from '../lib/supabase';
+import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
+import { useFirstCapture } from '@snag/app-core/hooks/useFirstCapture';
+import { getAbsentThings, getFileUrls, getThings } from '@snag/app-core/lib/supabase';
 import { labelsToCheck } from '../lib/labelChecks';
-import { showAlert } from '../lib/alert';
-import { RETURN_RELOAD_MS } from '../lib/foreground';
-import { loadExportImages, writeExport, type ExportFormat } from '../lib/exportFile';
-import { roomIcon } from '../lib/roomIcon';
+import { showAlert } from '@snag/app-core/lib/alert';
+import { RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
+import { loadExportImages, writeExport, type ExportFormat } from '@snag/app-core/lib/exportFile';
+import { roomIcon } from '@snag/app-core/lib/roomIcon';
 import { readHouseView, writeHouseView, type HouseView } from '../lib/houseView';
-import { TILE_SCRIM, tileInk } from '../lib/tileInk';
+import { TILE_SCRIM, tileInk } from '@snag/app-core/lib/tileInk';
 import { AbsentThing, RootStackParamList, Thing } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;

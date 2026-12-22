@@ -1,8 +1,8 @@
 import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import { Colors, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Colors, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { FILE_TAGS, FILE_TAG_LABELS, type FileTag } from '@snag/shared-types';
 
 interface Props {

@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { View, Modal, ScrollView, Pressable, StyleSheet } from 'react-native';
-import { Text } from './Text';
-import { useEdgeInsets } from '../hooks/useEdgeInsets';
+import { Text } from '@snag/app-core/components/Text';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 
-import Icon from './Icon';
+import Icon from '@snag/app-core/components/Icon';
 import MoneyField from './MoneyField';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useKeyboardInset } from '../hooks/useKeyboardInset';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 
 interface Props {
   visible: boolean;

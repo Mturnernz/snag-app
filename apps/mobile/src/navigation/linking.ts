@@ -1,6 +1,6 @@
 import { LinkingOptions } from '@react-navigation/native';
 import { RootStackParamList } from '../types';
-import { APP_URL } from '../lib/appUrl';
+import { config } from '../appConfig';
 
 /**
  * `/snags/:id` is the deep link that matters — it's what someone sends the
@@ -20,7 +20,7 @@ import { APP_URL } from '../lib/appUrl';
 export const linking: LinkingOptions<RootStackParamList> = {
   prefixes: [
     'snag://',
-    APP_URL,
+    config.url,
     'https://snagv1.netlify.app',
   ],
   config: {

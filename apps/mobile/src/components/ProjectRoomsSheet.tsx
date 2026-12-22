@@ -7,12 +7,12 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
-import { Text, TextInput } from './Text';
-import { useEdgeInsets } from '../hooks/useEdgeInsets';
+import { Text, TextInput } from '@snag/app-core/components/Text';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 
-import Icon from './Icon';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useKeyboardInset } from '../hooks/useKeyboardInset';
+import Icon from '@snag/app-core/components/Icon';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import { Location, ProjectElement } from '../types';
 
 interface Props {

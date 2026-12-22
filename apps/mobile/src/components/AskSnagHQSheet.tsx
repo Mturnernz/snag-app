@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Text, TextInput } from './Text';
-import Sheet from './Sheet';
-import { PrimaryButton } from './Grouped';
-import { Colors, Radius, Spacing, Typography } from '../constants/theme';
+import { Text, TextInput } from '@snag/app-core/components/Text';
+import Sheet from '@snag/app-core/components/Sheet';
+import { PrimaryButton } from '@snag/app-core/components/Grouped';
+import { Colors, Radius, Spacing, Typography } from '@snag/app-core/constants/theme';
 import { SUPPORT_ACCESS_DAYS } from '../types';
 
 interface Props {

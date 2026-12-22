@@ -1,12 +1,12 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import AskSnagHQSheet from './AskSnagHQSheet';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-jest.mock('../hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
+jest.mock('@snag/app-core/hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
 
 // Asking SnagHQ shares a job with somebody outside the house, so the sheet has
 // to say what is shared before anything is — and the one email, since Snag

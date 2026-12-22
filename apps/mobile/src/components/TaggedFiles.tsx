@@ -1,12 +1,12 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { Group, Row, SectionTitle } from './Grouped';
+import { Group, Row, SectionTitle } from '@snag/app-core/components/Grouped';
 import { describeFileHome, documentName } from '@snag/supabase-queries';
 import { FILE_TAGS, FILE_TAG_LABELS, type FileTags, type ProjectFile } from '@snag/shared-types';
-import { getFileUrl } from '../lib/supabase';
-import { openUrl } from '../lib/openUrl';
-import { showAlert } from '../lib/alert';
+import { getFileUrl } from '@snag/app-core/lib/supabase';
+import { openUrl } from '@snag/app-core/lib/openUrl';
+import { showAlert } from '@snag/app-core/lib/alert';
 
 interface Props {
   files: ProjectFile[];

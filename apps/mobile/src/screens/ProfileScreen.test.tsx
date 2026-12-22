@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import ProfileScreen from './ProfileScreen';
 
 // Deleting an account is the one action here that can take a whole household
@@ -30,8 +30,8 @@ const mock_getSnags = jest.fn().mockResolvedValue([]);
 const mock_setProjectsEnabled = jest.fn().mockResolvedValue(undefined);
 const mock_getMyData = jest.fn();
 const mock_saveFile = jest.fn().mockResolvedValue({ path: null });
-jest.mock('../lib/download', () => ({ saveFile: (...a: unknown[]) => mock_saveFile(...a) }));
-jest.mock('../lib/supabase', () => ({
+jest.mock('@snag/app-core/lib/download', () => ({ saveFile: (...a: unknown[]) => mock_saveFile(...a) }));
+jest.mock('@snag/app-core/lib/supabase', () => ({
   getMyData: (...a: unknown[]) => mock_getMyData(...a),
   deleteMyAccount: (...a: unknown[]) => mock_deleteMyAccount(...a),
   getMyOrphanFilePaths: (...a: unknown[]) => mock_getMyOrphanFilePaths(...a),
@@ -43,12 +43,12 @@ jest.mock('../lib/supabase', () => ({
   getAllProjects: (...a: unknown[]) => mock_getAllProjects(...a),
   getSnags: (...a: unknown[]) => mock_getSnags(...a),
 }));
-jest.mock('../hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
+jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
 const mock_showAlert = jest.fn();
-jest.mock('../lib/alert', () => ({ showAlert: (...a: unknown[]) => mock_showAlert(...a) }));
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: (...a: unknown[]) => mock_showAlert(...a) }));
 const mock_openUrl = jest.fn();
-jest.mock('../lib/openUrl', () => ({ openUrl: (...a: unknown[]) => mock_openUrl(...a) }));
-jest.mock('../hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
+jest.mock('@snag/app-core/lib/openUrl', () => ({ openUrl: (...a: unknown[]) => mock_openUrl(...a) }));
+jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
 
 function arrange() {
   (global as any).__household = {

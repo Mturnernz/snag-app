@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import Sheet from './Sheet';
-import { AddRow, Group, Pill, Row, SectionTitle, groupedStyles } from './Grouped';
-import { Colors, Spacing, Typography } from '../constants/theme';
+import Sheet from '@snag/app-core/components/Sheet';
+import { AddRow, Group, Pill, Row, SectionTitle, groupedStyles } from '@snag/app-core/components/Grouped';
+import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
 import {
   billsForExpected, expectedAmountIncl, expectedPayee, formatExactDate, formatMoney,
 } from '@snag/supabase-queries';

@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import Sheet from './Sheet';
+import Sheet from '@snag/app-core/components/Sheet';
 import KindPill from './KindPill';
-import { AddRow, Group, Row, TextButton, groupedStyles } from './Grouped';
-import { Colors, Spacing, Typography } from '../constants/theme';
-import { formatMoney, inclGst, isUndecided } from '../lib/supabase';
+import { AddRow, Group, Row, TextButton, groupedStyles } from '@snag/app-core/components/Grouped';
+import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { formatMoney, inclGst, isUndecided } from '@snag/app-core/lib/supabase';
 import { formatExactDate, groupBySupplier, isInsideAnotherBill } from '@snag/supabase-queries';
 import { PROJECT_QUOTE_KIND_LABELS, type ProjectExpectedCost, type ProjectItem, type ProjectQuote, type ProjectQuoteRoom } from '../types';
-import type { RoomRow } from '../lib/supabase';
+import type { RoomRow } from '@snag/app-core/lib/supabase';
 
 interface Props {
   visible: boolean;

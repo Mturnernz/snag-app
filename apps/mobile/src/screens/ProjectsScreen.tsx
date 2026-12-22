@@ -7,31 +7,31 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
-import { Text } from '../components/Text';
+import { Text } from '@snag/app-core/components/Text';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { useEdgeInsets } from '../hooks/useEdgeInsets';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import Icon from '../components/Icon';
+import Icon from '@snag/app-core/components/Icon';
 import AddProjectSheet from '../components/AddProjectSheet';
-import ExportFooter from '../components/ExportFooter';
-import ExportSheet, { type ExportScope } from '../components/ExportSheet';
-import HomePickerSheet from '../components/HomePickerSheet';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useHousehold } from '../hooks/useHousehold';
-import { useDockClearance } from '../navigation/Dock';
-import { useToast } from '../hooks/useToast';
+import ExportFooter from '@snag/app-core/components/ExportFooter';
+import ExportSheet, { type ExportScope } from '@snag/app-core/components/ExportSheet';
+import HomePickerSheet from '@snag/app-core/components/HomePickerSheet';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
+import { useDockClearance } from '@snag/app-core/navigation/Dock';
+import { useToast } from '@snag/app-core/hooks/useToast';
 import {
   createLocation, createProject, formatMoney, getExpectedTotal, getProjects, getProjectsQuoted, inclGst,
   projectSubtitle,
-} from '../lib/supabase';
+} from '@snag/app-core/lib/supabase';
 import type { ProjectInput } from '@snag/supabase-queries';
 import {
   budgetRemaining, describeFinishedCost, describeRemaining, exportDateStamp, hasCost, groupProjectsByStatus, placeTitle,
   projectExportTable, showsBudgetRemaining, type RemainingTone,
 } from '@snag/supabase-queries';
-import { writeExport, type ExportFormat } from '../lib/exportFile';
-import { showAlert } from '../lib/alert';
+import { writeExport, type ExportFormat } from '@snag/app-core/lib/exportFile';
+import { showAlert } from '@snag/app-core/lib/alert';
 import {
   Project, PROJECT_STATUS_LABELS, RootStackParamList,
 } from '../types';

@@ -1,8 +1,8 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import ReviewForSheet from './ReviewForSheet';
-import { quote } from '../test/projectFixtures';
+import { quote } from '../../../../packages/supabase-queries/test/projectFixtures';
 import type { InvoiceReview } from '../types';
 
 /**

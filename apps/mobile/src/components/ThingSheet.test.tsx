@@ -1,8 +1,8 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import ThingSheet from './ThingSheet';
-import { item, line, quote } from '../test/projectFixtures';
+import { item, line, quote } from '../../../../packages/supabase-queries/test/projectFixtures';
 
 /**
  * One thing being bought, and the options for it.
@@ -23,7 +23,7 @@ const mock_updateQuote = jest.fn().mockResolvedValue(undefined);
 const mock_setItemSetAside = jest.fn().mockResolvedValue(undefined);
 const mock_setItemExcluded = jest.fn().mockResolvedValue(undefined);
 const mock_updateItem = jest.fn().mockResolvedValue(undefined);
-jest.mock('../lib/supabase', () => {
+jest.mock('@snag/app-core/lib/supabase', () => {
   const real = jest.requireActual('@snag/supabase-queries');
   return {
     chooseOption: (...a: unknown[]) => mock_chooseOption(...a),

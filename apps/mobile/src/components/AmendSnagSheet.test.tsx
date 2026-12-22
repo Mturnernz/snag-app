@@ -1,10 +1,10 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import AmendSnagSheet, { amendSteps, firstStep } from './AmendSnagSheet';
-import { render, type RenderResult } from '../test/render';
+import { render, type RenderResult } from '@snag/app-core/test/render';
 import type { Location, Snag } from '../types';
 
-jest.mock('../hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
+jest.mock('@snag/app-core/hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
 
 // Which question gets asked first, and why.
 //

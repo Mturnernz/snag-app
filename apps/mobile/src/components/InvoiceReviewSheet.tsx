@@ -1,10 +1,10 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import Icon from './Icon';
-import Button from './Button';
-import { Colors, Fonts, Radius, Shadow, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import Icon from '@snag/app-core/components/Icon';
+import Button from '@snag/app-core/components/Button';
+import { Colors, Fonts, Radius, Shadow, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import {
   declinedReviews, formatLooseDate, formatMoney, invoiceReviewHeadline,
 } from '@snag/supabase-queries';

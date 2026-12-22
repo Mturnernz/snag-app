@@ -1,18 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 import * as DocumentPicker from 'expo-document-picker';
 
-import { openUrl } from '../lib/openUrl';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { openUrl } from '@snag/app-core/lib/openUrl';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { documentFileName, documentName } from '@snag/supabase-queries';
 import { FILE_TAG_LABELS, type FileTag, type FileTags } from '@snag/shared-types';
-import { getFileUrl, getFileUrls, uploadFile } from '../lib/supabase';
-import { addPhotos, PhotoSource } from '../lib/addPhotos';
-import { showAlert } from '../lib/alert';
-import SignedImage from './SignedImage';
-import Icon from './Icon';
-import PhotoViewer from './PhotoViewer';
+import { getFileUrl, getFileUrls, uploadFile } from '@snag/app-core/lib/supabase';
+import { addPhotos, PhotoSource } from '@snag/app-core/lib/addPhotos';
+import { showAlert } from '@snag/app-core/lib/alert';
+import SignedImage from '@snag/app-core/components/SignedImage';
+import Icon from '@snag/app-core/components/Icon';
+import PhotoViewer from '@snag/app-core/components/PhotoViewer';
 import FileTagChips from './FileTagChips';
 
 interface Props {

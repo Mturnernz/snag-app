@@ -1,8 +1,8 @@
 import React from 'react';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import ThingCard from './ThingCard';
 
-jest.mock('./SignedImage', () => () => null);
+jest.mock('@snag/app-core/components/SignedImage', () => () => null);
 
 const thing = (over: Partial<any> = {}): any => ({
   id: 't1', householdId: 'h', propertyId: 'p', kind: 'appliance',

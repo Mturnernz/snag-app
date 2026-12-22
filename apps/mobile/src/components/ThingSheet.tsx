@@ -1,18 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Text, TextInput } from './Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 
-import Icon from './Icon';
-import Sheet from './Sheet';
+import Icon from '@snag/app-core/components/Icon';
+import Sheet from '@snag/app-core/components/Sheet';
 import {
   AddRow, Group, Pill, PrimaryButton, RadioRow, Row, Segmented, TextButton, groupedStyles,
-} from './Grouped';
-import ConfirmDialog from './ConfirmDialog';
-import { Colors, Radius, Spacing, Typography } from '../constants/theme';
+} from '@snag/app-core/components/Grouped';
+import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
+import { Colors, Radius, Spacing, Typography } from '@snag/app-core/constants/theme';
 import {
   chooseOption, chosenAgainst, deleteItem, deleteStoredFiles, formatMoney, setItemExcluded,
   setItemSetAside, setQuoteStatus, updateItem, updateQuote,
-} from '../lib/supabase';
+} from '@snag/app-core/lib/supabase';
 import type { ProjectItem, ProjectQuote, ProjectQuoteLine } from '../types';
 
 interface Props {

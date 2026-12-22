@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text, TextInput } from './Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 
-import Icon from './Icon';
-import { Group, Pill, Segmented, groupedStyles } from './Grouped';
-import { Colors, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import Icon from '@snag/app-core/components/Icon';
+import { Group, Pill, Segmented, groupedStyles } from '@snag/app-core/components/Grouped';
+import { Colors, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { evenSplit, formatMoney, matchRooms, splitKind, splitLeft, type SplitKind } from '@snag/supabase-queries';
 import type { Location, ProjectElement } from '../types';
 

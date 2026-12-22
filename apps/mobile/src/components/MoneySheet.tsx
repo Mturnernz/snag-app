@@ -1,21 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Pressable, Switch, StyleSheet } from 'react-native';
-import { Text, TextInput } from './Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 
-import Icon from './Icon';
-import Sheet from './Sheet';
+import Icon from '@snag/app-core/components/Icon';
+import Sheet from '@snag/app-core/components/Sheet';
 import MoneyField from './MoneyField';
-import DateField from './DateField';
+import DateField from '@snag/app-core/components/DateField';
 import Attachments from './Attachments';
 import PaysOffLine, { usePaysOff } from './PaysOffLine';
 import {
   AddRow, Group, PrimaryButton, RadioRow, Row, Segmented, TextButton, groupedStyles,
-} from './Grouped';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+} from '@snag/app-core/components/Grouped';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import {
   addPayment, addQuoteLine, createElement, createExpectedCost, createItem, createQuote,
   formatMoney, setItemSetAside, updateExpectedCost,
-} from '../lib/supabase';
+} from '@snag/app-core/lib/supabase';
 import {
   billsOnJob, dayKey, describeDuplicate, expectedPayee, findDuplicateBill, inclGst, matchExpected,
   parseLooseDate, type ExpectedMatch,

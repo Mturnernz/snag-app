@@ -1,0 +1,19 @@
+{
+  "name": "@snag/app-core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the three Snag apps share: the account, the household, the components and the design system.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "TZ=Pacific/Auckland jest"
+  },
+  "dependencies": {
+    "@snag/shared-types": "*",
+    "@snag/supabase-queries": "*"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.14",
+    "@types/react": "~19.1.10",
+    "@types/react-test-renderer": "^19.1.0"
+  }
+}

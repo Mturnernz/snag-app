@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import Sheet from './Sheet';
-import { Group, PrimaryButton, RadioRow, SectionTitle, groupedStyles } from './Grouped';
+import Sheet from '@snag/app-core/components/Sheet';
+import { Group, PrimaryButton, RadioRow, SectionTitle, groupedStyles } from '@snag/app-core/components/Grouped';
 import FileTagChips from './FileTagChips';
-import { Colors, Spacing, Typography } from '../constants/theme';
+import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
 import { documentName, formatLooseDate, formatMoney, guessFileTag, invoiceReviewHeadline, paperworkHomes } from '@snag/supabase-queries';
 import { FILE_TAG_LABELS, type FileTag } from '@snag/shared-types';
 import type { InvoiceReview, ProjectElement, ProjectQuote } from '../types';

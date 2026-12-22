@@ -1,8 +1,8 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render, flattenStyle } from '../test/render';
+import { render, flattenStyle } from '@snag/app-core/test/render';
 import ProjectsScreen from './ProjectsScreen';
-import { Colors } from '../constants/theme';
+import { Colors } from '@snag/app-core/constants/theme';
 
 /**
  * The Projects tab.
@@ -56,7 +56,7 @@ const mock_getProjects = jest.fn();
 const mock_createProject = jest.fn();
 const mock_getProjectsQuoted = jest.fn();
 const mock_getExpectedTotal = jest.fn();
-jest.mock('../lib/supabase', () => {
+jest.mock('@snag/app-core/lib/supabase', () => {
   const real = jest.requireActual('@snag/supabase-queries');
   return {
     getProjects: (...a: unknown[]) => mock_getProjects(...a),
@@ -71,13 +71,13 @@ jest.mock('../lib/supabase', () => {
     projectSubtitle: real.projectSubtitle,
   };
 });
-jest.mock('../lib/exportFile', () => ({
+jest.mock('@snag/app-core/lib/exportFile', () => ({
   writeExport: jest.fn().mockResolvedValue({ fileName: 'projects.csv', path: null }),
   loadExportImages: async () => [],
 }));
-jest.mock('../hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
-jest.mock('../lib/alert', () => ({ showAlert: jest.fn() }));
-jest.mock('../hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
+jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: jest.fn() }));
+jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
 
 const project = (over: Partial<any> = {}): any => ({
   id: 'p1', householdId: 'h', propertyId: 'prop', name: 'Downstairs laundry',

@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import HouseRoomScreen from './HouseRoomScreen';
 
 // Label reading is off for v1 (lib/labelReading.ts). These specs pin how it
@@ -49,7 +49,7 @@ const mock_getLabelReadingsToCheck = jest.fn();
 const mock_createThing = jest.fn();
 const mock_renameLocation = jest.fn().mockResolvedValue(undefined);
 const mock_deleteLocation = jest.fn().mockResolvedValue(undefined);
-jest.mock('../lib/supabase', () => ({
+jest.mock('@snag/app-core/lib/supabase', () => ({
   getLabelReadingsToCheck: (...a: unknown[]) => mock_getLabelReadingsToCheck(...a),
   getThings: (...a: unknown[]) => mock_getThings(...a),
   getAbsentThings: (...a: unknown[]) => mock_getAbsentThings(...a),
@@ -62,10 +62,10 @@ jest.mock('../lib/supabase', () => ({
 }));
 jest.mock('../lib/serviceJob', () => ({ fileServiceJob: jest.fn() }));
 const mock_showToast = jest.fn();
-jest.mock('../hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
+jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
 const mock_showAlert = jest.fn();
-jest.mock('../lib/alert', () => ({ showAlert: (...a: unknown[]) => mock_showAlert(...a) }));
-jest.mock('../hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: (...a: unknown[]) => mock_showAlert(...a) }));
+jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
 
 const thing = (over: Partial<any>): any => ({
   id: 'x', householdId: 'h', propertyId: 'p', kind: 'appliance',

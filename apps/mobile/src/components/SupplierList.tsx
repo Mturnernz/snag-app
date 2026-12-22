@@ -9,11 +9,11 @@ import {
   type LayoutChangeEvent,
   type ViewStyle,
 } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import Icon from './Icon';
-import { Pill } from './Grouped';
-import { Colors, Radius, Shadow, Spacing, Typography } from '../constants/theme';
+import Icon from '@snag/app-core/components/Icon';
+import { Pill } from '@snag/app-core/components/Grouped';
+import { Colors, Radius, Shadow, Spacing, Typography } from '@snag/app-core/constants/theme';
 import { describeSupplier, type SupplierEntry } from '@snag/supabase-queries';
 
 interface Props {

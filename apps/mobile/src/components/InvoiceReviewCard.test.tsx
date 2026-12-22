@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import InvoiceReviewCard from './InvoiceReviewCard';
 import type { InvoiceReview } from '../types';
 
@@ -347,7 +347,7 @@ describe('a bill for money that was earmarked', () => {
 
 describe('what it offers to do as it lands', () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { quote } = require('../test/projectFixtures');
+  const { quote } = require('../../../../packages/supabase-queries/test/projectFixtures');
   const deck = quote({
     id: 'c1', projectId: 'p1', supplier: 'ReliaBuilder', invoiceNumber: 'QU-0111',
     detail: 'Deck and sub structure replacement', amount: 49482.2, status: 'accepted',

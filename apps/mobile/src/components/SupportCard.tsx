@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text, TextInput } from './Text';
-import Card from './Card';
-import Icon from './Icon';
-import LinkedText from './LinkedText';
-import ConfirmDialog from './ConfirmDialog';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Text, TextInput } from '@snag/app-core/components/Text';
+import Card from '@snag/app-core/components/Card';
+import Icon from '@snag/app-core/components/Icon';
+import LinkedText from '@snag/app-core/components/LinkedText';
+import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { describeSupportStatus, supportIsOpen } from '@snag/supabase-queries';
 import type { SupportRequest } from '../types';
 

@@ -1,5 +1,5 @@
 import { describeCycle, thingHeadline } from '@snag/supabase-queries';
-import { createSnag } from './supabase';
+import { createSnag } from '@snag/app-core/lib/supabase';
 import { Thing } from '../types';
 
 /**

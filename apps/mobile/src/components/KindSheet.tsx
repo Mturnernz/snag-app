@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import Sheet from './Sheet';
-import { Group, RadioRow } from './Grouped';
-import { Colors, Typography } from '../constants/theme';
+import Sheet from '@snag/app-core/components/Sheet';
+import { Group, RadioRow } from '@snag/app-core/components/Grouped';
+import { Colors, Typography } from '@snag/app-core/constants/theme';
 
 export interface KindOption<T extends string> {
   value: T;

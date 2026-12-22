@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, ScrollView, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
-import { Text } from '../components/Text';
+import { Text } from '@snag/app-core/components/Text';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { useEdgeInsets } from '../hooks/useEdgeInsets';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import Icon from '../components/Icon';
+import Icon from '@snag/app-core/components/Icon';
 import Attachments from '../components/Attachments';
-import ConfirmDialog from '../components/ConfirmDialog';
+import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
 import AddThingSheet from '../components/AddThingSheet';
-import ExportFooter from '../components/ExportFooter';
+import ExportFooter from '@snag/app-core/components/ExportFooter';
 import ProjectRoomsSheet from '../components/ProjectRoomsSheet';
 import ExpectedCostSheet from '../components/ExpectedCostSheet';
 import EditBudgetSheet from '../components/EditBudgetSheet';
@@ -24,20 +24,20 @@ import SupplierSheet from '../components/SupplierSheet';
 import ProjectStatusSheet from '../components/ProjectStatusSheet';
 import ProjectTitle from '../components/ProjectTitle';
 import EmailBillsSheet from '../components/EmailBillsSheet';
-import ExportSheet, { type ExportScope } from '../components/ExportSheet';
-import StatusBadge from '../components/StatusBadge';
+import ExportSheet, { type ExportScope } from '@snag/app-core/components/ExportSheet';
+import StatusBadge from '@snag/app-core/components/StatusBadge';
 import MoneySheet, { type MoneyKind } from '../components/MoneySheet';
 import ThingSheet from '../components/ThingSheet';
 import PriceSheet from '../components/PriceSheet';
 import LookAlikeSheet, { type LookAlikeContext } from '../components/LookAlikeSheet';
 import RoomSheet from '../components/RoomSheet';
 import SettleExpectedSheet from '../components/SettleExpectedSheet';
-import Sheet from '../components/Sheet';
-import { AddRow, Group, Pill, RadioRow, Row, SectionTitle, TextButton, groupedStyles } from '../components/Grouped';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useHousehold } from '../hooks/useHousehold';
-import { useToast } from '../hooks/useToast';
-import { showAlert } from '../lib/alert';
+import Sheet from '@snag/app-core/components/Sheet';
+import { AddRow, Group, Pill, RadioRow, Row, SectionTitle, TextButton, groupedStyles } from '@snag/app-core/components/Grouped';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
+import { useToast } from '@snag/app-core/hooks/useToast';
+import { showAlert } from '@snag/app-core/lib/alert';
 import { fileServiceJob } from '../lib/serviceJob';
 import {
   addExpectedCostLine, approveInvoiceReview, clearFigure,
@@ -47,7 +47,7 @@ import {
   formatMoney, getProjectPage, getSupplierNames, liveSetAsides, payBill, projectSummary, setQuoteClaim,
   renameSupplier, restoreInvoiceReview, setExpectedCostConfirmed, updateExpectedCost, updateExpectedCostLine,
   updateProject, type ProjectPage, type RoomRow,
-} from '../lib/supabase';
+} from '@snag/app-core/lib/supabase';
 import {
   asksWhenPaid, billFactsOfReview, dayKey, depositBillFor, describeDuplicate, reviewClaim, reviewQuote, suggestAreas, lookAlikes, paymentEchoes, priceSaysQuote, unlinkedClaims, describeEmailGroup, describeRenameReach, duplicateReviews,
   expectedAmountIncl, expectedPayee, expectedToPay, exportDateStamp, filesBySupplier, formatExactDate,
@@ -58,11 +58,11 @@ import {
 import {
   filePaperwork, setFileTags, getFileUrl, getFileUrls, rereadInvoiceReview, setInvoiceReviewRooms, updateInvoiceReview,
   getProjects, moveInvoiceReview, setInvoiceReviewClaim, updateQuote,
-} from '../lib/supabase';
+} from '@snag/app-core/lib/supabase';
 import ReviewForSheet, { type ReviewFor } from '../components/ReviewForSheet';
 import { describeRooms } from '../components/RoomSplit';
-import { openUrl } from '../lib/openUrl';
-import { loadExportImages, writeExport, type ExportFormat } from '../lib/exportFile';
+import { openUrl } from '@snag/app-core/lib/openUrl';
+import { loadExportImages, writeExport, type ExportFormat } from '@snag/app-core/lib/exportFile';
 import {
   PROJECT_STATUS_LABELS,
   type InvoiceReview, type ProjectBill, type ProjectElement, type ProjectExpectedCost, type ProjectFile,

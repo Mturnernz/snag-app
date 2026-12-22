@@ -2,18 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated, PanResponder, Platform, Pressable, StyleSheet, View,
 } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import Sheet from './Sheet';
-import Button from './Button';
-import ConfirmDialog from './ConfirmDialog';
-import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import Sheet from '@snag/app-core/components/Sheet';
+import Button from '@snag/app-core/components/Button';
+import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
+import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import {
   dayKey, documentName, factsThatDiffer, formatExactDate, formatMoney, type LookAlikeGroup,
 } from '@snag/supabase-queries';
-import { getFileUrl } from '../lib/supabase';
-import { openUrl } from '../lib/openUrl';
-import { showAlert } from '../lib/alert';
+import { getFileUrl } from '@snag/app-core/lib/supabase';
+import { openUrl } from '@snag/app-core/lib/openUrl';
+import { showAlert } from '@snag/app-core/lib/alert';
 import type {
   InvoiceReview, ProjectElement, ProjectItem, ProjectPayment, ProjectQuote,
 } from '../types';

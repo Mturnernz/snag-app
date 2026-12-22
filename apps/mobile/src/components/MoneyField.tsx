@@ -1,8 +1,8 @@
 import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text, TextInput } from './Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 
-import { Colors, Radius, Spacing, Typography, Fonts, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Colors, Radius, Spacing, Typography, Fonts, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 // From the packages directly, never through `lib/supabase`: that module builds
 // the client at import time and throws without credentials, which would make a
 // presentational component untestable and drag the whole client into any screen

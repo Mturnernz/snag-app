@@ -1,22 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text, TextInput } from './Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 
-import Icon from './Icon';
-import Sheet from './Sheet';
+import Icon from '@snag/app-core/components/Icon';
+import Sheet from '@snag/app-core/components/Sheet';
 import MoneyField from './MoneyField';
-import DateField from './DateField';
+import DateField from '@snag/app-core/components/DateField';
 import Attachments from './Attachments';
-import ConfirmDialog from './ConfirmDialog';
+import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
 import KindPill from './KindPill';
 import KindSheet, { type KindOption } from './KindSheet';
 import RoomSplit, { describeRooms, resolveSplit, splitValueFrom, type RoomSplitValue } from './RoomSplit';
-import { Group, Pill, PrimaryButton, RadioRow, Row, Segmented, TextButton, groupedStyles } from './Grouped';
-import { Colors, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Group, Pill, PrimaryButton, RadioRow, Row, Segmented, TextButton, groupedStyles } from '@snag/app-core/components/Grouped';
+import { Colors, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import {
   addPayment, deletePayment, deleteQuote, deleteStoredFiles, formatMoney, payBill,
   setFileTags, setQuoteClaim, setQuoteKind, setQuoteRooms, setQuoteStatus, updateExpectedCost, updateQuote,
-} from '../lib/supabase';
+} from '@snag/app-core/lib/supabase';
 import {
   asksWhenPaid, billHosts, billsInside, claimCandidates, dayKey, expectedAmountIncl, expectedCoveredBy, expectedPaidBy,
   formatDayFirst, formatExactDate, inclGst, isInsideAnotherBill, paidDayChoices, parseLooseDate, priceSaysQuote,

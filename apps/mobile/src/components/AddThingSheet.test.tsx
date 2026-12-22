@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render, type RenderResult } from '../test/render';
+import { render, type RenderResult } from '@snag/app-core/test/render';
 import AddThingSheet from './AddThingSheet';
 
 // Label reading is off for v1 (lib/labelReading.ts). These specs pin how it
@@ -23,7 +23,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 const mock_upload = jest.fn();
-jest.mock('../lib/photoUpload', () => ({
+jest.mock('@snag/app-core/lib/photoUpload', () => ({
   takePhoto: jest.fn().mockResolvedValue('file://plate.jpg'),
   pickPhotos: jest.fn().mockResolvedValue({ uris: ['file://library.jpg'], dropped: 0 }),
   compressAndUpload: (...a: unknown[]) => mock_upload(...a),
@@ -31,7 +31,7 @@ jest.mock('../lib/photoUpload', () => ({
 }));
 const mock_readLabel = jest.fn();
 const mock_resolve = jest.fn();
-jest.mock('../lib/supabase', () => ({
+jest.mock('@snag/app-core/lib/supabase', () => ({
   readLabel: (...a: unknown[]) => mock_readLabel(...a),
   resolveLabelReading: (...a: unknown[]) => mock_resolve(...a),
   uploadFile: jest.fn(),

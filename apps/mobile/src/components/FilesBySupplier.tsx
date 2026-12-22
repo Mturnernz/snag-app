@@ -1,18 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import SignedImage from './SignedImage';
-import Icon from './Icon';
-import PhotoViewer from './PhotoViewer';
+import SignedImage from '@snag/app-core/components/SignedImage';
+import Icon from '@snag/app-core/components/Icon';
+import PhotoViewer from '@snag/app-core/components/PhotoViewer';
 import FileTagChips from './FileTagChips';
-import { Group, Row } from './Grouped';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Group, Row } from '@snag/app-core/components/Grouped';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { describeFileHome, documentName, type FileGroup } from '@snag/supabase-queries';
 import { FILE_TAG_LABELS, type FileTag, type FileTags, type ProjectFile } from '@snag/shared-types';
-import { getFileUrl, getFileUrls } from '../lib/supabase';
-import { openUrl } from '../lib/openUrl';
-import { showAlert } from '../lib/alert';
+import { getFileUrl, getFileUrls } from '@snag/app-core/lib/supabase';
+import { openUrl } from '@snag/app-core/lib/openUrl';
+import { showAlert } from '@snag/app-core/lib/alert';
 
 interface Props {
   groups: FileGroup[];

@@ -1,10 +1,10 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render, flattenStyle } from '../test/render';
-import { Colors } from '../constants/theme';
+import { render, flattenStyle } from '@snag/app-core/test/render';
+import { Colors } from '@snag/app-core/constants/theme';
 import ProjectDetailScreen, { describeWhatGoes, elementHoldsSomething } from './ProjectDetailScreen';
 import FilePaperworkSheet from '../components/FilePaperworkSheet';
-import { bill, downstairs, element, item, page, project, quote } from '../test/projectFixtures';
+import { bill, downstairs, element, item, page, project, quote } from '../../../../packages/supabase-queries/test/projectFixtures';
 import { dayKey } from '@snag/supabase-queries';
 
 /**
@@ -25,19 +25,19 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 // Each sheet stands in as a line saying whether it is open and on what.
-jest.mock('../components/MoneySheet', () => require('../test/sheetStub').sheetStub('money sheet', (p: any) => JSON.stringify(p.start ?? {})));
-jest.mock('../components/ThingSheet', () => require('../test/sheetStub').sheetStub('thing sheet', (p: any) => p.item?.name ?? null));
-jest.mock('../components/PriceSheet', () => require('../test/sheetStub').sheetStub(
+jest.mock('../components/MoneySheet', () => require('@snag/app-core/test/sheetStub').sheetStub('money sheet', (p: any) => JSON.stringify(p.start ?? {})));
+jest.mock('../components/ThingSheet', () => require('@snag/app-core/test/sheetStub').sheetStub('thing sheet', (p: any) => p.item?.name ?? null));
+jest.mock('../components/PriceSheet', () => require('@snag/app-core/test/sheetStub').sheetStub(
   'price sheet', (p: any) => (p.quote ? `${p.quote.supplier}${p.askWhenPaid ? ' · asking when it was paid' : ''}` : null),
 ));
 // Its own spec holds the cards; here, what the page hands it and does with its answers.
-jest.mock('../components/LookAlikeSheet', () => require('../test/sheetStub').sheetStub(
+jest.mock('../components/LookAlikeSheet', () => require('@snag/app-core/test/sheetStub').sheetStub(
   'look-alike sheet', (p: any) => { (global as any).__lookAlike = p; return p.group.prices.map((q: any) => q.id).join(','); },
 ));
-jest.mock('../components/RoomSheet', () => require('../test/sheetStub').sheetStub('room sheet', (p: any) => p.room?.name ?? null));
-jest.mock('../components/AddThingSheet', () => require('../test/sheetStub').sheetStub('add thing sheet', (p: any) => p.start?.name ?? null));
-jest.mock('../components/ProjectRoomsSheet', () => require('../test/sheetStub').sheetStub('rooms sheet'));
-jest.mock('../components/EditBudgetSheet', () => require('../test/sheetStub').sheetStub('budget sheet'));
+jest.mock('../components/RoomSheet', () => require('@snag/app-core/test/sheetStub').sheetStub('room sheet', (p: any) => p.room?.name ?? null));
+jest.mock('../components/AddThingSheet', () => require('@snag/app-core/test/sheetStub').sheetStub('add thing sheet', (p: any) => p.start?.name ?? null));
+jest.mock('../components/ProjectRoomsSheet', () => require('@snag/app-core/test/sheetStub').sheetStub('rooms sheet'));
+jest.mock('../components/EditBudgetSheet', () => require('@snag/app-core/test/sheetStub').sheetStub('budget sheet'));
 jest.mock('../components/Attachments', () => {
   const React = require('react');
   const { Text } = require('react-native');
@@ -59,7 +59,7 @@ const mock_setQuoteClaim = jest.fn().mockResolvedValue(undefined);
 const mock_deleteQuote = jest.fn().mockResolvedValue(['h/docs/1790131965741-888034-QU-0115.pdf']);
 const mock_deleteStoredFiles = jest.fn().mockResolvedValue(undefined);
 const mock_keepBothPrices = jest.fn().mockResolvedValue(undefined);
-jest.mock('../lib/supabase', () => {
+jest.mock('@snag/app-core/lib/supabase', () => {
   const real = jest.requireActual('@snag/supabase-queries');
   return {
     getProjectPage: (...a: unknown[]) => mock_getProjectPage(...a),
@@ -92,14 +92,14 @@ jest.mock('../lib/supabase', () => {
     inclGst: real.inclGst,
   };
 });
-jest.mock('../lib/exportFile', () => ({
+jest.mock('@snag/app-core/lib/exportFile', () => ({
   writeExport: jest.fn().mockResolvedValue({ fileName: 'x.csv', path: null }),
   loadExportImages: async () => [],
 }));
 const mock_showToast = jest.fn();
-jest.mock('../hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
-jest.mock('../lib/alert', () => ({ showAlert: jest.fn() }));
-jest.mock('../hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
+jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: jest.fn() }));
+jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
 
 beforeEach(() => {
   jest.clearAllMocks();

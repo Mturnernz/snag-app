@@ -7,26 +7,26 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
-import { Text, TextInput } from '../components/Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import SignedImage from '../components/SignedImage';
-import Icon from '../components/Icon';
-import ScreenHeader from '../components/ScreenHeader';
-import ConfirmDialog from '../components/ConfirmDialog';
-import DateField from '../components/DateField';
-import PhotoRemoveButton from '../components/PhotoRemoveButton';
-import PhotoViewer from '../components/PhotoViewer';
-import Button from '../components/Button';
-import { openUrl } from '../lib/openUrl';
-import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useHousehold } from '../hooks/useHousehold';
-import { useToast } from '../hooks/useToast';
-import { PHOTO_REFRESH_MS, useKeepCurrent } from '../hooks/useKeepCurrent';
-import { useKeyboardInset } from '../hooks/useKeyboardInset';
-import { useEdgeInsets } from '../hooks/useEdgeInsets';
+import SignedImage from '@snag/app-core/components/SignedImage';
+import Icon from '@snag/app-core/components/Icon';
+import ScreenHeader from '@snag/app-core/components/ScreenHeader';
+import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
+import DateField from '@snag/app-core/components/DateField';
+import PhotoRemoveButton from '@snag/app-core/components/PhotoRemoveButton';
+import PhotoViewer from '@snag/app-core/components/PhotoViewer';
+import Button from '@snag/app-core/components/Button';
+import { openUrl } from '@snag/app-core/lib/openUrl';
+import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
+import { useToast } from '@snag/app-core/hooks/useToast';
+import { PHOTO_REFRESH_MS, useKeepCurrent } from '@snag/app-core/hooks/useKeepCurrent';
+import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import {
   consumableOnList, describeCycle, documentFileName, documentName, formatLooseDate,
   joinPaintAreas, paintAreas, parseLooseDate, serviceJobFor, swatchColour, thingHeadline, dayKey,
@@ -37,19 +37,19 @@ import {
   createSnag, deleteStoredFiles, deleteThing, getFileUrl, getFileUrls, getLabelReadingsToCheck,
   getProductLookup, getSnags, getThing, lookUpProduct, readLabel, resolveLabelReading, setSnagStatus,
   updateSnag, updateThing, uploadFile, getThings, setThingUses,
-} from '../lib/supabase';
-import { addPhotos, PhotoSource } from '../lib/addPhotos';
-import { deleteFileLater, keepFile, withoutPhoto, withPhotoBack } from '../lib/photoEdits';
-import ComposeBar from '../components/ComposeBar';
+} from '@snag/app-core/lib/supabase';
+import { addPhotos, PhotoSource } from '@snag/app-core/lib/addPhotos';
+import { deleteFileLater, keepFile, withoutPhoto, withPhotoBack } from '@snag/app-core/lib/photoEdits';
+import ComposeBar from '@snag/app-core/components/ComposeBar';
 import LabelReadingCard from '../components/LabelReadingCard';
 import PaintAreaSheet from '../components/PaintAreaSheet';
 import ProductFactsCard from '../components/ProductFactsCard';
-import LinkAssetsSheet from '../components/LinkAssetsSheet';
-import { TILE_SCRIM, tileInk } from '../lib/tileInk';
-import { failureReason } from '../lib/deadline';
-import { showAlert } from '../lib/alert';
+import LinkAssetsSheet from '@snag/app-core/components/LinkAssetsSheet';
+import { TILE_SCRIM, tileInk } from '@snag/app-core/lib/tileInk';
+import { failureReason } from '@snag/app-core/lib/deadline';
+import { showAlert } from '@snag/app-core/lib/alert';
 import { labelReadingEnabled } from '../lib/labelReading';
-import { copyToClipboard } from '../lib/clipboard';
+import { copyToClipboard } from '@snag/app-core/lib/clipboard';
 import {
   CONSUMABLE_SPEC_FIELDS, FINISH_SPEC_FIELDS, RootStackParamList, SERVICE_CYCLES, Snag, Thing, ThingKind,
   THING_KIND_FIELD_LABELS,

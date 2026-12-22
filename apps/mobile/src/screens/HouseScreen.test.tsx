@@ -1,10 +1,10 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
-import { Colors } from '../constants/theme';
+import { render } from '@snag/app-core/test/render';
+import { Colors } from '@snag/app-core/constants/theme';
 import HouseScreen from './HouseScreen';
-import { FirstCaptureProvider } from '../hooks/useFirstCapture';
+import { FirstCaptureProvider } from '@snag/app-core/hooks/useFirstCapture';
 import { COMMON_ROOMS } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -45,7 +45,7 @@ jest.mock('../components/AddThingSheet', () => {
 });
 
 const mock_writeExport = jest.fn().mockResolvedValue({ fileName: 'house.csv', path: null });
-jest.mock('../lib/exportFile', () => ({
+jest.mock('@snag/app-core/lib/exportFile', () => ({
   writeExport: (...a: unknown[]) => mock_writeExport(...a),
   // Photographs ride in the PDF only. Fetching them is `exportFile`'s own
   // business and is pinned in `exportFile.test.ts` against the real library;
@@ -59,7 +59,7 @@ const mock_getAbsentThings = jest.fn();
 const mock_markThingAbsent = jest.fn();
 const mock_getLabelReadingsToCheck = jest.fn();
 const mock_createThing = jest.fn();
-jest.mock('../lib/supabase', () => ({
+jest.mock('@snag/app-core/lib/supabase', () => ({
   getLabelReadingsToCheck: (...a: unknown[]) => mock_getLabelReadingsToCheck(...a),
   getThings: (...a: unknown[]) => mock_getThings(...a),
   getAbsentThings: (...a: unknown[]) => mock_getAbsentThings(...a),
@@ -70,9 +70,9 @@ jest.mock('../lib/supabase', () => ({
 }));
 jest.mock('../lib/serviceJob', () => ({ fileServiceJob: jest.fn() }));
 const mock_showToast = jest.fn();
-jest.mock('../hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
-jest.mock('../lib/alert', () => ({ showAlert: jest.fn() }));
-jest.mock('../hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
+jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: jest.fn() }));
+jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
 
 const thing = (over: Partial<any>): any => ({
   id: 'x', householdId: 'h', propertyId: 'p', kind: 'appliance',
@@ -194,7 +194,7 @@ describe('HouseScreen', () => {
   it('draws the rooms without waiting for the photos to be signed', async () => {
     // A colour-scheme reload once put this tab behind a signing call that took
     // twenty seconds: "30 recorded" over an empty page, read as the record gone.
-    const { getFileUrls } = require('../lib/supabase');
+    const { getFileUrls } = require('@snag/app-core/lib/supabase');
     getFileUrls.mockReturnValueOnce(new Promise(() => {}));
     mock_getThings.mockResolvedValue([
       thing({ id: 'w', name: 'Washing machine', room: 'Laundry', photoPaths: ['h/w.jpg'] }),

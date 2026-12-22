@@ -1,9 +1,9 @@
 import React from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import { Group, Pill, Row, SectionTitle, TextButton } from './Grouped';
-import { Colors, Spacing, Typography } from '../constants/theme';
+import { Group, Pill, Row, SectionTitle, TextButton } from '@snag/app-core/components/Grouped';
+import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
 import {
   describeCycle, monthsToDays, productOffers, type ProductFacts, type ProductLookup,
 } from '@snag/supabase-queries';

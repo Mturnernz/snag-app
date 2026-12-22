@@ -1,4 +1,4 @@
-import { getLabelReadingsToCheck } from './supabase';
+import { getLabelReadingsToCheck } from '@snag/app-core/lib/supabase';
 import { labelReadingEnabled } from './labelReading';
 
 /**

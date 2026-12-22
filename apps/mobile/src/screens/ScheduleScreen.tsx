@@ -6,24 +6,24 @@ import {
   Pressable,
   StyleSheet,
 } from 'react-native';
-import { Text } from '../components/Text';
+import { Text } from '@snag/app-core/components/Text';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useEdgeInsets } from '../hooks/useEdgeInsets';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 
 import {
   dayKey, describeCycle, marksOn, monthGrid, placeTitle, scheduleMarks, snagHeadline,
   SCHEDULE_KIND_LABELS, type ScheduleKind, type ScheduleMark,
 } from '@snag/supabase-queries';
-import EmptyState from '../components/EmptyState';
-import HomePickerSheet from '../components/HomePickerSheet';
-import Icon from '../components/Icon';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useHousehold } from '../hooks/useHousehold';
-import { useDockClearance } from '../navigation/Dock';
-import { useOnReturn } from '../hooks/useOnReturn';
-import { getProjects, getSnags } from '../lib/supabase';
-import { RETURN_RELOAD_MS } from '../lib/foreground';
+import EmptyState from '@snag/app-core/components/EmptyState';
+import HomePickerSheet from '@snag/app-core/components/HomePickerSheet';
+import Icon from '@snag/app-core/components/Icon';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
+import { useDockClearance } from '@snag/app-core/navigation/Dock';
+import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
+import { getProjects, getSnags } from '@snag/app-core/lib/supabase';
+import { RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
 import { Project, RootStackParamList, Snag } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;

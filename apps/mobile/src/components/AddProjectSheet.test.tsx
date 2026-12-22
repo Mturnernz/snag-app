@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import AddProjectSheet from './AddProjectSheet';
 
 /**
@@ -16,7 +16,7 @@ import AddProjectSheet from './AddProjectSheet';
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
-jest.mock('../hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
+jest.mock('@snag/app-core/hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
 
 const location = (name: string, i: number) => ({
   id: `l${i}`, propertyId: 'prop', name, sortOrder: i + 1,

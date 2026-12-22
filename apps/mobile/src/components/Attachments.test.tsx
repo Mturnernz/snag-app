@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import Attachments from './Attachments';
 
 /**
@@ -13,13 +13,13 @@ import Attachments from './Attachments';
  */
 
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
-jest.mock('../lib/openUrl', () => ({ openUrl: jest.fn() }));
-jest.mock('../lib/addPhotos', () => ({ addPhotos: jest.fn() }));
-jest.mock('../lib/alert', () => ({ showAlert: jest.fn() }));
-jest.mock('./PhotoViewer', () => ({ __esModule: true, default: () => null }));
+jest.mock('@snag/app-core/lib/openUrl', () => ({ openUrl: jest.fn() }));
+jest.mock('@snag/app-core/lib/addPhotos', () => ({ addPhotos: jest.fn() }));
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: jest.fn() }));
+jest.mock('@snag/app-core/components/PhotoViewer', () => ({ __esModule: true, default: () => null }));
 
 const mock_getFileUrls = jest.fn();
-jest.mock('../lib/supabase', () => ({
+jest.mock('@snag/app-core/lib/supabase', () => ({
   getFileUrl: jest.fn(),
   getFileUrls: (...a: unknown[]) => mock_getFileUrls(...a),
   uploadFile: jest.fn(),
@@ -121,7 +121,7 @@ describe('adding a file', () => {
     r.root.findAll((n: any) => n.props?.accessibilityLabel === label && n.props?.onPress, { deep: true })[0];
 
   it('is one button, which opens the camera, the library and a PDF', async () => {
-    const { addPhotos } = jest.requireMock('../lib/addPhotos');
+    const { addPhotos } = jest.requireMock('@snag/app-core/lib/addPhotos');
     const r = await arrange([], {});
     expect(labelled(r, 'Take a photo')).toBeUndefined();
     expect(labelled(r, 'Attach a PDF')).toBeUndefined();

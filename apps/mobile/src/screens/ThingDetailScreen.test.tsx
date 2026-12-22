@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render, type RenderResult } from '../test/render';
+import { render, type RenderResult } from '@snag/app-core/test/render';
 import ThingDetailScreen from './ThingDetailScreen';
 
 // Label reading is off for v1 (lib/labelReading.ts). These specs pin how it
@@ -47,7 +47,7 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mock_nav,
   useRoute: () => ({ params: { thingId: 't1' } }),
 }));
-jest.mock('../components/ComposeBar', () => {
+jest.mock('@snag/app-core/components/ComposeBar', () => {
   const React = require('react');
   const { Pressable, Text } = require('react-native');
   return {
@@ -63,7 +63,7 @@ jest.mock('../components/ComposeBar', () => {
 });
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
-jest.mock('../components/StickyActionBar', () => {
+jest.mock('@snag/app-core/components/StickyActionBar', () => {
   const React = require('react');
   const { View } = require('react-native');
   return {
@@ -85,7 +85,7 @@ const mock_getProductLookup = jest.fn();
 const mock_lookUpProduct = jest.fn();
 const mock_getThings = jest.fn();
 const mock_setThingUses = jest.fn();
-jest.mock('../lib/supabase', () => ({
+jest.mock('@snag/app-core/lib/supabase', () => ({
   getThings: (...a: unknown[]) => mock_getThings(...a),
   setThingUses: (...a: unknown[]) => mock_setThingUses(...a),
   getProductLookup: (...a: unknown[]) => mock_getProductLookup(...a),
@@ -108,7 +108,7 @@ const mock_pickPhotos = jest.fn();
 const mock_takePhoto = jest.fn();
 const mock_compressAndUpload = jest.fn();
 const mock_photoFileName = jest.fn((_prefix: string) => 'h1/whatever.jpg');
-jest.mock('../lib/photoUpload', () => ({
+jest.mock('@snag/app-core/lib/photoUpload', () => ({
   PHOTO_PICK_LIMIT: 5,
   pickPhotos: (...a: unknown[]) => mock_pickPhotos(...a),
   takePhoto: (...a: unknown[]) => mock_takePhoto(...a),
@@ -118,20 +118,20 @@ jest.mock('../lib/photoUpload', () => ({
   photoFileName: (prefix: string) => mock_photoFileName(prefix),
 }));
 const mock_openUrl = jest.fn();
-jest.mock('../lib/openUrl', () => ({ openUrl: (...a: unknown[]) => mock_openUrl(...a) }));
+jest.mock('@snag/app-core/lib/openUrl', () => ({ openUrl: (...a: unknown[]) => mock_openUrl(...a) }));
 // The file waits for Undo on a timer of its own, pinned in photoEdits.test.ts;
 // here it is enough that the page asks for it, and calls it off on Undo.
 const mock_deleteFileLater = jest.fn();
 const mock_keepFile = jest.fn();
-jest.mock('../lib/photoEdits', () => ({
-  ...jest.requireActual('../lib/photoEdits'),
+jest.mock('@snag/app-core/lib/photoEdits', () => ({
+  ...jest.requireActual('@snag/app-core/lib/photoEdits'),
   deleteFileLater: (...a: unknown[]) => mock_deleteFileLater(...a),
   keepFile: (...a: unknown[]) => mock_keepFile(...a),
 }));
 // When the page reads its photos again is pinned in useKeepCurrent.test.tsx;
 // here the read itself is called by hand.
 const mock_keepCurrent: { refresh?: () => Promise<void>; everyMs?: number; paused?: boolean } = {};
-jest.mock('../hooks/useKeepCurrent', () => ({
+jest.mock('@snag/app-core/hooks/useKeepCurrent', () => ({
   PHOTO_REFRESH_MS: 30_000,
   useKeepCurrent: (refresh: () => Promise<void>, everyMs: number, paused: boolean) => {
     mock_keepCurrent.refresh = refresh;
@@ -140,10 +140,10 @@ jest.mock('../hooks/useKeepCurrent', () => ({
   },
 }));
 const mock_showToast = jest.fn();
-jest.mock('../hooks/useToast', () => ({ useToast: () => ({ showToast: (...a: unknown[]) => mock_showToast(...a) }) }));
+jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: (...a: unknown[]) => mock_showToast(...a) }) }));
 const mock_showAlert = jest.fn();
-jest.mock('../lib/alert', () => ({ showAlert: (...a: unknown[]) => mock_showAlert(...a) }));
-jest.mock('../hooks/useHousehold', () => ({
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: (...a: unknown[]) => mock_showAlert(...a) }));
+jest.mock('@snag/app-core/hooks/useHousehold', () => ({
   useHousehold: () => ({
     household: { id: 'h1', name: 'Home', createdAt: '' },
     locations: [{ id: 'l1', propertyId: 'p', name: 'Kitchen', sortOrder: 0 }],

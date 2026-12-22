@@ -11,52 +11,52 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
-import { Text, TextInput } from '../components/Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useEdgeInsets } from '../hooks/useEdgeInsets';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 
 import SnagCard from '../components/SnagCard';
 import PhotoCard from '../components/PhotoCard';
-import { RouteContext, useDockClearance } from '../navigation/Dock';
-import Sheet from '../components/Sheet';
-import { Group, Row } from '../components/Grouped';
-import EmptyState from '../components/EmptyState';
-import Icon from '../components/Icon';
-import { fileCapturedPhoto } from '../components/ComposeBar';
+import { RouteContext, useDockClearance } from '@snag/app-core/navigation/Dock';
+import Sheet from '@snag/app-core/components/Sheet';
+import { Group, Row } from '@snag/app-core/components/Grouped';
+import EmptyState from '@snag/app-core/components/EmptyState';
+import Icon from '@snag/app-core/components/Icon';
+import { fileCapturedPhoto } from '@snag/app-core/components/ComposeBar';
 import CaptureSheet from '../components/CaptureSheet';
-import Fab from '../components/Fab';
-import ExportFooter from '../components/ExportFooter';
-import ExportSheet, { type ExportScope } from '../components/ExportSheet';
+import Fab from '@snag/app-core/components/Fab';
+import ExportFooter from '@snag/app-core/components/ExportFooter';
+import ExportSheet, { type ExportScope } from '@snag/app-core/components/ExportSheet';
 import ShareJobsSheet, { type ShareNotes } from '../components/ShareJobsSheet';
-import StickyActionBar from '../components/StickyActionBar';
-import Button from '../components/Button';
+import StickyActionBar from '@snag/app-core/components/StickyActionBar';
+import Button from '@snag/app-core/components/Button';
 import AmendSnagSheet from '../components/AmendSnagSheet';
-import { Colors, Fonts, Radius, Shadow, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useHousehold } from '../hooks/useHousehold';
-import { useToast } from '../hooks/useToast';
-import { useCreateRoom } from '../hooks/useCreateRoom';
-import { useFirstCapture } from '../hooks/useFirstCapture';
-import { useOnReturn } from '../hooks/useOnReturn';
+import { Colors, Fonts, Radius, Shadow, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
+import { useToast } from '@snag/app-core/hooks/useToast';
+import { useCreateRoom } from '@snag/app-core/hooks/useCreateRoom';
+import { useFirstCapture } from '@snag/app-core/hooks/useFirstCapture';
+import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
 import {
   createSnag, getComments, getFileUrls, getNotesSince, getSnags, getThings, markListSeen, setPartBought,
   setSnagStatus, updateSnag,
-} from '../lib/supabase';
-import { canShareFiles, shareFile } from '../lib/share';
-import { saveFile } from '../lib/download';
-import { showAlert } from '../lib/alert';
-import { failureReason } from '../lib/deadline';
-import { takePhoto } from '../lib/photoUpload';
+} from '@snag/app-core/lib/supabase';
+import { canShareFiles, shareFile } from '@snag/app-core/lib/share';
+import { saveFile } from '@snag/app-core/lib/download';
+import { showAlert } from '@snag/app-core/lib/alert';
+import { failureReason } from '@snag/app-core/lib/deadline';
+import { takePhoto } from '@snag/app-core/lib/photoUpload';
 import { readCollapsed, writeCollapsed } from '../lib/collapsed';
-import { isForeground, NEW_VISIT_MS, RETURN_RELOAD_MS } from '../lib/foreground';
-import InstallCard from '../components/InstallCard';
-import HomePickerSheet from '../components/HomePickerSheet';
+import { isForeground, NEW_VISIT_MS, RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
+import InstallCard from '@snag/app-core/components/InstallCard';
+import HomePickerSheet from '@snag/app-core/components/HomePickerSheet';
 import {
   dueState, exportDateStamp, exportFileName, isDoneForNow, placeTitle, quoteBrief, searchSnags,
   shoppingCount, shoppingList, snagExportPhotos, snagExportTable, snagHeadline, snagQuoteTable,
   snagsWithNewNotes, type NoteStamp,
 } from '@snag/supabase-queries';
-import { loadExportImages, renderPdf, writeExport, type ExportFormat } from '../lib/exportFile';
+import { loadExportImages, renderPdf, writeExport, type ExportFormat } from '@snag/app-core/lib/exportFile';
 import { RootStackParamList, Snag, Thing } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;

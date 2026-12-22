@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import DateField from './DateField';
-import Sheet from './Sheet';
-import { PrimaryButton, Segmented } from './Grouped';
-import { Colors, Typography } from '../constants/theme';
+import DateField from '@snag/app-core/components/DateField';
+import Sheet from '@snag/app-core/components/Sheet';
+import { PrimaryButton, Segmented } from '@snag/app-core/components/Grouped';
+import { Colors, Typography } from '@snag/app-core/constants/theme';
 import {
   dayKey, defaultStartDate, formatDayFirst, orderProjectDates, parseLooseDate, type ProjectDateBox,
 } from '@snag/supabase-queries';

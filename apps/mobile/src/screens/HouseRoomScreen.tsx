@@ -6,25 +6,25 @@ import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-n
 import {
   WHOLE_HOUSE, ghostsForRoom, thingKindGroups, thingsInArea,
 } from '@snag/supabase-queries';
-import ScreenHeader from '../components/ScreenHeader';
+import ScreenHeader from '@snag/app-core/components/ScreenHeader';
 import ThingCard, { GhostCard } from '../components/ThingCard';
-import EmptyState from '../components/EmptyState';
-import Sheet from '../components/Sheet';
-import ConfirmDialog from '../components/ConfirmDialog';
-import { Text, TextInput } from '../components/Text';
-import Icon from '../components/Icon';
+import EmptyState from '@snag/app-core/components/EmptyState';
+import Sheet from '@snag/app-core/components/Sheet';
+import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
+import { Text, TextInput } from '@snag/app-core/components/Text';
+import Icon from '@snag/app-core/components/Icon';
 import AddThingSheet from '../components/AddThingSheet';
-import { Group, Row, SectionTitle, groupedStyles } from '../components/Grouped';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useHousehold } from '../hooks/useHousehold';
+import { Group, Row, SectionTitle, groupedStyles } from '@snag/app-core/components/Grouped';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useAddThing } from '../hooks/useAddThing';
-import { useOnReturn } from '../hooks/useOnReturn';
+import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
 import {
   deleteLocation, getAbsentThings, getFileUrls, getThings, markThingAbsent, renameLocation,
-} from '../lib/supabase';
+} from '@snag/app-core/lib/supabase';
 import { labelsToCheck } from '../lib/labelChecks';
-import { showAlert } from '../lib/alert';
-import { RETURN_RELOAD_MS } from '../lib/foreground';
+import { showAlert } from '@snag/app-core/lib/alert';
+import { RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
 import type { AbsentThing, RootStackParamList, Thing, ThingSuggestion } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HouseRoom'>;

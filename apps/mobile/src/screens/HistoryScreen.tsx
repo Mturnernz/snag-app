@@ -3,14 +3,14 @@ import { View, SectionList, Pressable, RefreshControl, StyleSheet } from 'react-
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import ScreenHeader from '../components/ScreenHeader';
-import EmptyState from '../components/EmptyState';
-import Icon from '../components/Icon';
-import SignedImage from '../components/SignedImage';
-import { Text, TextInput } from '../components/Text';
-import { Colors, Fonts, MIN_TOUCH_TARGET, Radius, Spacing, Typography } from '../constants/theme';
-import { useHousehold } from '../hooks/useHousehold';
-import { getFileUrls, getSnags } from '../lib/supabase';
+import ScreenHeader from '@snag/app-core/components/ScreenHeader';
+import EmptyState from '@snag/app-core/components/EmptyState';
+import Icon from '@snag/app-core/components/Icon';
+import SignedImage from '@snag/app-core/components/SignedImage';
+import { Text, TextInput } from '@snag/app-core/components/Text';
+import { Colors, Fonts, MIN_TOUCH_TARGET, Radius, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
+import { getFileUrls, getSnags } from '@snag/app-core/lib/supabase';
 import {
   historyEntries, historyMonths, searchSnags, snagHeadline, type HistoryEntry,
 } from '@snag/supabase-queries';

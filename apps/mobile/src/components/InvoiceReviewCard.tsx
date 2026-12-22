@@ -6,14 +6,14 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { Text } from './Text';
+import { Text } from '@snag/app-core/components/Text';
 
-import Icon from './Icon';
-import Button from './Button';
+import Icon from '@snag/app-core/components/Icon';
+import Button from '@snag/app-core/components/Button';
 import KindPill from './KindPill';
 import KindSheet, { type KindOption } from './KindSheet';
 import PaysOffLine, { usePaysOff } from './PaysOffLine';
-import { Colors, Fonts, Radius, Shadow, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Colors, Fonts, Radius, Shadow, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import {
   describeAddressedTo, describePaidInference, documentName, formatLooseDate, formatMoney, invoiceReviewHeadline,
   isUnreadReview, reviewSaysQuote, wasInferred, type ExpectedMatch,

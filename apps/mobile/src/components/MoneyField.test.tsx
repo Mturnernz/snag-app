@@ -1,8 +1,8 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render, flattenStyle } from '../test/render';
+import { render, flattenStyle } from '@snag/app-core/test/render';
 import MoneyField from './MoneyField';
-import { Colors } from '../constants/theme';
+import { Colors } from '@snag/app-core/constants/theme';
 
 /**
  * The GST pill, which is the difference between a renovation on budget and one

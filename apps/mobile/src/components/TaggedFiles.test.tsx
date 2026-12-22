@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import TaggedFiles from './TaggedFiles';
 
 /**
@@ -8,9 +8,9 @@ import TaggedFiles from './TaggedFiles';
  * paper looked like a job with none.
  */
 
-jest.mock('../lib/supabase', () => ({ getFileUrl: jest.fn() }));
-jest.mock('../lib/openUrl', () => ({ openUrl: jest.fn() }));
-jest.mock('../lib/alert', () => ({ showAlert: jest.fn() }));
+jest.mock('@snag/app-core/lib/supabase', () => ({ getFileUrl: jest.fn() }));
+jest.mock('@snag/app-core/lib/openUrl', () => ({ openUrl: jest.fn() }));
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: jest.fn() }));
 
 const file = (over: any) => ({
   projectId: 'p1', level: 'quote', ownerId: 'q1', ownerName: 'Shore Tree Services Limited', kind: 'document',

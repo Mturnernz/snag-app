@@ -118,6 +118,7 @@ function mapSnag(row: Row): Snag {
       servicedBy: t.serviced_by ?? null,
     })),
     description: row.description ?? null,
+    kind: row.kind ?? (row.repeat_days != null ? 'upkeep' : 'issue'),
     status: row.status,
     parts: row.parts ?? [],
     bought: row.bought ?? [],
@@ -959,6 +960,7 @@ export async function getSnags(
   // Projects off. Asked of Postgres rather than filtered afterwards, so the
   // header count, the shopping pill, the Schedule tab and both extracts cannot
   // disagree about how much there is to do.
+  if (filter.kind) query = query.eq('kind', filter.kind);
   if (filter.excludeProjectSnags) query = query.is('project_id', null);
   if (filter.needsParts !== undefined) query = query.eq('needs_parts', filter.needsParts);
   if (filter.dueOnly) query = query.not('due_at', 'is', null).lte('due_at', new Date().toISOString());

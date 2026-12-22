@@ -20,7 +20,7 @@ import type { Snag } from '@snag/shared-types';
 // **The grid does not move.** Always 42 cells, always starting on a Monday.
 
 const snag = (over: Partial<Snag> = {}): Snag => ({
-  id: 's1', reference: 'S-100', householdId: 'h', propertyId: 'p',
+  kind: 'issue', id: 's1', reference: 'S-100', householdId: 'h', propertyId: 'p',
   linkedThings: [],
   room: null, photoPaths: [], description: 'Gutters',
   status: 'open', parts: [], bought: [], needsParts: false,

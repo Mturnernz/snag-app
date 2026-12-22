@@ -15,7 +15,7 @@ jest.mock('@snag/app-core/hooks/useKeyboardInset', () => ({ useKeyboardInset: ()
 // already its own description; asking again would be asking twice.
 
 const snag = (over: Partial<Snag> = {}): Snag => ({
-  id: 's1', reference: 'S-100', householdId: 'h', propertyId: 'p',
+  kind: 'issue', id: 's1', reference: 'S-100', householdId: 'h', propertyId: 'p',
   linkedThings: [],
   room: null, photoPaths: [], description: null,
   status: 'open', parts: [], bought: [], needsParts: false,

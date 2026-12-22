@@ -34,7 +34,7 @@ const project = (over: Partial<Project> = {}): Project => ({
 });
 
 const snag = (over: Partial<Snag> = {}): Snag => ({
-  id: 's1', reference: 'SNG-0142', householdId: 'h', propertyId: 'prop',
+  kind: 'issue', id: 's1', reference: 'SNG-0142', householdId: 'h', propertyId: 'prop',
   room: null, photoPaths: ['a.jpg'], description: null, linkedThings: [],
   status: 'open', parts: [], bought: [], needsParts: false,
   dueAt: null, repeatDays: null, thingId: null, projectId: null, projectItemId: null, projectItemName: null, projectElementName: null,

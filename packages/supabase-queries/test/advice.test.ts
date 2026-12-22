@@ -5,7 +5,7 @@ import type { Snag } from '@snag/shared-types';
 // its paste-back parser were pinned here until October 2026, when the loop went.)
 
 const snag = (over: Partial<Snag>): Snag => ({
-  id: 'x', reference: 'SNAG-0001', householdId: 'h', propertyId: 'p',
+  kind: 'issue', id: 'x', reference: 'SNAG-0001', householdId: 'h', propertyId: 'p',
   linkedThings: [],
   room: null, photoPaths: [], description: null, status: 'open',
   needsParts: false, parts: [], bought: [], dueAt: null, repeatDays: null,

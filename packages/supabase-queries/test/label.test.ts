@@ -31,7 +31,7 @@ describe('swatchColour', () => {
 });
 
 const snag = (over: Partial<Snag>): Snag => ({
-  id: 'x', reference: 'SNAG-0001', householdId: 'h', propertyId: 'p',
+  kind: 'issue', id: 'x', reference: 'SNAG-0001', householdId: 'h', propertyId: 'p',
   linkedThings: [],
   room: null, photoPaths: [], description: 'A thing', status: 'doing',
   parts: [], bought: [], needsParts: false, dueAt: null, repeatDays: null, thingId: null, thingName: null, thingMake: null, thingModel: null,

@@ -7,7 +7,7 @@ import type { Snag } from '@snag/shared-types';
 // person in an aisle with four items and two of them in the trolley.
 
 const snag = (over: Partial<Snag>): Snag => ({
-  id: 'x', reference: 'SNAG-0001', householdId: 'h', propertyId: 'p',
+  kind: 'issue', id: 'x', reference: 'SNAG-0001', householdId: 'h', propertyId: 'p',
   linkedThings: [],
   room: null, photoPaths: [], description: 'A thing', status: 'open',
   parts: [], bought: [], needsParts: false, dueAt: null, repeatDays: null, thingId: null, thingName: null, thingMake: null, thingModel: null,

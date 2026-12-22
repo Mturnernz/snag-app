@@ -11,6 +11,7 @@
     "@supabase/supabase-js": "^2.47.10"
   },
   "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "test": "TZ=Pacific/Auckland jest"
   }
 }

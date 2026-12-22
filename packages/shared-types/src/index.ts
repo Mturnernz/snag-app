@@ -276,6 +276,13 @@ export interface LinkedThing {
   servicedBy?: string | null;
 }
 
+/**
+ * Which app a job belongs to: `issue` is one-off and Snag's, `upkeep` comes
+ * round and is Snag Home's. Decided by the server from whether it has ever
+ * repeated (`20261222090000`), so a stopped repeat stays where it was.
+ */
+export type SnagKind = 'issue' | 'upkeep';
+
 export interface Snag {
   id: string;
   reference: string;
@@ -318,6 +325,7 @@ export interface Snag {
    * The column stays because rows still hold answers somebody gave, and
    * dropping it would rewrite what they said. Nothing reads it.
    */
+  kind: SnagKind;
   status: SnagStatus;
   /**
    * What it needs from the shop, in the words you'd read in the aisle.
@@ -463,6 +471,12 @@ export interface SnagFilter {
    * answer.
    */
   excludeProjectSnags?: boolean;
+  /**
+   * Which app's jobs: one-off issues, or upkeep that comes round. Asked of
+   * Postgres, for `excludeProjectSnags`' reason — every count, search and
+   * export has to agree about which jobs an app holds.
+   */
+  kind?: SnagKind;
 }
 
 export type SnagSort = 'newest' | 'oldest' | 'due';

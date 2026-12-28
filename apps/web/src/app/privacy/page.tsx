@@ -32,7 +32,7 @@ export default function PrivacyPage() {
       </Link>
 
       <h1 className={styles.title}>Privacy</h1>
-      <p className={styles.updated}>Last updated 28 September 2026</p>
+      <p className={styles.updated}>Last updated 29 December 2026</p>
 
       <p>
         Snag is a shared list for looking after a house, run by SnagHQ in New Zealand. This page
@@ -55,7 +55,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>What your household records</strong>: jobs and their photos and notes, the house
-          record, projects, bills, quotes and the paperwork attached to them.
+          record, projects, bills, quotes, and the documents you keep with them, such as receipts,
+          warranties and insurance.
         </li>
         <li>
           <strong>Questions you ask SnagHQ</strong> about a job, and the replies.
@@ -106,9 +107,9 @@ export default function PrivacyPage() {
             </li>
             <li>
               Google&apos;s Gemini reads a photo of a label or a paint tin when you photograph one
-              while adding something to the house record, and reads bills emailed to a project, so
-              the details can be filled in for you to check. When a label gives a make and model,
-              Gemini also searches the maker&apos;s website for its manual and parts — it is sent
+              while adding something to the house record, reads a document you add in Snag Home, and
+              reads bills emailed to a project, so the details can be filled in for you
+              to check. When a label gives a make and model, Gemini also searches the maker&apos;s website for its manual and parts — it is sent
               the make and model, not the photo.
             </li>
             <li>

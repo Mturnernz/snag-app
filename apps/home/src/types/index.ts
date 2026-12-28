@@ -11,13 +11,16 @@ export type RootStackParamList = {
   HouseRoom: { room: string | null };
   /** One job that comes round. It is a `home.snags` row, so the param says so. */
   UpkeepDetail: { snagId: string };
+  DocumentDetail: { documentId: string };
+  /** Upkeep by date, opened from the Upkeep tab. */
+  Schedule: undefined;
   Household: undefined;
 };
 
 export type MainTabParamList = {
   House: undefined;
-  /** `newJob` is the dock's + pressed on Schedule or You: a stamp, new each press. */
+  Documents: undefined;
+  /** `newJob` is the dock's + pressed on You: a stamp, new each press. */
   Upkeep: { newJob?: number } | undefined;
-  Schedule: undefined;
   Profile: undefined;
 };

@@ -1,0 +1,189 @@
+import React from 'react';
+import TestRenderer from 'react-test-renderer';
+import { cleanup, render, type RenderResult } from '@snag/app-core/test/render';
+import AddDocumentSheet from './AddDocumentSheet';
+import { item } from '../test/documentFixture';
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+const mock_pdf = jest.fn();
+jest.mock('expo-document-picker', () => ({ getDocumentAsync: (...a: unknown[]) => mock_pdf(...a) }));
+const mock_takePhoto = jest.fn();
+const mock_upload = jest.fn();
+jest.mock('@snag/app-core/lib/photoUpload', () => ({
+  PHOTO_PICK_LIMIT: 5,
+  takePhoto: () => mock_takePhoto(),
+  pickPhotos: jest.fn(),
+  compressAndUpload: (...a: unknown[]) => mock_upload(...a),
+  photoFileName: () => 'h/x.jpg',
+}));
+const mock_create = jest.fn();
+const mock_delete = jest.fn();
+const mock_read = jest.fn();
+const mock_uploadFile = jest.fn();
+jest.mock('@snag/app-core/lib/supabase', () => ({
+  createDocument: (...a: unknown[]) => mock_create(...a),
+  deleteStoredFiles: (...a: unknown[]) => mock_delete(...a),
+  readDocument: (...a: unknown[]) => mock_read(...a),
+  uploadFile: (...a: unknown[]) => mock_uploadFile(...a),
+}));
+
+const oven = item();
+const washer = item({ id: 'washer', name: 'Washer', model: 'WM500' });
+const said = {
+  kind: 'receipt', name: 'Oven receipt', fromName: 'Harvey Norman', dated: '2026-08-04', amount: 1299, endsOn: null,
+  notes: null, models: ['SF6400'], serials: [], item: null, wholeHouse: false,
+};
+
+const by = (r: RenderResult, label: string) => r.root.findAll(
+  (n) => typeof n.type !== 'string' && n.props?.accessibilityLabel === label
+    && (n.props.onPress || n.props.onChangeText), { deep: true },
+)[0];
+const act = (fn: () => unknown) => TestRenderer.act(async () => { await fn(); });
+const press = (r: RenderResult, label: string) => act(() => by(r, label).props.onPress());
+const onClose = jest.fn();
+const onAdded = jest.fn();
+const sheet = (over: object = {}) => (
+  <AddDocumentSheet
+    visible householdId="h" propertyId="p" things={[oven, washer]} locations={[]}
+    onClose={onClose} onAdded={onAdded} {...over}
+  />
+);
+async function open(over: object = {}) {
+  let r!: RenderResult;
+  await act(() => { r = render(sheet(over)); });
+  return r;
+}
+async function photograph(r: RenderResult, path = 'h/1.jpg', label = 'Take a photo') {
+  mock_takePhoto.mockResolvedValueOnce('file:///shot.jpg');
+  mock_upload.mockResolvedValueOnce({ path, error: null });
+  await press(r, label);
+}
+
+const FLAG = process.env.EXPO_PUBLIC_LABEL_READING;
+beforeEach(() => {
+  jest.clearAllMocks();
+  process.env.EXPO_PUBLIC_LABEL_READING = 'on';
+  mock_create.mockResolvedValue('d9');
+  mock_read.mockResolvedValue(said);
+});
+afterEach(cleanup);
+afterAll(() => { process.env.EXPO_PUBLIC_LABEL_READING = FLAG; });
+
+it('two photographed pages are read together and saved as one document', async () => {
+  const r = await open();
+  await photograph(r);
+  await photograph(r, 'h/2.jpg', 'Take a photo of page 2');
+  r.getByText('Page 2');
+  await press(r, 'Next');
+  expect(mock_read).toHaveBeenCalledWith(['h/1.jpg', 'h/2.jpg']);
+  r.getByText('These details were read from the document. Check them before you save.');
+  r.getByText('Matched by model number.');
+  expect(mock_create).not.toHaveBeenCalled();
+  await press(r, 'Save');
+  expect(mock_create).toHaveBeenCalledWith({
+    propertyId: 'p', kind: 'receipt', name: 'Oven receipt', fromName: 'Harvey Norman', dated: '2026-08-04',
+    amount: 1299, endsOn: null, notes: null, photoPaths: ['h/1.jpg', 'h/2.jpg'], documentPaths: [],
+    wholeHouse: false, thingIds: ['oven'], fromThingId: null,
+  });
+  expect(onAdded).toHaveBeenCalledWith('d9');
+});
+
+it('never waits for the reading, and a late one leaves typed answers alone', async () => {
+  let land!: (v: unknown) => void;
+  mock_read.mockReturnValue(new Promise((resolve) => { land = resolve; }));
+  const r = await open();
+  await photograph(r);
+  await press(r, 'Next');
+  r.getByText('Reading the document');
+  await act(() => by(r, 'Name').props.onChangeText('My receipt'));
+  await press(r, 'Whole house');
+  await act(() => land(said));
+  expect(by(r, 'Name').props.value).toBe('My receipt');
+  expect(by(r, 'Whole house').props.accessibilityState.selected).toBe(true);
+  expect(r.queryByText('Matched by model number.')).toBeNull();
+});
+
+it('a reading that fails is a sentence, and typing still saves it', async () => {
+  mock_read.mockRejectedValue(new Error("Documents can't be read right now. Enter the details yourself."));
+  const r = await open();
+  await photograph(r);
+  await press(r, 'Next');
+  r.getByText("Documents can't be read right now. Enter the details yourself.");
+  await press(r, 'Save');
+  r.getByText('Give it a name.');
+  expect(mock_create).not.toHaveBeenCalled();
+  await act(() => by(r, 'Name').props.onChangeText('Scan'));
+  await press(r, 'Save');
+  expect(mock_create.mock.calls[0][0]).toMatchObject({ name: 'Scan', kind: 'other', thingIds: [], wholeHouse: false });
+});
+
+it('reads nothing while reading is off', async () => {
+  delete process.env.EXPO_PUBLIC_LABEL_READING;
+  const r = await open();
+  await photograph(r);
+  await press(r, 'Next');
+  expect(mock_read).not.toHaveBeenCalled();
+});
+
+it('a PDF goes straight to its details, named after its file when it cannot be read', async () => {
+  mock_pdf.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///m.pdf', name: 'Oven manual.pdf', size: 10 }] });
+  mock_uploadFile.mockResolvedValue({ path: 'h/docs/1757800000000-12-Oven manual.pdf', error: null });
+  mock_read.mockResolvedValue(null);
+  const r = await open({ about: washer });
+  await press(r, 'Choose a PDF');
+  expect(by(r, 'Name').props.value).toBe('Oven manual');
+  await press(r, 'Save');
+  expect(mock_create.mock.calls[0][0]).toMatchObject({
+    documentPaths: ['h/docs/1757800000000-12-Oven manual.pdf'], thingIds: ['washer'],
+  });
+});
+
+it('says a PDF is too big before sending it', async () => {
+  mock_pdf.mockResolvedValue({ canceled: false, assets: [{ uri: 'x', name: 'x.pdf', size: 16 * 1024 * 1024 }] });
+  const r = await open();
+  await press(r, 'Choose a PDF');
+  r.getByText('That file is over 15 MB, which is the most Snag Home can keep.');
+  expect(mock_uploadFile).not.toHaveBeenCalled();
+});
+
+it('leaving without saving clears the pages; leaving after a failed save keeps them', async () => {
+  const r = await open();
+  await photograph(r);
+  await act(() => r.unmount());
+  expect(mock_delete).toHaveBeenCalledWith(['h/1.jpg']);
+
+  mock_delete.mockClear();
+  mock_create.mockRejectedValue(new Error('no reply from the server'));
+  const again = await open();
+  await photograph(again);
+  await press(again, 'Next');
+  await press(again, 'Save');
+  again.getByText('no reply from the server');
+  expect(onAdded).not.toHaveBeenCalled();
+  await act(() => again.unmount());
+  expect(mock_delete).not.toHaveBeenCalled();
+});
+
+it('gives details to a file already on an item, and never deletes that file', async () => {
+  const path = 'h/docs/1757800000000-12-Oven manual.pdf';
+  const r = await open({ file: { path, thing: oven } });
+  expect(mock_read).toHaveBeenCalledWith([path]);
+  await press(r, 'Save');
+  expect(mock_create.mock.calls[0][0]).toMatchObject({ documentPaths: [path], thingIds: ['oven'], fromThingId: 'oven' });
+  const left = await open({ file: { path, thing: oven } });
+  await act(() => left.unmount());
+  expect(mock_delete).not.toHaveBeenCalled();
+});
+
+it('a note needs only its words', async () => {
+  const r = await open();
+  await press(r, 'Write a note');
+  await press(r, 'Save');
+  r.getByText('Write the note first.');
+  await act(() => by(r, 'Notes').props.onChangeText('Water shuts off behind the fridge'));
+  await press(r, 'Save');
+  expect(mock_create.mock.calls[0][0]).toMatchObject({ kind: 'note', name: 'Note', photoPaths: [], documentPaths: [] });
+  expect(mock_read).not.toHaveBeenCalled();
+});

@@ -1,6 +1,6 @@
 import {
   withDeadline, failureReason, DeadlineError,
-  deadlineFor, AUTH_TIMEOUT_MS, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, LABEL_TIMEOUT_MS, READ_AGAIN_TIMEOUT_MS,
+  deadlineFor, AUTH_TIMEOUT_MS, REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, LABEL_TIMEOUT_MS, DOCUMENT_TIMEOUT_MS, READ_AGAIN_TIMEOUT_MS,
   LOOKUP_TIMEOUT_MS,
 } from './deadline';
 
@@ -117,6 +117,7 @@ describe('deadlineFor', () => {
     // would word a slow answer as a dead connection.
     const LABEL = 'https://p.supabase.co/functions/v1/read-label';
     expect(deadlineFor(LABEL)).toBe(LABEL_TIMEOUT_MS);
+    expect(deadlineFor(LABEL.replace('read-label', 'read-document'))).toBe(DOCUMENT_TIMEOUT_MS);
     expect(deadlineFor(LABEL)).toBeGreaterThan(REQUEST_TIMEOUT_MS);
     expect(deadlineFor('https://p.supabase.co/functions/v1/something-else')).toBe(REQUEST_TIMEOUT_MS);
   });

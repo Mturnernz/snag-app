@@ -22,10 +22,12 @@ import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
 import {
   deleteLocation, getAbsentThings, getFileUrls, getThings, markThingAbsent, renameLocation,
 } from '@snag/app-core/lib/supabase';
+import DocumentRow from '../components/DocumentRow';
+import { documentsAt } from '../lib/documentsAt';
 import { labelsToCheck } from '../lib/labelChecks';
 import { showAlert } from '@snag/app-core/lib/alert';
 import { RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
-import type { AbsentThing, RootStackParamList, Thing, ThingSuggestion } from '../types';
+import type { AbsentThing, HouseDocument, RootStackParamList, Thing, ThingSuggestion } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HouseRoom'>;
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -82,6 +84,9 @@ export default function HouseRoomScreen({ route }: Props) {
   const propertyId = activeProperty?.id ?? null;
   const name = room ?? WHOLE_HOUSE;
 
+  /** On Whole house only: the documents that are for all of it. */
+  const [documents, setDocuments] = useState<HouseDocument[]>([]);
+
   const load = useCallback(async () => {
     if (!propertyId) {
       setLoading(false);
@@ -89,11 +94,14 @@ export default function HouseRoomScreen({ route }: Props) {
       return;
     }
     try {
-      const [rows, hidden, checks] = await Promise.all([
+      const [rows, hidden, checks, papers] = await Promise.all([
         getThings(propertyId),
         getAbsentThings(propertyId),
         labelsToCheck(propertyId),
+        // Whole house is where a policy or a council paper belongs.
+        room === null ? documentsAt(propertyId) : [],
       ]);
+      setDocuments(papers.filter((d) => d.wholeHouse));
       setThings(rows);
       setAbsent(hidden);
       setLabelChecks(checks);
@@ -148,7 +156,7 @@ export default function HouseRoomScreen({ route }: Props) {
     }
   }
 
-  const empty = !loading && recorded.length === 0 && ghosts.length === 0;
+  const empty = !loading && recorded.length === 0 && ghosts.length === 0 && documents.length === 0;
 
   /**
    * Renaming a room renames everything filed under it at this place — its
@@ -265,6 +273,22 @@ export default function HouseRoomScreen({ route }: Props) {
             </Group>
           </View>
         ))}
+
+        {documents.length > 0 ? (
+          <View style={groupedStyles.block}>
+            <SectionTitle title="Documents" count={documents.length} />
+            <Group>
+              {documents.map((document) => (
+                <DocumentRow
+                  key={document.id}
+                  document={document}
+                  hideFor
+                  onPress={() => navigation.navigate('DocumentDetail', { documentId: document.id })}
+                />
+              ))}
+            </Group>
+          </View>
+        ) : null}
 
         {ghosts.length > 0 ? (
           <View style={groupedStyles.block}>

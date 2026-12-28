@@ -1,0 +1,369 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+
+import {
+  documentFileName, documentName, matchDocument, type DocumentMatch, type NewDocument,
+} from '@snag/supabase-queries';
+import { Group, Pill, PrimaryButton, Row } from '@snag/app-core/components/Grouped';
+import Icon from '@snag/app-core/components/Icon';
+import Sheet from '@snag/app-core/components/Sheet';
+import { Text } from '@snag/app-core/components/Text';
+import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { failureReason } from '@snag/app-core/lib/deadline';
+import {
+  compressAndUpload, PHOTO_PICK_LIMIT, photoFileName, pickPhotos, takePhoto,
+} from '@snag/app-core/lib/photoUpload';
+import { createDocument, deleteStoredFiles, readDocument, uploadFile } from '@snag/app-core/lib/supabase';
+
+import {
+  applyReading, detailsFrom, EMPTY_DRAFT, type DocumentDraft, type DocumentFor,
+} from '../lib/documentForm';
+import { labelReadingEnabled } from '../lib/labelReading';
+import type { Location, Thing } from '../types';
+import { DocumentFields, DocumentForField } from './DocumentFields';
+
+/** `read-document` takes ten. */
+const MAX_PAGES = 10;
+/** The bucket's own limit. */
+const MAX_FILE_MB = 15;
+
+interface Props {
+  visible: boolean;
+  householdId: string;
+  propertyId: string;
+  things: Thing[];
+  locations: Location[];
+  /** Added from an item's page: that item is already chosen. */
+  about?: Thing | null;
+  /** A file already attached to an item, being given its details. It moves into the document. */
+  file?: { path: string; thing: Thing } | null;
+  onClose: () => void;
+  onAdded: (documentId: string) => void;
+}
+
+const MATCH_WORDS: Record<DocumentMatch['by'], string> = {
+  serial: 'Matched by serial number.',
+  model: 'Matched by model number.',
+  name: 'Matched by name.',
+};
+
+const stem = (path: string) => documentName(path).replace(/\.[a-z0-9]{2,4}$/i, '');
+
+/**
+ * Adding a document: the paper first, then its details.
+ *
+ * Pages are stored as they are taken and read together, so a two-page policy is
+ * one document. The reading lands in boxes somebody checks: it never fills one
+ * already typed in, and nothing is saved until *Save*. Save never waits for it.
+ *
+ * Leaving without saving removes the stored pages, because nothing else would
+ * ever point at them. A file that was already on an item stays there.
+ */
+export default function AddDocumentSheet({
+  visible, householdId, propertyId, things, locations, about = null, file = null, onClose, onAdded,
+}: Props) {
+  const [step, setStep] = useState<'choose' | 'pages' | 'details'>('choose');
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [files, setFiles] = useState<string[]>([]);
+  const [note, setNote] = useState(false);
+  const [draft, setDraft] = useState<DocumentDraft>(EMPTY_DRAFT);
+  const [target, setTarget] = useState<DocumentFor>({ wholeHouse: false, thingIds: [] });
+  const [matched, setMatched] = useState<DocumentMatch['by'] | null>(null);
+  const [reading, setReading] = useState<'no' | 'reading' | 'read' | 'failed'>('no');
+  const [readWords, setReadWords] = useState('');
+  const [busy, setBusy] = useState<'' | 'uploading' | 'saving'>('');
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // One opening at a time: an upload or a reading from the last one is not this one's.
+  const run = useRef(0);
+  // Somebody has said what it is for, so a match must not change it.
+  const answered = useRef(false);
+  // Save has been pressed. Even a failed one may have landed, so from here the
+  // pages are kept: a stray file is better than a document without its pages.
+  const keep = useRef(false);
+  const stored = useRef<string[]>([]);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    run.current += 1;
+    keep.current = false;
+    stored.current = [];
+    const item = file?.thing ?? about;
+    answered.current = !!item;
+    setStep(file ? 'details' : 'choose');
+    setPhotos([]);
+    setFiles(file ? [file.path] : []);
+    setNote(false);
+    setDraft(EMPTY_DRAFT);
+    setTarget({ wholeHouse: false, thingIds: item ? [item.id] : [] });
+    setMatched(null);
+    setReading('no');
+    setBusy('');
+    setProblem(null);
+    if (file) void read([file.path], stem(file.path));
+    return () => {
+      run.current += 1;
+      if (!keep.current && stored.current.length > 0) void deleteStoredFiles(stored.current);
+    };
+    // Set up once per opening; the props are what it opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  /** Reads the pages into the empty boxes. `fallback` names it when there is no reading. */
+  async function read(paths: string[], fallback = '') {
+    const mine = run.current;
+    const named = (now: DocumentDraft) => (now.name ? now : { ...now, name: fallback });
+    if (!labelReadingEnabled()) {
+      setDraft(named);
+      return;
+    }
+    setReading('reading');
+    try {
+      const said = await readDocument(paths);
+      if (mine !== run.current) return;
+      if (!said) throw new Error("This document couldn't be made out. Enter the details yourself.");
+      setDraft((now) => named(applyReading(now, said)));
+      if (!answered.current) {
+        const match = matchDocument(said, things);
+        if (match) {
+          setTarget({ wholeHouse: false, thingIds: match.things.map((t) => t.id) });
+          setMatched(match.by);
+        } else if (said.wholeHouse) {
+          setTarget({ wholeHouse: true, thingIds: [] });
+        }
+      }
+      setReading('read');
+    } catch (err) {
+      if (mine !== run.current) return;
+      setDraft(named);
+      setReadWords(err instanceof Error ? err.message : "This document couldn't be read.");
+      setReading('failed');
+    }
+  }
+
+  async function store(uris: string[], dropped = 0) {
+    if (uris.length === 0) return;
+    const mine = run.current;
+    setBusy('uploading');
+    setProblem(null);
+    const landed: string[] = [];
+    let failed: unknown = null;
+    for (const uri of uris) {
+      try {
+        const { path, error } = await compressAndUpload(uri, photoFileName(householdId));
+        if (error || !path) throw error ?? new Error('The page did not upload');
+        landed.push(path);
+      } catch (err) {
+        failed = err;
+      }
+    }
+    // The sheet was closed while this was going up.
+    if (mine !== run.current) {
+      if (landed.length > 0) void deleteStoredFiles(landed);
+      return;
+    }
+    stored.current.push(...landed);
+    setBusy('');
+    setPhotos((now) => [...now, ...landed]);
+    if (landed.length > 0) setStep('pages');
+    const missed = uris.length - landed.length;
+    if (missed > 0) {
+      setProblem(`${missed === 1 ? "A page didn't save" : `${missed} pages didn't save`}: ${failureReason(failed)}`);
+    } else if (dropped > 0) {
+      setProblem(`${PHOTO_PICK_LIMIT} photos at a time. Add the other ${dropped} next.`);
+    }
+  }
+
+  async function camera() {
+    const uri = await takePhoto();
+    if (uri) await store([uri]);
+  }
+
+  async function library() {
+    const { uris, dropped } = await pickPhotos();
+    const room = MAX_PAGES - photos.length;
+    await store(uris.slice(0, room), dropped + Math.max(0, uris.length - room));
+  }
+
+  async function pdf() {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: 'application/pdf', copyToCacheDirectory: true, multiple: false,
+    });
+    const asset = result.canceled ? null : result.assets?.[0];
+    if (!asset) return;
+    if (asset.size && asset.size > MAX_FILE_MB * 1024 * 1024) {
+      setProblem(`That file is over ${MAX_FILE_MB} MB, which is the most Snag Home can keep.`);
+      return;
+    }
+    const mine = run.current;
+    setBusy('uploading');
+    setProblem(null);
+    try {
+      const { path, error } = await uploadFile(
+        asset.uri, documentFileName(householdId, asset.name ?? 'document.pdf'), 'application/pdf',
+      );
+      if (error || !path) throw error ?? new Error('The file did not upload');
+      if (mine !== run.current) {
+        void deleteStoredFiles([path]);
+        return;
+      }
+      stored.current.push(path);
+      setFiles([path]);
+      setStep('details');
+      void read([path], stem(path));
+    } catch (err) {
+      if (mine === run.current) setProblem(`That file didn't save: ${failureReason(err)}`);
+    } finally {
+      if (mine === run.current) setBusy('');
+    }
+  }
+
+  function removePage(path: string) {
+    const left = photos.filter((one) => one !== path);
+    stored.current = stored.current.filter((one) => one !== path);
+    void deleteStoredFiles([path]);
+    setPhotos(left);
+    if (left.length === 0) setStep('choose');
+  }
+
+  async function save() {
+    const result = detailsFrom(draft, things.filter((t) => target.thingIds.includes(t.id)));
+    if ('problem' in result) {
+      setProblem(result.problem);
+      return;
+    }
+    if (note && !result.details.notes) {
+      setProblem('Write the note first.');
+      return;
+    }
+    setBusy('saving');
+    setProblem(null);
+    const input: NewDocument = {
+      ...result.details, propertyId, photoPaths: photos, documentPaths: files, ...target,
+      fromThingId: file?.thing.id ?? null,
+    };
+    try {
+      keep.current = true;
+      const id = await createDocument(input);
+      onAdded(id);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "Couldn't save that. Try again.");
+    } finally {
+      setBusy('');
+    }
+  }
+
+  const uploading = busy === 'uploading';
+  const footer = step === 'pages' ? (
+    <PrimaryButton
+      label="Next"
+      disabled={uploading}
+      onPress={() => {
+        setProblem(null);
+        setStep('details');
+        void read(photos);
+      }}
+    />
+  ) : step === 'details' ? (
+    <PrimaryButton label="Save" busy={busy === 'saving'} onPress={save} />
+  ) : undefined;
+
+  return (
+    <Sheet
+      visible={visible}
+      title={step === 'details' && !note ? 'Check the details' : note ? 'Write a note' : 'Add a document'}
+      onClose={onClose}
+      footer={footer}
+    >
+      {problem ? <Text style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
+      {uploading ? (
+        <View style={styles.line}>
+          <ActivityIndicator color={Colors.primary} />
+          <Text style={styles.hint}>Uploading</Text>
+        </View>
+      ) : null}
+
+      {step === 'choose' && !uploading ? (
+        <Group>
+          <Row title="Take a photo" onPress={camera} leading={<Icon name="camera" size="md" color={Colors.primary} />} />
+          <Row title="Choose photos" onPress={library} leading={<Icon name="photos" size="md" color={Colors.primary} />} />
+          <Row title="Choose a PDF" onPress={pdf} leading={<Icon name="document" size="md" color={Colors.primary} />} />
+          <Row
+            title="Write a note"
+            onPress={() => {
+              setNote(true);
+              setDraft({ ...EMPTY_DRAFT, kind: 'note' });
+              setStep('details');
+            }}
+            leading={<Icon name="edit" size="md" color={Colors.primary} />}
+          />
+        </Group>
+      ) : null}
+
+      {step === 'pages' ? (
+        <>
+          <Group>
+            {photos.map((path, index) => (
+              <Row
+                key={path}
+                title={`Page ${index + 1}`}
+                leading={<Icon name="document" size="md" color={Colors.textSecondary} />}
+                accessory={(
+                  <Pill label="Remove" accessibilityLabel={`Remove page ${index + 1}`} onPress={() => removePage(path)} />
+                )}
+              />
+            ))}
+          </Group>
+          {photos.length < MAX_PAGES && !uploading ? (
+            <Group>
+              <Row
+                title={`Take a photo of page ${photos.length + 1}`}
+                onPress={camera}
+                leading={<Icon name="camera" size="md" color={Colors.primary} />}
+              />
+              <Row
+                title="Choose more photos"
+                onPress={library}
+                leading={<Icon name="photos" size="md" color={Colors.primary} />}
+              />
+            </Group>
+          ) : null}
+        </>
+      ) : null}
+
+      {step === 'details' ? (
+        <>
+          {reading === 'reading' ? (
+            <View style={styles.line}>
+              <ActivityIndicator color={Colors.primary} />
+              <Text style={styles.hint}>Reading the document</Text>
+            </View>
+          ) : reading === 'read' ? (
+            <Text style={styles.hint}>These details were read from the document. Check them before you save.</Text>
+          ) : reading === 'failed' ? (
+            <Text style={styles.hint}>{readWords}</Text>
+          ) : null}
+          <DocumentForField
+            value={target}
+            onChange={(next) => {
+              answered.current = true;
+              setMatched(null);
+              setTarget(next);
+            }}
+            things={things}
+            locations={locations}
+            note={matched ? MATCH_WORDS[matched] : null}
+          />
+          <DocumentFields draft={draft} onChange={setDraft} focusNote={note} />
+        </>
+      ) : null}
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  hint: { flexShrink: 1, fontSize: Typography.subhead, lineHeight: 20, color: Colors.textMuted },
+  problem: { fontSize: Typography.subhead, lineHeight: 20, color: Colors.danger },
+});

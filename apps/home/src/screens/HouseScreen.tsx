@@ -13,7 +13,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 
 import {
-  describeHouseRoom, exportDateStamp, houseRooms, placeTitle, searchThings, thingExportPhotos,
+  describeHouseRoom, exportDateStamp, houseRooms, placeTitle, searchDocuments, searchThings, thingExportPhotos,
   thingExportTable, type HouseRoom,
 } from '@snag/supabase-queries';
 import ThingCard from '../components/ThingCard';
@@ -34,6 +34,8 @@ import { useAddThing } from '../hooks/useAddThing';
 import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
 import { useFirstCapture } from '@snag/app-core/hooks/useFirstCapture';
 import { getAbsentThings, getFileUrls, getThings } from '@snag/app-core/lib/supabase';
+import DocumentRow from '../components/DocumentRow';
+import { documentsAt } from '../lib/documentsAt';
 import { labelsToCheck } from '../lib/labelChecks';
 import { showAlert } from '@snag/app-core/lib/alert';
 import { RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
@@ -41,7 +43,7 @@ import { loadExportImages, writeExport, type ExportFormat } from '@snag/app-core
 import { roomIcon } from '@snag/app-core/lib/roomIcon';
 import { readHouseView, writeHouseView, type HouseView } from '../lib/houseView';
 import { TILE_SCRIM, tileInk } from '@snag/app-core/lib/tileInk';
-import { AbsentThing, RootStackParamList, Thing } from '../types';
+import { AbsentThing, HouseDocument, RootStackParamList, Thing } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -101,6 +103,8 @@ export default function HouseScreen() {
   const [placesOpen, setPlacesOpen] = useState(false);
 
   const [things, setThings] = useState<Thing[]>([]);
+  /** Only for the search. The Documents tab lists them. */
+  const [documents, setDocuments] = useState<HouseDocument[]>([]);
   const [absent, setAbsent] = useState<AbsentThing[]>([]);
   const [exporting, setExporting] = useState(false);
   const [showExport, setShowExport] = useState(false);
@@ -145,11 +149,13 @@ export default function HouseScreen() {
     }
     let covers: string[] = [];
     try {
-      const [rows, hidden, checks] = await Promise.all([
+      const [rows, hidden, checks, papers] = await Promise.all([
         getThings(propertyId),
         getAbsentThings(propertyId),
         labelsToCheck(propertyId),
+        documentsAt(propertyId),
       ]);
+      setDocuments(papers);
       setThings(rows);
       setAbsent(hidden);
       setLabelChecks(checks);
@@ -201,6 +207,10 @@ export default function HouseScreen() {
 
   const visible = useMemo(() => searchThings(things, query), [things, query]);
   const searching = query.trim().length > 0;
+  const papersFound = useMemo(
+    () => (searching ? searchDocuments(documents, query) : []),
+    [documents, query, searching],
+  );
 
   /**
    * An extract of the house record.
@@ -281,7 +291,7 @@ export default function HouseScreen() {
   const roomNames = useMemo(() => locations.map((l) => l.name), [locations]);
 
   const placeName = placeTitle(activeProperty, properties);
-  const empty = !loading && (!loaded || (searching ? visible.length === 0 : rooms.length === 0));
+  const empty = !loading && (!loaded || (searching ? visible.length + papersFound.length === 0 : rooms.length === 0));
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -402,7 +412,9 @@ export default function HouseScreen() {
           // results across three rooms buries the answer under its own filing,
           // and a ghost in a search result is the app offering something it
           // does not have.
-          visible.length > 0 ? (
+          visible.length + papersFound.length > 0 ? (
+            <>
+            {visible.length > 0 ? (
             <View style={groupedStyles.block}>
               <SectionTitle title={`${visible.length} found`} />
               <Group>
@@ -417,6 +429,22 @@ export default function HouseScreen() {
                 ))}
               </Group>
             </View>
+            ) : null}
+            {papersFound.length > 0 ? (
+              <View style={groupedStyles.block}>
+                <SectionTitle title="Documents" count={papersFound.length} />
+                <Group>
+                  {papersFound.map((document) => (
+                    <DocumentRow
+                      key={document.id}
+                      document={document}
+                      onPress={() => navigation.navigate('DocumentDetail', { documentId: document.id })}
+                    />
+                  ))}
+                </Group>
+              </View>
+            ) : null}
+            </>
           ) : (
             <EmptyState
               icon="search-outline"

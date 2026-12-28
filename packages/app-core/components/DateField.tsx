@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Modal, Pressable, StyleSheet } from 'react-native';
+import { View, Modal, Pressable, StyleSheet, type StyleProp, type TextStyle } from 'react-native';
 import { Text, TextInput } from './Text';
 import { useEdgeInsets } from '../hooks/useEdgeInsets';
 
@@ -164,6 +164,8 @@ export function CalendarSheet({
 
 interface Props {
   label?: string;
+  /** To match the boxes beside it, where they are labelled differently. */
+  labelStyle?: StyleProp<TextStyle>;
   /** Exactly what is in the box — a string, so a half-typed date is not a date yet. */
   value: string;
   onChangeValue: (next: string) => void;
@@ -212,7 +214,7 @@ interface Props {
  * answer.
  */
 export default function DateField({
-  label, value, onChangeValue, onBlur, placeholder, pickerTitle, autoFocus, onLeaveEmpty,
+  label, labelStyle, value, onChangeValue, onBlur, placeholder, pickerTitle, autoFocus, onLeaveEmpty,
 }: Props) {
   const [open, setOpenState] = useState(false);
   // A ref beside the state: on a phone the box can blur as the calendar opens,
@@ -243,7 +245,7 @@ export default function DateField({
 
   return (
     <View style={styles.wrap}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? <Text style={[styles.label, labelStyle]}>{label}</Text> : null}
       <View style={styles.row}>
         <TextInput
           style={styles.input}

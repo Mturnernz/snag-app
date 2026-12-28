@@ -219,6 +219,11 @@ three share `read-label/gemini.ts` for the model plumbing, and the two bill func
 `inbound-bill/bill.ts` and `inbound-bill/read.ts`, so a card read again comes out as it would have
 the first time. **Deploy both bill functions together** whenever either shared file changes.
 
+`read-document` (JWT on) reads a receipt, warranty, manual or policy for Snag Home's Documents tab. It
+takes up to ten stored pages, writes nothing, shares `read-label/gemini.ts` and `inbound-bill/bill.ts`,
+needs no new secret, and spends the household's daily label reads. Order: apply `20261229090000`, deploy the
+function, photograph one real receipt, then deploy the app.
+
 `read-label` finishes its work under `EdgeRuntime.waitUntil` and keeps what it read in
 `home.label_readings` (`20260924120100`), so the walkthrough never waits on it. **Order matters:**
 apply that migration *before* deploying the function (without it the function logs *could not
@@ -742,7 +747,8 @@ a 400 on every list, and because the last step takes the House, Projects and Sch
 app people already have.
 
 **1. The database, before any of it is merged.** Apply
-`20261222090000_a_job_says_which_app_it_belongs_to`, then `notify pgrst, 'reload schema';`. The app that
+`20261222090000_a_job_says_which_app_it_belongs_to` and `20261229090000_a_document_is_a_record_of_its_own`
+(both only add), deploy `read-document`, then `notify pgrst, 'reload schema';`. The app that
 is live today ignores the column and keeps working. Check:
 
 ```sql
@@ -819,7 +825,7 @@ on for Snag Home in `apps/home/netlify.toml`, which is where to turn it off.
 
 | Variable | Unset / anything else | `on` |
 |---|---|---|
-| `EXPO_PUBLIC_LABEL_READING` | The walkthrough takes the plate photo and asks for the details by hand; no *Read from the label*, no *What the maker says*, no *labels to check* | The label is read and the model looked up (`read-label`, `lookup-product`) |
+| `EXPO_PUBLIC_LABEL_READING` | The walkthrough takes the plate photo and asks for the details by hand; no *Read from the label*, no *What the maker says*, no *labels to check*; a document's details are typed | The label is read and the model looked up (`read-label`, `lookup-product`), and a document is read (`read-document`) |
 | `EXPO_PUBLIC_GOOGLE_SIGN_IN` | Email only | *Continue with Google* first |
 
 Label reading was off for launch because the Gemini key's **prepaid credits ran out** on 29 September
@@ -871,6 +877,7 @@ applied:
 | `20260929214206_projects_are_off_for_v1` | `20260929214206` (named for the live version) |
 | `20260929214235_a_login_deleted_anywhere_leaves_the_same_way` | `20260929214235` (named for the live version) |
 | `20261222090000_a_job_says_which_app_it_belongs_to` | **not applied yet** |
+| `20261229090000_a_document_is_a_record_of_its_own` | **not applied yet** |
 | `20260929214244_three_helpers_pin_their_search_path` | `20260929214244` (named for the live version) |
 
 ## Preservation

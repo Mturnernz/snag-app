@@ -643,6 +643,18 @@ export {
 export type { ProjectSummary, DecisionRow, RoomRow, ProjectPage } from '@snag/supabase-queries';
 export { GST_RATE } from '@snag/shared-types';
 
+// ─── Documents ────────────────────────────────────────────────────────────────
+
+export const getDocuments = (propertyId: string) => queries.getDocuments(supabase, propertyId);
+export const getDocument = (documentId: string) => queries.getDocument(supabase, documentId);
+export const createDocument = (input: queries.NewDocument) => queries.createDocument(supabase, input);
+export const updateDocument = (documentId: string, details: queries.DocumentDetails) =>
+  queries.updateDocument(supabase, documentId, details);
+export const setDocumentFor = (documentId: string, wholeHouse: boolean, thingIds: string[]) =>
+  queries.setDocumentFor(supabase, documentId, wholeHouse, thingIds);
+export const deleteDocument = (documentId: string) => queries.deleteDocument(supabase, documentId);
+export const readDocument = (paths: string[]) => queries.readDocument(supabase, paths);
+
 export const markThingAbsent = (propertyId: string, room: string, name: string) =>
   queries.markThingAbsent(supabase, propertyId, room, name);
 

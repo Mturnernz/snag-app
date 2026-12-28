@@ -2272,6 +2272,78 @@ export const FILE_TAG_LABELS: Record<FileTag, string> = {
 /** Storage path to tag, for the files one screen can see. */
 export type FileTags = Record<string, FileTag>;
 
+// ---------------------------------------------------------------- documents
+
+/** What a document is. Held by a check in `home.documents`, so add to both. */
+export type DocumentKind =
+  | 'receipt' | 'warranty' | 'manual' | 'certificate' | 'insurance' | 'council' | 'ownership' | 'note' | 'other';
+
+export const DOCUMENT_KINDS: DocumentKind[] = [
+  'receipt', 'warranty', 'manual', 'certificate', 'insurance', 'council', 'ownership', 'note', 'other',
+];
+
+export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
+  receipt: 'Receipt',
+  warranty: 'Warranty',
+  manual: 'Manual',
+  certificate: 'Certificate',
+  insurance: 'Insurance',
+  council: 'Council',
+  ownership: 'Ownership',
+  note: 'Note',
+  other: 'Other',
+};
+
+/** The same words as a filter over the list. */
+export const DOCUMENT_KIND_PLURALS: Record<DocumentKind, string> = {
+  receipt: 'Receipts',
+  warranty: 'Warranties',
+  manual: 'Manuals',
+  certificate: 'Certificates',
+  insurance: 'Insurance',
+  council: 'Council',
+  ownership: 'Ownership',
+  note: 'Notes',
+  other: 'Other',
+};
+
+/** An item a document is for, as `documents_with_details` carries it. */
+export interface DocumentThing {
+  id: string;
+  name: string | null;
+  make: string | null;
+  model: string | null;
+  room: string | null;
+  kind: ThingKind;
+}
+
+/**
+ * A receipt, warranty, manual, policy or council paper (`home.documents`).
+ *
+ * For some items, for the whole house, or for neither yet, which the list
+ * calls *To sort*.
+ */
+export interface HouseDocument {
+  id: string;
+  householdId: string;
+  propertyId: string;
+  kind: DocumentKind;
+  name: string;
+  /** Who issued it: the shop, the insurer, the electrician. */
+  fromName: string | null;
+  dated: string | null;
+  /** What was paid, as printed. Nothing adds it up. */
+  amount: number | null;
+  /** The day a warranty ends, a policy renews or a certificate expires. */
+  endsOn: string | null;
+  notes: string | null;
+  photoPaths: string[];
+  documentPaths: string[];
+  wholeHouse: boolean;
+  things: DocumentThing[];
+  createdAt: string;
+}
+
 // ---------------------------------------------------------------- navigation
 
 /**

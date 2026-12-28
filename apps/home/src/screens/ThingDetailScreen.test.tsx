@@ -93,7 +93,9 @@ const mock_getProductLookup = jest.fn();
 const mock_lookUpProduct = jest.fn();
 const mock_getThings = jest.fn();
 const mock_setThingUses = jest.fn();
+const mock_getDocuments = jest.fn();
 jest.mock('@snag/app-core/lib/supabase', () => ({
+  getDocuments: (...a: unknown[]) => mock_getDocuments(...a),
   getThings: (...a: unknown[]) => mock_getThings(...a),
   setThingUses: (...a: unknown[]) => mock_setThingUses(...a),
   getProductLookup: (...a: unknown[]) => mock_getProductLookup(...a),
@@ -301,13 +303,13 @@ describe('ThingDetailScreen', () => {
 
   // Android Chrome drops the camera from a picker that takes several files, so
   // one *Add photos* meant leaving the app to photograph the thing in front of
-  // you. Both sit beside the PDF button, in the section that attaches things.
-  it('offers the camera and the library beside the PDF button', async () => {
+  // you. Both sit beside adding a document, in the section that attaches things.
+  it('offers the camera and the library beside adding a document', async () => {
     const result = await open({ photoPaths: ['h1/plate.jpg'] });
 
     expect(pressable(result, 'Take a photo')).toBeTruthy();
     expect(pressable(result, 'Choose photos')).toBeTruthy();
-    expect(pressable(result, 'Attach a PDF')).toBeTruthy();
+    expect(pressable(result, 'Add a document')).toBeTruthy();
   });
 
   it('adds one taken with the camera, after the ones already there', async () => {
@@ -399,10 +401,43 @@ describe('ThingDetailScreen', () => {
     expect(mock_showAlert).toHaveBeenCalledWith('5 at a time', expect.stringContaining('other 3'));
   });
 
-  it('offers to attach a PDF, and lists one by its own filename', async () => {
+  it('offers to add a document, and lists a file with no details by its own filename', async () => {
     const result = await open({ documentPaths: ['h1/docs/1757800000000-123456-Rangehood manual.pdf'] });
-    expect(pressable(result, 'Attach a PDF')).toBeTruthy();
+    expect(pressable(result, 'Add a document')).toBeTruthy();
     expect(pressable(result, 'Open Rangehood manual.pdf')).toBeTruthy();
+    expect(pressable(result, 'Add details to Rangehood manual.pdf')).toBeTruthy();
+  });
+
+  describe('its documents', () => {
+    const paper = (over: object) => ({
+      id: 'd1', householdId: 'h1', propertyId: 'p1', kind: 'warranty', name: 'Rangehood warranty',
+      fromName: 'Smeg', dated: null, amount: null, endsOn: '2029-03-01', notes: null, photoPaths: ['h1/a.jpg'],
+      documentPaths: [], wholeHouse: false, things: [{ id: 't1', name: 'Rangehood' }], createdAt: '', ...over,
+    });
+
+    it('lists the ones for this item, and says how long it is covered', async () => {
+      mock_getDocuments.mockResolvedValue([
+        paper({}), paper({ id: 'd2', name: 'Oven receipt', things: [{ id: 'other', name: 'Oven' }] }),
+      ]);
+      const result = await open({ make: 'Smeg', model: 'KSET900' });
+      result.getByText('Covered until');
+      result.getByText('1 Mar 2029');
+      expect(pressable(result, 'Oven receipt')).toBeUndefined();
+      await TestRenderer.act(async () => { pressable(result, 'Rangehood warranty')!.props.onPress(); });
+      expect(mock_navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'd1' });
+    });
+
+    it('a date set on the item itself is the one shown', async () => {
+      mock_getDocuments.mockResolvedValue([paper({})]);
+      const result = await open({ make: 'Smeg', model: 'KSET900', warrantyUntil: '2027-05-04' });
+      expect(result.queryByText('Covered until')).toBeNull();
+    });
+
+    it('cannot take the page down', async () => {
+      mock_getDocuments.mockRejectedValue(new Error('offline'));
+      const result = await open({ make: 'Smeg', model: 'KSET900' });
+      expect(pressable(result, 'Add a document')).toBeTruthy();
+    });
   });
 
   it('shows no example values in any box', async () => {

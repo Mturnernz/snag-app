@@ -7335,3 +7335,4 @@ export * from './suppliers';
 export * from './projectDates';
 export * from './expectations';
 export * from './checks';
+export * from './documents';

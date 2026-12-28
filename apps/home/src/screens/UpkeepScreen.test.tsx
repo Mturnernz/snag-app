@@ -57,6 +57,12 @@ it('reads only what comes round, at the home being shown', async () => {
   expect(mock_nav.navigate).toHaveBeenCalledWith('UpkeepDetail', { snagId: 'u1' });
 });
 
+it('opens the calendar of it', async () => {
+  const r = await open([]);
+  await act(() => by(r, 'Schedule').props.onPress());
+  expect(mock_nav.navigate).toHaveBeenCalledWith('Schedule');
+});
+
 it('ticks one off, and moves it to when it comes round again', async () => {
   const r = await open([upkeep({ dueAt: new Date().toISOString() })]);
   mock_setSnagStatus.mockResolvedValue(upkeep({ dueAt: '2099-06-01T00:00:00.000Z' }));

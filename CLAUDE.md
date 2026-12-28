@@ -23,7 +23,7 @@ screen is in, this section wins**; the sections themselves still hold for the sc
 | App | Folder | Address | Tabs |
 |---|---|---|---|
 | **Snag** — one-off jobs and the shopping list | `apps/mobile` | app.snaghq.co.nz | List · You |
-| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | House · Upkeep · Schedule · You |
+| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | House · Documents · Upkeep · You |
 | **Snag Projects** — renovations | `apps/projects` | projects.snaghq.co.nz | Projects · You |
 
 - **They share everything below the screens**: one Supabase project, the `home` schema, one login, one
@@ -54,6 +54,34 @@ set **and never takes it back**, or stopping a repeat would drop the job into th
   job back to open: rearranging is not starting.
 - **Snag Projects is for accounts with `projects_enabled`.** Anybody else who signs in reads *Projects
   isn't open yet*. `/projects/*` on app.snaghq.co.nz redirects there.
+
+### Documents (Snag Home)
+
+A receipt, warranty, manual, policy or council paper is a row in `home.documents` (`20261229090000`),
+where it was only a storage key on `things.document_paths`. Four tabs is still the most the dock holds,
+so **Schedule left the tab bar** and opens from the calendar in Upkeep's header. `/schedule` still works.
+
+- **What it is for is a join table** (`document_things`), or `whole_house`, or neither. Neither is *To
+  sort*, at the top of the tab. Deleting an item leaves its documents; they go back under *To sort*.
+- **`things.document_paths` is left alone**, because the app already installed writes it. Those files are
+  listed under *No details yet*, and *Add details* **moves** the key into a document in one transaction
+  (`create_document(p_from_thing_id)`), so a file is never in both. Snag Home adds no new ones from the item
+  page; the add-an-item walkthrough still does.
+- **Pages are stored first, read together, and saved once.** `read-document` answers and writes nothing;
+  its reading fills only empty boxes, *Save* never waits for it, and it is behind
+  `EXPO_PUBLIC_LABEL_READING`. It shares the fifty daily label reads.
+- **Matching is ours, not the model's** (`matchDocument`): a serial number, then a model number, then the
+  item's everyday word if one item answers to it. It is ticked for somebody to check, and never replaces
+  an answer already given.
+- **Leaving without saving deletes the stored pages; once *Save* has been pressed they are kept**, because a
+  save that looked failed may have landed.
+- **`coveredUntil`** shows a warranty's or receipt's end date on the item. It is never copied to
+  `things.warranty_until`, and a date typed there wins.
+- The kinds are in three places that a test holds together: the type, the check constraint, and
+  `read-document/document.ts` (all but `note`, which is written rather than read).
+
+`supabase/tests/documents.sql` replays the writes, the refusals and the policies. Emailing a document in is
+not built.
 
 ### The seams
 

@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { Text, TextInput } from '@snag/app-core/components/Text';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
-import * as DocumentPicker from 'expo-document-picker';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import SignedImage from '@snag/app-core/components/SignedImage';
@@ -28,19 +27,24 @@ import { PHOTO_REFRESH_MS, useKeepCurrent } from '@snag/app-core/hooks/useKeepCu
 import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import {
-  describeCycle, documentFileName, documentName, formatLooseDate,
+  coveredUntil, describeCycle, documentName, formatExactDate, formatLooseDate,
   joinPaintAreas, paintAreas, parseLooseDate, serviceJobFor, swatchColour, thingHeadline, dayKey,
   formatDayFirst, labelOffers, labelOffersUpdate, partLine, type LabelOffer, type LabelReadingToCheck,
   type ProductFacts, type ProductLookup,
 } from '@snag/supabase-queries';
 import {
-  createSnag, deleteStoredFiles, deleteThing, getFileUrl, getFileUrls, getLabelReadingsToCheck,
+  createSnag, deleteStoredFiles, deleteThing, getFileUrls, getLabelReadingsToCheck,
   getProductLookup, getSnags, getThing, lookUpProduct, readLabel, resolveLabelReading, setSnagStatus,
-  updateSnag, updateThing, uploadFile, getThings, setThingUses,
+  updateSnag, updateThing, getThings, setThingUses,
 } from '@snag/app-core/lib/supabase';
 import { addPhotos, PhotoSource } from '@snag/app-core/lib/addPhotos';
 import { deleteFileLater, keepFile, withoutPhoto, withPhotoBack } from '@snag/app-core/lib/photoEdits';
 import { seam } from '@snag/integrations';
+import { Group } from '@snag/app-core/components/Grouped';
+import AddDocumentSheet from '../components/AddDocumentSheet';
+import DocumentRow, { LooseFileRow } from '../components/DocumentRow';
+import { documentsAt } from '../lib/documentsAt';
+import { openFile } from '../lib/openFile';
 import ComposeBar from '@snag/app-core/components/ComposeBar';
 import LabelReadingCard from '../components/LabelReadingCard';
 import PaintAreaSheet from '../components/PaintAreaSheet';
@@ -53,7 +57,7 @@ import { labelReadingEnabled } from '../lib/labelReading';
 import { copyToClipboard } from '@snag/app-core/lib/clipboard';
 import {
   CONSUMABLE_SPEC_FIELDS, FINISH_SPEC_FIELDS, RootStackParamList, SERVICE_CYCLES, Snag, Thing, ThingKind,
-  THING_KIND_FIELD_LABELS,
+  THING_KIND_FIELD_LABELS, HouseDocument,
 } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -304,6 +308,27 @@ export default function ThingDetailScreen() {
   const [hexEditing, setHexEditing] = useState(false);
   /** Where it went: the place being changed, or null for another one. */
   const [areaSheet, setAreaSheet] = useState<{ index: number | null } | null>(null);
+
+  /** The documents that are for this item. */
+  const [documents, setDocuments] = useState<HouseDocument[]>([]);
+  const refreshDocuments = useCallback(async () => {
+    const at = thingRef.current?.propertyId;
+    if (!at) return;
+    setDocuments((await documentsAt(at)).filter((d) => d.things.some((t) => t.id === thingId)));
+  }, [thingId]);
+  const propertyId = thing?.propertyId;
+  useEffect(() => { void refreshDocuments(); }, [propertyId, refreshDocuments]);
+  // Back from a document, which may have been edited, moved or deleted there.
+  useEffect(() => navigation.addListener('focus', refreshDocuments), [navigation, refreshDocuments]);
+
+  /** Adding a document, or giving details to the file at `path`. */
+  const [documentSheet, setDocumentSheet] = useState<{ path: string | null } | null>(null);
+  const [items, setItems] = useState<Thing[]>([]);
+  function openDocumentSheet(path: string | null) {
+    setDocumentSheet({ path });
+    // The other items it might also be for. Without them it is still for this one.
+    if (thing) getThings(thing.propertyId).then(setItems, () => setItems([]));
+  }
 
   const load = useCallback(async () => {
     try {
@@ -777,49 +802,9 @@ export default function ThingDetailScreen() {
     }
   }
 
-  async function attachDocument() {
-    if (!thing || busy) return;
-    const result = await DocumentPicker.getDocumentAsync({
-      type: 'application/pdf',
-      copyToCacheDirectory: true,
-      multiple: false,
-    });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-
-    setBusy(true);
-    try {
-      const name = documentFileName(thing.householdId, asset.name ?? 'document.pdf');
-      // The mime type goes in twice on purpose — see uploadFile. The bucket's
-      // allow-list refuses anything it does not recognise, and a multipart body
-      // carries the Blob's own type rather than the option.
-      const { path, error } = await uploadFile(asset.uri, name, 'application/pdf');
-      if (error || !path) throw error ?? new Error('The document did not upload');
-      await patch({ documentPaths: [...thing.documentPaths, path] }, 'Document added');
-    } catch (err: unknown) {
-      showAlert("That document didn't save", failureReason(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function removeDocument(path: string) {
     if (!thing) return;
     await patch({ documentPaths: thing.documentPaths.filter((p) => p !== path) }, 'Document removed');
-  }
-
-  /**
-   * Opened, not embedded. The deployed CSP sets `object-src 'none'` and names no
-   * `frame-src`, so an inline viewer would be blocked with nothing said — see
-   * apps/mobile/netlify.toml.
-   */
-  async function openDocument(path: string) {
-    const url = await getFileUrl(path);
-    if (!url) {
-      showAlert("Couldn't open that", 'The link to this document could not be made.');
-      return;
-    }
-    openUrl(url);
   }
 
   async function copy(label: string, value: string) {
@@ -1095,6 +1080,9 @@ export default function ThingDetailScreen() {
     const value = formatLooseDate(thing[field.key]);
     if (value) facts.push({ label: field.label, value, mono: true });
   }
+  // Read off its warranty or receipt when no date was set on the item itself.
+  const cover = coveredUntil(thing, documents);
+  if (cover?.document) facts.push({ label: 'Covered until', value: formatExactDate(cover.endsOn), mono: true });
   const pills = offered.length > 0 ? (
     <View style={styles.offers}>
       {offered.map((field) => (
@@ -1496,32 +1484,39 @@ export default function ThingDetailScreen() {
             plate photo at creation is the walkthrough's step three and has not
             moved; these offers are for the extras that come later, which is
             exactly what they now sit beside. */}
-        <Text style={styles.sectionLabel}>Photos and paperwork</Text>
+        <Text style={styles.sectionLabel}>Photos and documents</Text>
 
-        {thing.documentPaths.length > 0 ? (
-          <View style={styles.docs}>
-            {thing.documentPaths.map((path) => (
-              <View key={path} style={styles.doc}>
-                <Pressable
-                  onPress={() => openDocument(path)}
-                  style={styles.docOpen}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${documentName(path)}`}
-                >
-                  <Icon name="document-text-outline" size="sm" color={Colors.textSecondary} />
-                  <Text style={styles.docName} numberOfLines={2}>{documentName(path)}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => removeDocument(path)}
-                  style={styles.docRemove}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${documentName(path)}`}
-                >
-                  <Icon name="close" size="sm" color={Colors.textMuted} />
-                </Pressable>
-              </View>
+        {documents.length + thing.documentPaths.length > 0 ? (
+          <Group>
+            {documents.map((document) => (
+              <DocumentRow
+                key={document.id}
+                document={document}
+                hideFor
+                onPress={() => navigation.navigate('DocumentDetail', { documentId: document.id })}
+              />
             ))}
-          </View>
+            {/* Kept before documents had details. */}
+            {thing.documentPaths.map((path) => (
+              <LooseFileRow
+                key={path}
+                path={path}
+                thing={null}
+                onOpen={() => openFile(path)}
+                onDetails={() => openDocumentSheet(path)}
+                trailing={(
+                  <Pressable
+                    onPress={() => removeDocument(path)}
+                    style={styles.docRemove}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${documentName(path)}`}
+                  >
+                    <Icon name="close" size="sm" color={Colors.textMuted} />
+                  </Pressable>
+                )}
+              />
+            ))}
+          </Group>
         ) : null}
 
         {/* Siblings in one wrapping row, never nested — a Pressable inside a
@@ -1554,14 +1549,14 @@ export default function ThingDetailScreen() {
             <Text style={styles.addDetailLabel}>Choose photos</Text>
           </Pressable>
           <Pressable
-            onPress={attachDocument}
+            onPress={() => openDocumentSheet(null)}
             disabled={busy}
             style={styles.addDetail}
             accessibilityRole="button"
-            accessibilityLabel="Attach a PDF"
+            accessibilityLabel="Add a document"
           >
             <Icon name="add" size="sm" color={Colors.primary} />
-            <Text style={styles.addDetailLabel}>Attach a PDF</Text>
+            <Text style={styles.addDetailLabel}>Add a document</Text>
           </Pressable>
         </View>
 
@@ -1825,6 +1820,25 @@ export default function ThingDetailScreen() {
         </Pressable>
       </ScrollView>
 
+
+      <AddDocumentSheet
+        visible={documentSheet !== null}
+        householdId={thing.householdId}
+        propertyId={thing.propertyId}
+        things={items.length > 0 ? items : [thing]}
+        locations={locations}
+        about={thing}
+        file={documentSheet?.path ? { path: documentSheet.path, thing } : null}
+        onClose={() => setDocumentSheet(null)}
+        onAdded={() => {
+          const moved = documentSheet?.path;
+          setDocumentSheet(null);
+          const now = thingRef.current;
+          if (moved && now) setThing({ ...now, documentPaths: now.documentPaths.filter((p) => p !== moved) });
+          showToast('Saved');
+          void refreshDocuments();
+        }}
+      />
 
       <PhotoViewer
         visible={viewing !== null}
@@ -2226,29 +2240,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacing.lg,
   },
-  docs: { gap: Spacing.xs },
-  doc: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingLeft: Spacing.md,
-    paddingRight: Spacing.xs,
-  },
-  docOpen: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    minHeight: MIN_TOUCH_TARGET,
-    paddingVertical: Spacing.sm,
-  },
-  // The filename is the label — it is why the key keeps it — so it wraps rather
-  // than truncating to a name every manual shares.
-  docName: { flex: 1, minWidth: 0, fontSize: Typography.sm, color: Colors.textPrimary },
   docRemove: {
     width: MIN_TOUCH_TARGET,
     height: MIN_TOUCH_TARGET,

@@ -107,6 +107,8 @@ export const AUTH_TIMEOUT_MS = 15_000;
 export const REQUEST_TIMEOUT_MS = 20_000;
 export const UPLOAD_TIMEOUT_MS = 60_000;
 export const LABEL_TIMEOUT_MS = 45_000;
+/** Reading a document is several pages at once. The function gives itself 48s. */
+export const DOCUMENT_TIMEOUT_MS = 55_000;
 /**
  * *Read again* on an emailed card reads every paper it holds, in parallel,
  * with the busy-model fallback — longer than one label. The function gives the
@@ -124,6 +126,7 @@ export const LOOKUP_TIMEOUT_MS = 100_000;
 export function deadlineFor(url: string): number {
   if (url.includes('/auth/v1/')) return AUTH_TIMEOUT_MS;
   if (url.includes('/functions/v1/read-label')) return LABEL_TIMEOUT_MS;
+  if (url.includes('/functions/v1/read-document')) return DOCUMENT_TIMEOUT_MS;
   if (url.includes('/functions/v1/lookup-product')) return LOOKUP_TIMEOUT_MS;
   if (url.includes('/functions/v1/reread-bill')) return READ_AGAIN_TIMEOUT_MS;
   // Asking for a signed URL, not sending or fetching the bytes behind one.

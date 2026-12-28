@@ -287,6 +287,14 @@ export default function ScheduleScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Pressable
+          onPress={() => navigation.goBack()}
+          style={styles.back}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Icon name="chevron-back" size={26} color={Colors.primary} />
+        </Pressable>
+        <Pressable
           onPress={() => properties.length > 1 && setPlacesOpen(true)}
           disabled={properties.length < 2}
           style={styles.place}
@@ -517,11 +525,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: Spacing.sm,
+    paddingRight: Spacing.lg,
     paddingTop: Spacing.md,
     gap: Spacing.sm,
   },
-  place: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, flexShrink: 1 },
+  back: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
+  place: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, minWidth: 0 },
   // V2: the iOS large title, the same on every tab. It keeps its height while
   // empty, before the places load, so the header does not jump when they do.
   title: {

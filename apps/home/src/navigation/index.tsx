@@ -6,6 +6,8 @@ import Dock, { DockProvider } from '@snag/app-core/navigation/Dock';
 import AccountScreen from '@snag/app-core/screens/AccountScreen';
 import HouseholdScreen from '@snag/app-core/screens/HouseholdScreen';
 import { MainTabParamList, RootStackParamList } from '../types';
+import DocumentDetailScreen from '../screens/DocumentDetailScreen';
+import DocumentsScreen from '../screens/DocumentsScreen';
 import HouseRoomScreen from '../screens/HouseRoomScreen';
 import HouseScreen from '../screens/HouseScreen';
 import ScheduleScreen from '../screens/ScheduleScreen';
@@ -27,9 +29,8 @@ function MainTabs() {
         screenOptions={{ headerShown: false }}
       >
         <Tab.Screen name="House" component={HouseScreen} options={{ tabBarLabel: 'House' }} />
+        <Tab.Screen name="Documents" component={DocumentsScreen} options={{ tabBarLabel: 'Documents' }} />
         <Tab.Screen name="Upkeep" component={UpkeepScreen} options={{ tabBarLabel: 'Upkeep' }} />
-        {/* A read of the same jobs by date. It never writes. */}
-        <Tab.Screen name="Schedule" component={ScheduleScreen} options={{ tabBarLabel: 'Schedule' }} />
         <Tab.Screen name="Profile" component={AccountTab} options={{ tabBarLabel: 'You' }} />
       </Tab.Navigator>
     </DockProvider>
@@ -42,6 +43,9 @@ export default function RootNavigator() {
       <Stack.Screen name="Main" component={MainTabs} />
       {/* A push: a thing opens over the room and comes back to it. */}
       <Stack.Screen name="HouseRoom" component={HouseRoomScreen} />
+      {/* Upkeep's jobs by date, opened from its header. A read; it never writes. */}
+      <Stack.Screen name="Schedule" component={ScheduleScreen} />
+      <Stack.Screen name="DocumentDetail" component={DocumentDetailScreen} options={{ presentation: 'modal' }} />
       <Stack.Screen name="ThingDetail" component={ThingDetailScreen} options={{ presentation: 'modal' }} />
       <Stack.Screen name="UpkeepDetail" component={UpkeepDetailScreen} options={{ presentation: 'modal' }} />
       <Stack.Screen name="Household" component={HouseholdScreen} />

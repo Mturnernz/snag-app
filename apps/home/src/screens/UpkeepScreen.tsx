@@ -32,7 +32,7 @@ import type { RootStackParamList, Snag } from '../types';
  *
  * Marking one done does not close it: `set_snag_status` rolls the date forward
  * by its repeat and it goes back down the list. There is one scheduling
- * mechanism and it is that one; the Schedule tab reads the same rows by date.
+ * mechanism and it is that one; Schedule, behind the calendar here, reads the same rows by date.
  * Nothing here sends anybody anything.
  */
 export default function UpkeepScreen() {
@@ -75,7 +75,7 @@ export default function UpkeepScreen() {
     if (navigation.isFocused?.() ?? true) void load();
   }, RETURN_RELOAD_MS);
 
-  // The dock's + on Schedule and You, and the tour's *Try it*.
+  // The dock's + on You, and the tour's *Try it*.
   const newJob = (useContext(RouteContext) as { params?: { newJob?: number } } | undefined)?.params?.newJob;
   useEffect(() => {
     if (newJob) setAdding(true);
@@ -114,15 +114,25 @@ export default function UpkeepScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Pressable
-          onPress={() => setPlacesOpen(true)}
-          disabled={properties.length < 2}
-          style={styles.place}
-          accessibilityRole={properties.length > 1 ? 'button' : undefined}
-        >
-          <Text style={styles.title} accessibilityRole="header">{placeTitle(activeProperty, properties)}</Text>
-          {properties.length > 1 ? <Icon name="chevron-down" size="sm" color={Colors.textMuted} /> : null}
-        </Pressable>
+        <View style={styles.headRow}>
+          <Pressable
+            onPress={() => setPlacesOpen(true)}
+            disabled={properties.length < 2}
+            style={styles.place}
+            accessibilityRole={properties.length > 1 ? 'button' : undefined}
+          >
+            <Text style={styles.title} accessibilityRole="header">{placeTitle(activeProperty, properties)}</Text>
+            {properties.length > 1 ? <Icon name="chevron-down" size="sm" color={Colors.textMuted} /> : null}
+          </Pressable>
+          <Pressable
+            onPress={() => navigation.navigate('Schedule')}
+            style={styles.tick}
+            accessibilityRole="button"
+            accessibilityLabel="Schedule"
+          >
+            <Icon name="calendar" size="md" color={Colors.primary} />
+          </Pressable>
+        </View>
         {jobs && jobs.length > 0 ? (
           <Text style={styles.sub}>{due > 0 ? `${due} due now` : 'Nothing due this week'}</Text>
         ) : null}
@@ -218,7 +228,8 @@ export default function UpkeepScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md },
-  place: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  headRow: { flexDirection: 'row', alignItems: 'center' },
+  place: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
   title: {
     fontSize: Typography.largeTitle, lineHeight: 41, minHeight: 41, fontWeight: Typography.bold,
     color: Colors.textPrimary, letterSpacing: -0.4,

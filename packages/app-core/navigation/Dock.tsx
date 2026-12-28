@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import * as Navigation from '@react-navigation/native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
@@ -129,6 +129,7 @@ export default function Dock({ state, descriptors, navigation, plus = true }: Pr
   const dock = useContext(DockContext);
   const actions = useContext(DockActions);
   const keyboard = useKeyboardInset();
+  const { width } = useWindowDimensions();
   if (keyboard > 0) return null;
 
   const focused = state.routes[state.index];
@@ -140,7 +141,8 @@ export default function Dock({ state, descriptors, navigation, plus = true }: Pr
     disabled: false,
     onPress: () => navigation.navigate(dockFallback.route, dockFallback.params()),
   };
-  const crowded = state.routes.length > 4;
+  // Five tabs, or a phone narrow enough that a long label would reach the next one.
+  const crowded = state.routes.length > 4 || width < 360;
   const bottom = dock?.bottom ?? Spacing.xxl;
   // The + sits between the tabs: after the second of four, the third of five.
   const plusAfter = Math.ceil(state.routes.length / 2) - 1;
@@ -172,7 +174,7 @@ export default function Dock({ state, descriptors, navigation, plus = true }: Pr
               accessibilityState={{ selected: isFocused }}
               accessibilityLabel={label}
             >
-              <View style={[styles.capsule, isFocused && styles.capsuleOn]}>
+              <View style={[styles.capsule, crowded && styles.capsuleCrowded, isFocused && styles.capsuleOn]}>
                 <Icon
                   name={isFocused ? active : inactive}
                   size="lg"
@@ -256,6 +258,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
     minWidth: 52,
   },
+  capsuleCrowded: { paddingHorizontal: Spacing.xs },
   capsuleOn: { backgroundColor: Colors.primaryLight },
   label: {
     fontSize: Typography.footnote,

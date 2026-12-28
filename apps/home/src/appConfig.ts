@@ -9,11 +9,11 @@ export const config: AppConfig = {
   ...APPS.home,
   scheme: 'snaghome',
   tagline: 'What your house has in it, and what comes round',
-  preservedPaths: [/^\/things\/[^/]+/, /^\/upkeep\/[^/]+/],
+  preservedPaths: [/^\/things\/[^/]+/, /^\/upkeep\/[^/]+/, /^\/documents\/[^/]+/],
   tabGlyphs: {
     House: ['house', 'house-fill'],
+    Documents: ['document', 'document'],
     Upkeep: ['repeat', 'repeat'],
-    Schedule: ['calendar', 'calendar-fill'],
     Profile: ['person', 'person-fill'],
   },
   dockFallback: {

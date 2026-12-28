@@ -813,17 +813,19 @@ Redeploy after setting one: Expo inlines it at build time.
 ## Launch switches, 30 September 2026
 
 Build-time variables that decide what v1 offers. Label reading belongs to `snag-home` since the split;
-Google sign-in is set on each app's site. As of 30 September 2026
-`EXPO_PUBLIC_GOOGLE_SIGN_IN` is `on` and `EXPO_PUBLIC_LABEL_READING` is not set, which is off.
+Google sign-in is set on each app's site. As of 29 December 2026
+`EXPO_PUBLIC_GOOGLE_SIGN_IN` is `on`. `EXPO_PUBLIC_LABEL_READING` is on in the live `snagv1` bundle, and
+on for Snag Home in `apps/home/netlify.toml`, which is where to turn it off.
 
 | Variable | Unset / anything else | `on` |
 |---|---|---|
 | `EXPO_PUBLIC_LABEL_READING` | The walkthrough takes the plate photo and asks for the details by hand; no *Read from the label*, no *What the maker says*, no *labels to check* | The label is read and the model looked up (`read-label`, `lookup-product`) |
 | `EXPO_PUBLIC_GOOGLE_SIGN_IN` | Email only | *Continue with Google* first |
 
-Label reading is off because the Gemini key's **prepaid credits ran out** on 29 September 2026 (every
-call answered `402 RESOURCE_EXHAUSTED`). Before turning it on: add credit and auto-reload in Google AI
-Studio, set a budget alert, read one real plate, then set the variable and redeploy.
+Label reading was off for launch because the Gemini key's **prepaid credits ran out** on 29 September
+2026 (every call answered `402 RESOURCE_EXHAUSTED`). It has worked since: the latest reading is from
+27 November, and 18 of the 19 kept were read. Keep auto-reload and a budget alert on the key in Google
+AI Studio. The maker lookup is far less dependable: of nine kept, one found anything.
 
 Who can use Snag Projects is not a build switch: it is `profiles.projects_enabled`, false by default and true
 only for the two accounts named in `20260929214206`.

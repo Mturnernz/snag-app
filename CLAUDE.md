@@ -1708,14 +1708,12 @@ thirty-field form, a house has four hundred things in it, and the record ends up
 
 ### The photographed label is read, and nothing it says is saved unseen
 
-**Off for v1** (`lib/labelReading.ts`). The day before launch the Gemini key's prepaid credits ran
-out: every read answered `402`, which the app worded as a generic failure with a *Try again* that
-could not work and spent a daily read each press. So unless the build sets
-`EXPO_PUBLIC_LABEL_READING=on`, nothing calls `read-label` or `lookup-product`: the walkthrough keeps
-the plate photo and asks for the details by hand, the thing page shows neither *Read from the label*
-nor *What the maker says*, and the House tab counts no labels to check. To bring it back: credit and
-auto-reload on the key, one real plate read, then the variable and a redeploy. The specs below run
-with it on; each suite also pins the off state.
+**On** (`lib/labelReading.ts`), by the owner's decision in December 2026, from `apps/home/netlify.toml`.
+It was off for launch: the Gemini key's prepaid credits ran out the day before, and every read answered
+`402`. Unless the build sets `EXPO_PUBLIC_LABEL_READING` to exactly `on`, nothing calls `read-label` or
+`lookup-product`: the walkthrough keeps the plate photo and asks for the details by hand, the thing page
+shows neither *Read from the label* nor *What the maker says*, and the House tab counts no labels to
+check. Each suite pins that off state as well as the on one.
 
 **A key with no credit is said, not retried** (`20261005130000`). `isOutOfCredit` (402) ends the
 round at once in both functions, because billing is per project and no other model will answer; a

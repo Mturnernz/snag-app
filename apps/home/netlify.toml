@@ -10,6 +10,10 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # Reads a photographed rating plate, tin or pack, and looks the model up. Set
+  # here rather than in the dashboard so the choice is in git and a new site
+  # cannot be created without it. See src/lib/labelReading.ts.
+  EXPO_PUBLIC_LABEL_READING = "on"
 
 [[redirects]]
   from = "/*"

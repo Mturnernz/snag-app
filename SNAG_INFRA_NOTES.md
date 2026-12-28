@@ -769,6 +769,14 @@ Every repeating job reads `upkeep`; everything else reads `issue`.
   belongs to `snag-home` now. Set no `EXPO_PUBLIC_SEAM_*`: unset is off.
 - Custom domain `home.snaghq.co.nz` or `projects.snaghq.co.nz`. DNS is Netlify's already.
 
+**`snag-home-4srh` exists** (`eb847e12-ba33-4d66-bc33-34c634e07afc`, snag-home-4srh.netlify.app; plain
+`snag-home` was taken), created 28 December 2026 for trying Snag Home. It is **not linked to the
+repository**: the export was built from `claude/zen-hopper-mip6e2` and uploaded, so nothing here updates
+it. Still to do on it: link the repository, set the base directory and branches, add
+`home.snaghq.co.nz`, and set `EXPO_PUBLIC_GOOGLE_SIGN_IN` once step 3 is done (it is unset, so only
+email and password are offered). Until the domain exists, invite links made there do not open. The
+deploy workflow links to the name `snag-home`, so change it there.
+
 **3. Supabase → Auth → URL Configuration → Redirect URLs**, or confirmation and Google sign-in quietly
 send people to the Site URL, which is a different app:
 

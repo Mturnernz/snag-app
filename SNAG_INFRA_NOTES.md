@@ -746,7 +746,8 @@ merge.** The order matters, because a client that asks for `snags.kind` before t
 a 400 on every list, and because the last step takes the House, Projects and Schedule tabs out of the
 app people already have.
 
-**1. The database, before any of it is merged.** Apply
+**1. The database, before any of it is merged. Done on 28 December 2026** (37 issues, 3 upkeep;
+`read-document` v1 sent with only the shared helpers it uses, so a CLI deploy will show a diff). Apply
 `20261222090000_a_job_says_which_app_it_belongs_to` and `20261229090000_a_document_is_a_record_of_its_own`
 (both only add), deploy `read-document`, then `notify pgrst, 'reload schema';`. The app that
 is live today ignores the column and keeps working. Check:
@@ -876,8 +877,8 @@ applied:
 | `20260929060443_setup_is_a_list_of_steps` | `20260929060443` (renamed to match; it had duplicated `20260928090000`) |
 | `20260929214206_projects_are_off_for_v1` | `20260929214206` (named for the live version) |
 | `20260929214235_a_login_deleted_anywhere_leaves_the_same_way` | `20260929214235` (named for the live version) |
-| `20261222090000_a_job_says_which_app_it_belongs_to` | **not applied yet** |
-| `20261229090000_a_document_is_a_record_of_its_own` | **not applied yet** |
+| `20261222090000_a_job_says_which_app_it_belongs_to` | `20261228231643` |
+| `20261229090000_a_document_is_a_record_of_its_own` | `20261228231750` |
 | `20260929214244_three_helpers_pin_their_search_path` | `20260929214244` (named for the live version) |
 
 ## Preservation

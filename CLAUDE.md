@@ -4702,6 +4702,10 @@ shows.
 
 ## A home is a household, and the bach is one too (October 2026)
 
+**Since December 2026 a vehicle or a boat is one too, and all of them are added on the You tab** —
+see *Homes, vehicles and boats are the account's* below, which wins where this section names the
+Household screen's *Add another home*.
+
 **This reverses "a bach is a property".** It said a bach was a second place inside one household,
 with `property_members` deciding who saw which. On 5 October 2026, by the owner's decision, Martins
 Bay became a household of its own: **one home per household, and one person can be in several** —
@@ -4764,6 +4768,35 @@ property nobody is linked to is invisible to everyone, including whoever would l
 And `update_snag` requires an assignee to be linked to the *property*, not merely in the
 household: assigning the bach's gutters to someone who cannot see the bach is a job that silently
 never gets done.
+
+### Homes, vehicles and boats are the account's (December 2026)
+
+By the owner's decision: anything else a person keeps — a second home, a car, a boat — goes on
+**their account**, never on the main home. The data already said so (each is a household of its own),
+but the only door was *Add another home* on the main home's own page, which read as adding it there.
+
+- **The You tab lists them under *On your account***, with **Add a home, vehicle or boat**
+  (`AddPlaceSheet`) as its last row. The row on the Household screen is gone.
+- **Bringing people in is suggested twice.** Setup's *Bring someone in* follows the areas step and
+  offers the link, the QR code and an email address (`InviteEmailBox`, shared with the Household
+  screen). After that, a row with nobody else on it reads *Just you · invite someone*.
+- **The Household screen takes a `householdId`** and shows that one without changing which one the
+  app is showing. Its people are read there, because the context holds only the shown home's; if it
+  is left or deleted the page goes back.
+- **An invitation to somebody already on Snag is a row on their You tab.** It was only on the
+  Household page, a screen nobody opens to look for one.
+- **`properties.kind`** is `home | vehicle | boat` (`20261229090000`), set by `create_household`'s
+  third argument. It decides the seeded areas (a boat: Engine, Cabin, Deck, Hull), what is offered
+  and suggested (`PLACE_AREAS`), the icon, the tab's label and *room* or *area*. **It never decides who
+  can see anything.** A vehicle's or boat's unknown area gets no Paint prompt, and is drawn even when
+  empty; neither is asked for its suburb as a loose end. Vocabulary elsewhere (*the house record*,
+  the job page's *No room*) is still a house's.
+- **Apply the migration before merging.** `getMyProperties` asks again without `kind` on `42703`, so
+  an older database reads every place as a home rather than as none; remove that once it is applied.
+  Until it is, adding a vehicle or boat is refused and adding a home works.
+
+`supabase/tests/place_kinds.sql`, `placeKinds.test.ts`, `ProfileScreen.test.tsx` and
+`HouseholdScreen.test.tsx` pin it.
 
 ### A place has an owner (October 2026)
 

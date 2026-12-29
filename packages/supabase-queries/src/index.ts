@@ -57,6 +57,7 @@ import type {
   ProjectBill,
   ProjectElement,
   ProjectExpectedCost,
+  PlaceKind,
   ProjectExpectedCostLine,
   ProjectFile,
   ProjectItem,
@@ -82,6 +83,8 @@ import type {
 import {
   COMMON_ROOMS,
   FILE_TAGS,
+  PLACE_AREAS,
+  PLACE_KINDS,
   ROOM_SUGGESTIONS,
   STATUS_LABELS,
   THING_KIND_FIELD_LABELS,
@@ -387,11 +390,14 @@ export async function countMyHouseholds(client: SupabaseClient): Promise<number>
 export async function createHousehold(
   client: SupabaseClient,
   name: string,
-  propertyName = 'Home'
+  propertyName = 'Home',
+  kind: PlaceKind = 'home'
 ): Promise<Household> {
   const { data, error } = await client.rpc('create_household', {
     p_name: name,
     p_property_name: propertyName,
+    // Only when it says something: the server's own default is a home.
+    ...(kind === 'home' ? {} : { p_kind: kind }),
   });
   const row = unwrap<Row>(data, error, "Couldn't create the household");
   return { id: row.id, name: row.name, createdAt: row.created_at };
@@ -686,16 +692,21 @@ export async function getMyData(client: SupabaseClient): Promise<Record<string, 
  * a member of the household who isn't linked to the bach simply doesn't see it.
  */
 export async function getMyProperties(client: SupabaseClient): Promise<Property[]> {
-  const { data, error } = await client
-    .from('properties')
-    .select('id, household_id, name, suburb, town, property_members(count)')
-    .order('created_at');
+  const read = (columns: string) => client.from('properties').select(columns).order('created_at');
+  let { data, error } = await read('id, household_id, name, kind, suburb, town, property_members(count)');
+  // `kind` arrived in 20261229090000. Asking a database without it is a 42703
+  // on the whole request, and with no places every tab is empty — so ask again
+  // without it, and everything reads as a home. Remove once it is applied.
+  if (error && (error.code === '42703' || /\bkind\b/.test(error.message ?? ''))) {
+    ({ data, error } = await read('id, household_id, name, suburb, town, property_members(count)'));
+  }
 
   if (error) throw asError(error, "Couldn't load your properties");
-  return (data ?? []).map((row: Row) => ({
+  return ((data ?? []) as Row[]).map((row) => ({
     id: row.id,
     householdId: row.household_id,
     name: row.name,
+    kind: PLACE_KINDS.includes(row.kind) ? row.kind : 'home',
     suburb: row.suburb ?? null,
     town: row.town ?? null,
     memberCount: row.property_members?.[0]?.count ?? 0,
@@ -2832,7 +2843,11 @@ export async function deleteThing(client: SupabaseClient, thingId: string): Prom
  * on the + to put right; the cost of the stricter one is a permanent nag, which
  * is how a screen gets ignored.
  */
-export function suggestionsForRoom(room: string): ThingSuggestion[] {
+export function suggestionsForRoom(room: string, kind: PlaceKind = 'home'): ThingSuggestion[] {
+  // A vehicle's or a boat's own list, and nothing for an area it doesn't know:
+  // the paint every unknown room gets is a fact about walls.
+  if (kind !== 'home') return PLACE_AREAS[kind].find((area) => area.name === room)?.suggestions ?? [];
+
   const known = ROOM_SUGGESTIONS[room];
 
   // A room nobody catalogued — a conservatory, a movie room, a study somebody
@@ -2865,9 +2880,12 @@ export function suggestionsForRoom(room: string): ThingSuggestion[] {
  * Deduplicated by name, because Paint is in every room and Smoke alarm is in
  * three — the first kind seen wins, and they agree by construction.
  */
-export function catalogueSuggestions(): ThingSuggestion[] {
+export function catalogueSuggestions(kind: PlaceKind = 'home'): ThingSuggestion[] {
   const seen = new Map<string, ThingSuggestion>();
-  for (const forRoom of Object.values(ROOM_SUGGESTIONS)) {
+  const lists = kind === 'home'
+    ? Object.values(ROOM_SUGGESTIONS)
+    : PLACE_AREAS[kind].map((area) => area.suggestions);
+  for (const forRoom of lists) {
     for (const suggestion of forRoom) {
       if (!seen.has(suggestion.name)) seen.set(suggestion.name, suggestion);
     }
@@ -2926,9 +2944,10 @@ function roomKey(name: string): string {
  * missed is offered again, which is right — adding it back is the way back,
  * and every job filed there kept its room all along (`snags.room` is TEXT).
  */
-export function roomsToOffer(existing: string[]): string[] {
+export function roomsToOffer(existing: string[], kind: PlaceKind = 'home'): string[] {
   const have = new Set(existing.map(roomKey));
-  return COMMON_ROOMS
+  const common: { name: string; also?: string[] }[] = kind === 'home' ? COMMON_ROOMS : PLACE_AREAS[kind];
+  return common
     .filter((room) => ![room.name, ...(room.also ?? [])].some((name) => have.has(roomKey(name))))
     .map((room) => room.name);
 }
@@ -3062,9 +3081,10 @@ export function sameNamedThing(things: Thing[], room: string | null, name: strin
 export function ghostsForRoom(
   room: string,
   things: Thing[],
-  absent: AbsentThing[]
+  absent: AbsentThing[],
+  kind: PlaceKind = 'home'
 ): ThingSuggestion[] {
-  const suggestions = suggestionsForRoom(room);
+  const suggestions = suggestionsForRoom(room, kind);
   if (suggestions.length === 0) return [];
 
   const recorded = things
@@ -3100,6 +3120,16 @@ export function ghostsForRoom(
  * so it is never furnished, and it is never a `locations` tag.
  */
 export const WHOLE_HOUSE = 'Whole house';
+
+/** `WHOLE_HOUSE`, said of what this place is. */
+export function wholePlace(kind: PlaceKind = 'home'): string {
+  return kind === 'home' ? WHOLE_HOUSE : `Whole ${kind}`;
+}
+
+/** What a part of this place is called. A house has rooms; a car and a boat have areas. */
+export function areaWord(kind: PlaceKind = 'home'): 'room' | 'area' {
+  return kind === 'home' ? 'room' : 'area';
+}
 
 /** One tile on the House tab, and the page it opens. */
 export interface HouseRoom {
@@ -3139,13 +3169,16 @@ export interface HouseRoom {
 export function houseRooms(
   roomOrder: string[],
   things: Thing[],
-  absent: AbsentThing[]
+  absent: AbsentThing[],
+  kind: PlaceKind = 'home'
 ): HouseRoom[] {
   const rooms: HouseRoom[] = [];
   const add = (room: string) => {
     const recorded = thingsInArea(things, room);
-    const ghosts = ghostsForRoom(room, things, absent);
-    if (recorded.length === 0 && ghosts.length === 0) return;
+    const ghosts = ghostsForRoom(room, things, absent, kind);
+    // A vehicle's or a boat's area is drawn even with nothing to suggest: most
+    // have no suggestions, and one just added must not seem to vanish.
+    if (kind === 'home' && recorded.length === 0 && ghosts.length === 0) return;
     rooms.push({ room, name: room, recorded, ghosts });
   };
 
@@ -3160,7 +3193,7 @@ export function houseRooms(
 
   const placeWide = thingsInArea(things, null);
   if (placeWide.length > 0) {
-    rooms.push({ room: null, name: WHOLE_HOUSE, recorded: placeWide, ghosts: [] });
+    rooms.push({ room: null, name: wholePlace(kind), recorded: placeWide, ghosts: [] });
   }
   return rooms;
 }
@@ -6812,6 +6845,7 @@ export interface LooseEnd {
   detail: string;
   projectId?: string;
   snagId?: string;
+  householdId?: string;
 }
 
 export function looseEnds(input: {
@@ -6867,11 +6901,14 @@ export function looseEnds(input: {
   // *local*; without it the brief asks for a tradesman near nowhere. Suburb and
   // town, never a street address — the file gets forwarded.
   for (const property of input.properties) {
+    // A car is wherever it is parked.
+    if ((property.kind ?? 'home') !== 'home') continue;
     if (property.suburb || property.town) continue;
     out.push({
       kind: 'place-unlocated',
       title: `${property.name} doesn’t say which part of the country it’s in`,
       detail: 'A suburb and town let an assessment ask for somebody local.',
+      householdId: property.householdId,
     });
   }
 

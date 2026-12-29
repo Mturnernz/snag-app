@@ -31,7 +31,7 @@ import {
   consumableOnList, describeCycle, documentFileName, documentName, formatLooseDate,
   joinPaintAreas, paintAreas, parseLooseDate, serviceJobFor, swatchColour, thingHeadline, dayKey,
   formatDayFirst, labelOffers, labelOffersUpdate, partLine, type LabelOffer, type LabelReadingToCheck,
-  type ProductFacts, type ProductLookup,
+  type ProductFacts, type ProductLookup, wholePlace,
 } from '@snag/supabase-queries';
 import {
   createSnag, deleteStoredFiles, deleteThing, getFileUrl, getFileUrls, getLabelReadingsToCheck,
@@ -226,7 +226,7 @@ const KINDS_WITH_SERIAL: ThingKind[] = ['appliance', 'fitting', 'fabric'];
 export default function ThingDetailScreen() {
   const navigation = useNavigation<Nav>();
   const { thingId } = useRoute<Route>().params;
-  const { locations } = useHousehold();
+  const { locations, properties } = useHousehold();
   const { showToast } = useToast();
   const keyboard = useKeyboardInset();
   const edge = useEdgeInsets();
@@ -1646,7 +1646,7 @@ export default function ThingDetailScreen() {
         ) : (
           <View style={styles.roomRow}>
             <View style={styles.chip}>
-              <Text style={styles.chipLabel}>{thing.room ?? 'Whole house'}</Text>
+              <Text style={styles.chipLabel}>{thing.room ?? wholePlace(properties?.find((p) => p.id === thing.propertyId)?.kind)}</Text>
             </View>
             <Pressable
               onPress={() => setRoomOpen(true)}

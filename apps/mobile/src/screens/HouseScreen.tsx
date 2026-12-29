@@ -13,7 +13,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useEdgeInsets } from '../hooks/useEdgeInsets';
 
 import {
-  describeHouseRoom, exportDateStamp, houseRooms, placeTitle, searchThings, thingExportPhotos,
+  areaWord, describeHouseRoom, exportDateStamp, houseRooms, placeTitle, searchThings, thingExportPhotos,
   thingExportTable, type HouseRoom,
 } from '@snag/supabase-queries';
 import ThingCard from '../components/ThingCard';
@@ -133,6 +133,8 @@ export default function HouseScreen() {
   }
 
   const propertyId = activeProperty?.id ?? null;
+  /** A boat has areas and a Hull, where a house has rooms and a Kitchen. */
+  const kind = activeProperty?.kind ?? 'home';
 
   const load = useCallback(async () => {
     // No place yet is the places still loading, not a record that failed to:
@@ -237,8 +239,8 @@ export default function HouseScreen() {
   }
 
   const allRooms = useMemo(
-    () => houseRooms(locations.map((l) => l.name), things, absent),
-    [locations, things, absent],
+    () => houseRooms(locations.map((l) => l.name), things, absent, kind),
+    [locations, things, absent, kind],
   );
 
   /**
@@ -338,11 +340,11 @@ export default function HouseScreen() {
                 <Segmented
                   options={[
                     { value: 'recorded', label: 'Recorded' },
-                    { value: 'all', label: 'All rooms' },
+                    { value: 'all', label: `All ${areaWord(kind)}s` },
                   ]}
                   value={view}
                   onChange={chooseView}
-                  accessibilityLabel="Which rooms to show"
+                  accessibilityLabel={`Which ${areaWord(kind)}s to show`}
                 />
               ) : null}
               {/* Absent at nought, like the shopping pill: a control with nothing
@@ -448,7 +450,7 @@ export default function HouseScreen() {
         )}
 
         {!loading && loaded && !searching ? (
-          <AddRow label="Add a room" onPress={() => setRoomOpen(true)} />
+          <AddRow label={kind === 'home' ? 'Add a room' : 'Add an area'} onPress={() => setRoomOpen(true)} />
         ) : null}
         {!loading && loaded ? (
           <ExportFooter label="Export the house record" onPress={() => setShowExport(true)} />
@@ -471,6 +473,7 @@ export default function HouseScreen() {
       <AddRoomSheet
         visible={roomOpen}
         existing={roomNames}
+        kind={kind}
         onAdd={adding.addRoom}
         onOpen={(room) => {
           // A room typed that is already here: open it, even when *Recorded*

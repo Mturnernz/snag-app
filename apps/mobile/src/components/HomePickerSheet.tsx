@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 
 import Icon from './Icon';
+import { placeIcon } from '../lib/placeIcon';
 import { useEdgeInsets } from '../hooks/useEdgeInsets';
 import { useHousehold } from '../hooks/useHousehold';
 import { Colors, MIN_TOUCH_TARGET, Radius, Spacing, Typography } from '../constants/theme';
@@ -30,7 +31,9 @@ export default function HomePickerSheet({ visible, onClose }: Props) {
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.lg }]}>
         <View style={styles.grab} />
-        <Text style={styles.title}>Which home</Text>
+        <Text style={styles.title}>
+          {properties.some((p) => (p.kind ?? 'home') !== 'home') ? 'Which one' : 'Which home'}
+        </Text>
         {properties.map((home) => {
           const on = activeProperty?.id === home.id;
           return (
@@ -44,7 +47,7 @@ export default function HomePickerSheet({ visible, onClose }: Props) {
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
             >
-              <Icon name={on ? 'home' : 'home-outline'} size="md" color={on ? Colors.primary : Colors.textSecondary} />
+              <Icon name={placeIcon(home.kind, on)} size="md" color={on ? Colors.primary : Colors.textSecondary} />
               <Text style={[styles.label, on && styles.labelOn]}>{home.name}</Text>
             </Pressable>
           );

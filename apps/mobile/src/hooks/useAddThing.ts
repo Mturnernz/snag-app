@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { WHOLE_HOUSE, type ThingInput } from '@snag/supabase-queries';
+import { areaWord, wholePlace, type ThingInput } from '@snag/supabase-queries';
 import { useHousehold } from './useHousehold';
 import { useToast } from './useToast';
 import { createLocation, createThing, setThingUses } from '../lib/supabase';
@@ -36,6 +36,7 @@ export function useAddThing(onAdded: () => void | Promise<void>, showingRoom?: s
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { household, activeProperty, locations, reloadLocations } = useHousehold();
   const { showToast } = useToast();
+  const placeKind = activeProperty?.kind ?? 'home';
   const [visible, setVisible] = useState(false);
   const [start, setStart] = useState<AddThingStart>(null);
 
@@ -59,7 +60,7 @@ export function useAddThing(onAdded: () => void | Promise<void>, showingRoom?: s
     } catch (err: any) {
       // The RPC refuses a blank name and a duplicate in words, so this is worth
       // showing rather than swallowing.
-      showAlert("Couldn't add that room", err?.message ?? 'Please try again.');
+      showAlert(`Couldn't add that ${areaWord(placeKind)}`, err?.message ?? 'Please try again.');
       return false;
     }
   }
@@ -88,8 +89,8 @@ export function useAddThing(onAdded: () => void | Promise<void>, showingRoom?: s
       // A service job filed with it is the bigger news, so its words win; the
       // way to the room is offered either way.
       const said = unlinked
-        ? `Added to ${room ?? WHOLE_HOUSE} — couldn't link what it's used with`
-        : (await fileServiceJob(created)) ?? `Added to ${room ?? WHOLE_HOUSE}`;
+        ? `Added to ${room ?? wholePlace(placeKind)} — couldn't link what it's used with`
+        : (await fileServiceJob(created)) ?? `Added to ${room ?? wholePlace(placeKind)}`;
       showToast(
         said,
         room === showingRoom
@@ -130,6 +131,7 @@ export function useAddThing(onAdded: () => void | Promise<void>, showingRoom?: s
     sheet: {
       visible,
       locations,
+      placeKind,
       pathPrefix: household.id,
       start,
       onAddRoom: addRoom,

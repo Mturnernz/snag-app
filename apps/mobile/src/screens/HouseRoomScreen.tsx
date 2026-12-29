@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import {
-  WHOLE_HOUSE, ghostsForRoom, thingKindGroups, thingsInArea,
+  areaWord, wholePlace, ghostsForRoom, thingKindGroups, thingsInArea,
 } from '@snag/supabase-queries';
 import ScreenHeader from '../components/ScreenHeader';
 import ThingCard, { GhostCard } from '../components/ThingCard';
@@ -80,7 +80,9 @@ export default function HouseRoomScreen({ route }: Props) {
   const [labelChecks, setLabelChecks] = useState<string[]>([]);
 
   const propertyId = activeProperty?.id ?? null;
-  const name = room ?? WHOLE_HOUSE;
+  const kind = activeProperty?.kind ?? 'home';
+  const word = areaWord(kind);
+  const name = room ?? wholePlace(kind);
 
   const load = useCallback(async () => {
     if (!propertyId) {
@@ -128,8 +130,8 @@ export default function HouseRoomScreen({ route }: Props) {
   const recorded = useMemo(() => thingsInArea(things, room), [things, room]);
   const groups = useMemo(() => thingKindGroups(recorded), [recorded]);
   const ghosts = useMemo(
-    () => (room === null ? [] : ghostsForRoom(room, things, absent)),
-    [room, things, absent],
+    () => (room === null ? [] : ghostsForRoom(room, things, absent, kind)),
+    [room, things, absent, kind],
   );
 
   /**
@@ -173,7 +175,7 @@ export default function HouseRoomScreen({ route }: Props) {
     } catch (err: any) {
       // Held open with the words still there, rather than closing over a name
       // it did not take.
-      setRenameProblem(err?.message ?? "Couldn't rename that room");
+      setRenameProblem(err?.message ?? `Couldn't rename that ${word}`);
       return false;
     } finally {
       renameBusy.current = false;
@@ -194,7 +196,7 @@ export default function HouseRoomScreen({ route }: Props) {
       await reloadLocations();
       if (recorded.length === 0) navigation.goBack();
     } catch (err: any) {
-      showAlert("Couldn't remove that room", err?.message ?? 'Please try again.');
+      showAlert(`Couldn't remove that ${word}`, err?.message ?? 'Please try again.');
     }
   }
 
@@ -295,7 +297,7 @@ export default function HouseRoomScreen({ route }: Props) {
       <Sheet visible={menuOpen && !!location} title={name} onClose={() => setMenuOpen(false)}>
         <Group>
           <Row
-            title="Rename this room"
+            title={`Rename this ${word}`}
             accessibilityLabel={`Rename ${name}`}
             onPress={() => {
               setMenuOpen(false);
@@ -305,7 +307,7 @@ export default function HouseRoomScreen({ route }: Props) {
             }}
           />
           <Row
-            title="Remove this room"
+            title={`Remove this ${word}`}
             tone="danger"
             accessibilityLabel={`Remove ${name}`}
             onPress={() => {
@@ -318,7 +320,7 @@ export default function HouseRoomScreen({ route }: Props) {
 
       <Sheet
         visible={renaming}
-        title="Rename this room"
+        title={`Rename this ${word}`}
         subtitle="Its jobs and things move with it."
         closeLabel="Done"
         onClose={() => { void commitRename(); }}
@@ -332,14 +334,14 @@ export default function HouseRoomScreen({ route }: Props) {
           maxLength={40}
           returnKeyType="done"
           style={styles.renameBox}
-          accessibilityLabel="The room's name"
+          accessibilityLabel={`The ${word}'s name`}
         />
         {renameProblem ? <Text style={styles.renameProblem}>{renameProblem}</Text> : null}
       </Sheet>
 
       <ConfirmDialog
         visible={removing}
-        title={`Remove ${location?.name ?? 'this room'}?`}
+        title={`Remove ${location?.name ?? `this ${word}`}?`}
         message={recorded.length > 0
           ? `It won't be offered for new jobs or things. The ${recorded.length === 1 ? 'thing' : `${recorded.length} things`} here, and any job filed in ${location?.name}, keep the name, so this page stays while they are here.`
           : `It won't be offered for new jobs or things. Any job filed in ${location?.name} keeps the name.`}

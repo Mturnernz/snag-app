@@ -223,6 +223,8 @@ export interface Property {
   id: string;
   householdId: string;
   name: string;
+  /** What it is. Decides its areas, its icon and what is suggested — never who can see it. */
+  kind?: PlaceKind;
   /**
    * Suburb and town, for the one question a property name cannot answer:
    * *near here*.
@@ -850,6 +852,69 @@ export const COMMON_ROOMS: CommonRoom[] = [
   { name: 'Workshop' },
   { name: 'Movie room', also: ['Media room', 'Home theatre', 'Home theater'] },
 ];
+
+/**
+ * What a place is. A home, or something else a person keeps on their account:
+ * each is a household of its own (`20261229090000`), so a boat's people are not
+ * the house's.
+ */
+export type PlaceKind = 'home' | 'vehicle' | 'boat';
+
+export const PLACE_KINDS: PlaceKind[] = ['home', 'vehicle', 'boat'];
+
+export const PLACE_KIND_LABELS: Record<PlaceKind, string> = {
+  home: 'Home',
+  vehicle: 'Vehicle',
+  boat: 'Boat',
+};
+
+/**
+ * The areas of a vehicle or a boat, most common first, with what each probably
+ * has. The seeded ones (`seed_locations`) lead. A home's are `COMMON_ROOMS` and
+ * `ROOM_SUGGESTIONS`; the rules are the same, so only `appliance` and `finish`
+ * are suggested here too, and an area listed empty is empty on purpose.
+ */
+export const PLACE_AREAS: Record<
+  Exclude<PlaceKind, 'home'>,
+  { name: string; also?: string[]; suggestions: ThingSuggestion[] }[]
+> = {
+  vehicle: [
+    { name: 'Engine', also: ['Engine bay'], suggestions: [{ name: 'Battery', kind: 'appliance' }] },
+    { name: 'Interior', also: ['Cabin', 'Inside'], suggestions: [{ name: 'Stereo', kind: 'appliance' }] },
+    {
+      name: 'Exterior',
+      also: ['Outside', 'Body'],
+      suggestions: [{ name: 'Tyres', kind: 'appliance' }, { name: 'Paint', kind: 'finish' }],
+    },
+    { name: 'Wheels and brakes', also: ['Wheels', 'Brakes'], suggestions: [] },
+    { name: 'Boot', suggestions: [] },
+    { name: 'Tray', suggestions: [] },
+    { name: 'Towbar', suggestions: [] },
+    { name: 'Roof rack', suggestions: [] },
+  ],
+  boat: [
+    {
+      name: 'Engine',
+      also: ['Engine bay', 'Outboard'],
+      suggestions: [{ name: 'Engine', kind: 'appliance' }, { name: 'Battery', kind: 'appliance' }],
+    },
+    {
+      name: 'Cabin',
+      suggestions: [{ name: 'VHF radio', kind: 'appliance' }, { name: 'Chartplotter', kind: 'appliance' }],
+    },
+    { name: 'Deck', suggestions: [{ name: 'Anchor winch', kind: 'appliance' }] },
+    {
+      name: 'Hull',
+      suggestions: [{ name: 'Bilge pump', kind: 'appliance' }, { name: 'Antifouling', kind: 'finish' }],
+    },
+    { name: 'Helm', also: ['Cockpit'], suggestions: [] },
+    { name: 'Trailer', suggestions: [] },
+    { name: 'Safety gear', suggestions: [] },
+    { name: 'Galley', suggestions: [] },
+    { name: 'Head', also: ['Toilet'], suggestions: [] },
+    { name: 'Mast and sails', also: ['Rigging', 'Sails'], suggestions: [] },
+  ],
+};
 
 /**
  * What this particular place hasn't got.
@@ -2263,7 +2328,12 @@ export type FileTags = Record<string, FileTag>;
 export type RootStackParamList = {
   Main: undefined;
   SnagDetail: { snagId: string };
-  Household: undefined;
+  /**
+   * One home, vehicle or boat: who is on it, and sharing it. Opened from the
+   * You tab for any of them, without changing which one the app is showing;
+   * with no id it is the one being shown.
+   */
+  Household: { householdId?: string } | undefined;
   /** A thing's spec sheet. Presented as a sheet, like SnagDetail. */
   ThingDetail: { thingId: string };
   /**

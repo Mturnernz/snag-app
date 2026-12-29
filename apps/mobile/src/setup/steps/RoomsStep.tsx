@@ -11,7 +11,8 @@ import { showAlert } from '../../lib/alert';
 import { roomIcon } from '../../lib/roomIcon';
 import { SETUP_STEPS } from '../steps';
 import type { StepProps } from '../types';
-import type { Location } from '../../types';
+import { areaWord } from '@snag/supabase-queries';
+import { PLACE_KIND_LABELS, type Location, type PlaceKind } from '../../types';
 
 const CHANGE_LATER = SETUP_STEPS.find((step) => step.id === 'rooms')?.changeLater;
 
@@ -38,6 +39,8 @@ const CHANGE_LATER = SETUP_STEPS.find((step) => step.id === 'rooms')?.changeLate
  */
 export default function RoomsStep({ ctx, progress, onBack, onNext }: StepProps) {
   const [propertyId, setPropertyId] = useState<string | null>(null);
+  const [kind, setKind] = useState<PlaceKind>('home');
+  const word = areaWord(kind);
   const [rooms, setRooms] = useState<Location[]>([]);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,7 +50,10 @@ export default function RoomsStep({ ctx, progress, onBack, onNext }: StepProps) 
     getMyProperties()
       .then((places) => {
         const mine = places.filter((p) => p.householdId === ctx.household?.id);
-        if (live) setPropertyId((mine[0] ?? places[0])?.id ?? null);
+        const place = mine[0] ?? places[0];
+        if (!live) return;
+        setKind(place?.kind ?? 'home');
+        setPropertyId(place?.id ?? null);
       })
       .catch((err) => console.error('Failed to load the place:', err));
     return () => { live = false; };
@@ -58,7 +64,7 @@ export default function RoomsStep({ ctx, progress, onBack, onNext }: StepProps) 
     try {
       setRooms(await getLocations(propertyId));
     } catch (err: any) {
-      showAlert("Couldn't load the rooms", err?.message ?? 'Please try again.');
+      showAlert(`Couldn't load the ${word}s`, err?.message ?? 'Please try again.');
     }
   }, [propertyId]);
 
@@ -71,7 +77,7 @@ export default function RoomsStep({ ctx, progress, onBack, onNext }: StepProps) 
       await createLocation(propertyId, name);
     } catch (err: any) {
       // A duplicate is said in words by the server.
-      showAlert("Couldn't add that room", err?.message ?? 'Please try again.');
+      showAlert(`Couldn't add that ${word}`, err?.message ?? 'Please try again.');
       return false;
     }
     await load();
@@ -84,7 +90,7 @@ export default function RoomsStep({ ctx, progress, onBack, onNext }: StepProps) 
       await deleteLocation(room.id);
       await load();
     } catch (err: any) {
-      showAlert("Couldn't remove that room", err?.message ?? 'Please try again.');
+      showAlert(`Couldn't remove that ${word}`, err?.message ?? 'Please try again.');
     } finally {
       setBusy(false);
     }
@@ -116,8 +122,10 @@ export default function RoomsStep({ ctx, progress, onBack, onNext }: StepProps) 
       progress={progress}
       onBack={onBack}
       icon="grid-outline"
-      title="Here are your rooms"
-      body="Here are your first rooms — you can add more when you're ready."
+      title={kind === 'home' ? 'Here are your rooms' : 'Here are its areas'}
+      body={kind === 'home'
+        ? "Here are your first rooms — you can add more when you're ready."
+        : 'Jobs and things are filed by area. Add or remove any of them.'}
       primary={{ label: 'Continue', onPress: onNext }}
     >
       <View style={styles.grid}>
@@ -130,12 +138,12 @@ export default function RoomsStep({ ctx, progress, onBack, onNext }: StepProps) 
                   disabled={!propertyId}
                   style={styles.addOpen}
                   accessibilityRole="button"
-                  accessibilityLabel="Add another room"
+                  accessibilityLabel={`Add another ${word}`}
                 >
                   <View style={styles.plus}>
                     <Icon name="add" size="md" color={Colors.white} />
                   </View>
-                  <Text style={styles.addLabel}>Add another room</Text>
+                  <Text style={styles.addLabel}>Add another {word}</Text>
                 </Pressable>
               </View>
             ) : (
@@ -162,11 +170,12 @@ export default function RoomsStep({ ctx, progress, onBack, onNext }: StepProps) 
         ))}
       </View>
       {CHANGE_LATER ? (
-        <Text style={setupStyles.hint}>You can change these any time from {CHANGE_LATER}.</Text>
+        <Text style={setupStyles.hint}>You can change these any time from {kind === 'home' ? CHANGE_LATER : `the ${PLACE_KIND_LABELS[kind]} tab, under Add an area`}.</Text>
       ) : null}
       <AddRoomSheet
         visible={adding}
         existing={rooms.map((room) => room.name)}
+        kind={kind}
         onAdd={add}
         onClose={() => setAdding(false)}
       />

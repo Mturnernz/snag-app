@@ -46,7 +46,7 @@ const mock_getHouseholdFilePaths = jest.fn().mockResolvedValue([]);
 const mock_deleteStoredFiles = jest.fn().mockResolvedValue(undefined);
 const mock_getSnags = jest.fn().mockResolvedValue([]);
 const mock_getThings = jest.fn().mockResolvedValue([]);
-const mock_createHousehold = jest.fn();
+const mock_getMembers = jest.fn().mockResolvedValue([]);
 const mock_rememberHousehold = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('../lib/supabase', () => ({
@@ -66,7 +66,7 @@ jest.mock('../lib/supabase', () => ({
   deleteStoredFiles: (...a: unknown[]) => mock_deleteStoredFiles(...a),
   getSnags: (...a: unknown[]) => mock_getSnags(...a),
   getThings: (...a: unknown[]) => mock_getThings(...a),
-  createHousehold: (...a: unknown[]) => mock_createHousehold(...a),
+  getMembers: (...a: unknown[]) => mock_getMembers(...a),
   renameProperty: jest.fn().mockResolvedValue(undefined),
   setPropertyMember: (...a: unknown[]) => mock_setPropertyMember(...a),
 }));
@@ -111,6 +111,7 @@ function arrange({
     onPlace(p.id, m.profileId, m.displayName, m.profileId === 'me' ? 'owner' : 'member'))));
   (global as any).__household = {
     household: { id: 'h', name: 'Home', createdAt: '2026-01-01T00:00:00Z' },
+    households: [{ id: 'h', name: 'Home', createdAt: '2026-01-01T00:00:00Z' }],
     profile: { id: 'me', displayName: 'Me' },
     members,
     properties,
@@ -512,52 +513,32 @@ describe('another home', () => {
     expect(mock_getPlaceMembers).toHaveBeenCalledWith(['p1']);
   });
 
-  it('adds another home as a household of its own, and sets it up as setup would', async () => {
+  it('offers no way to add one from inside a home', async () => {
     arrange();
-    mock_createHousehold.mockResolvedValue({ id: 'h2', name: 'Martins Bay', createdAt: '' });
     const r = render(<HouseholdScreen />);
     await settle();
-
-    // Never a second place in this household: nobody here would be kept out.
-    expect(r.queryByText('Add a place')).toBeNull();
-    // One row until somebody wants it; a press opens the box.
-    await press(byLabel(r, 'Add another home'));
-    const box = input(r, (p) => p.placeholder === 'The bach');
-    await TestRenderer.act(async () => box.props.onChangeText('Martins Bay'));
-    const button = r.root.findAll(
-      (n: any) => typeof n.type !== 'string' && n.props?.label === 'Add another home' && !!n.props?.onPress,
-    )[0];
-    await press(button);
-
-    expect(mock_createHousehold).toHaveBeenCalledWith('Martins Bay', 'Martins Bay');
-    expect(mock_rememberHousehold).toHaveBeenCalledWith('h2');
-    // Its rooms, the invite and *You're all set* — App.tsx's setup run, handed
-    // the new home, which then opens on it because it was remembered first.
-    const { setUpNewHome } = (global as any).__household;
-    expect(setUpNewHome).toHaveBeenCalledWith('h2');
-    const order = (fn: jest.Mock) => fn.mock.invocationCallOrder[0];
-    expect(order(mock_rememberHousehold)).toBeLessThan(order(setUpNewHome));
+    expect(r.queryByText('Add another home')).toBeNull();
   });
 
-  it('says why when the home cannot be made, and starts no setup', async () => {
-    arrange();
-    mock_createHousehold.mockRejectedValue(new Error('Give the home a name'));
-    const r = render(<HouseholdScreen />);
+  // The You tab opens any of them, and the app goes on showing the one it was.
+  it('opens the one asked for, with its own people, without switching to it', async () => {
+    arrange({
+      members: [member('me', 'Me'), member('al', 'Alyssa')],
+      properties: [place('p1', '32 Le Roy'), { id: 'p2', householdId: 'boat', name: 'Sea Biscuit', kind: 'boat' } as any],
+    });
+    (global as any).__household.households.push({ id: 'boat', name: 'Sea Biscuit', createdAt: '' });
+    mock_getMembers.mockResolvedValue([member('me', 'Me')]);
+    mock_getPlaceMembers.mockResolvedValue([onPlace('p2', 'me', 'Me', 'owner')]);
+    const r = render(<HouseholdScreen route={{ params: { householdId: 'boat' } } as any} />);
     await settle();
 
-    // One row until somebody wants it; a press opens the box.
-    await press(byLabel(r, 'Add another home'));
-    const box = input(r, (p) => p.placeholder === 'The bach');
-    await TestRenderer.act(async () => box.props.onChangeText('Martins Bay'));
-    const button = r.root.findAll(
-      (n: any) => typeof n.type !== 'string' && n.props?.label === 'Add another home' && !!n.props?.onPress,
-    )[0];
-    await press(button);
-
-    expect((global as any).__household.setUpNewHome).not.toHaveBeenCalled();
-    expect(mock_rememberHousehold).not.toHaveBeenCalled();
-    expect(jest.requireMock('../lib/alert').showAlert)
-      .toHaveBeenCalledWith("Couldn't add that home", 'Give the home a name');
+    expect(mock_getMembers).toHaveBeenCalledWith('boat');
+    expect(r.queryByText('32 Le Roy')).toBeNull();
+    expect(r.queryByText('Share Sea Biscuit')).not.toBeNull();
+    // The house's Alyssa is not somebody to put on the boat.
+    expect(r.queryByText('+ Alyssa')).toBeNull();
+    expect(r.queryByText('Delete this boat')).not.toBeNull();
+    expect((global as any).__household.setActiveProperty).not.toHaveBeenCalled();
   });
 });
 

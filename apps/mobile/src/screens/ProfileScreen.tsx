@@ -5,7 +5,9 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useEdgeInsets } from '../hooks/useEdgeInsets';
 
+import AddPlaceSheet from '../components/AddPlaceSheet';
 import Card from '../components/Card';
+import { AddRow, Group, Row, SectionTitle } from '../components/Grouped';
 import Button from '../components/Button';
 import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
@@ -24,15 +26,16 @@ import { useHousehold } from '../hooks/useHousehold';
 import { useToast } from '../hooks/useToast';
 import {
   deleteMyAccount, deleteStoredFiles, getAllProjects, getMyAccountDeletions, getMyData,
-  getMyOrphanFilePaths, getSnags,
+  getMyInvitations, getMyOrphanFilePaths, getSnags,
   signOut, upsertProfile,
 } from '../lib/supabase';
 import { describePlaces, exportDateStamp, looseEnds, type LooseEnd } from '@snag/supabase-queries';
 import { saveFile } from '../lib/download';
 import { showAlert } from '../lib/alert';
+import { placeIcon } from '../lib/placeIcon';
 import { openUrl } from '../lib/openUrl';
 import { PORTAL_URL } from '../lib/appUrl';
-import { AccountDeletion, RootStackParamList } from '../types';
+import { AccountDeletion, InvitationToMe, RootStackParamList } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -48,11 +51,16 @@ const LOOSE_END_LIMIT = 5;
 export default function ProfileScreen() {
   const navigation = useNavigation<Nav>();
   const insets = useEdgeInsets();
-  const { profile, household, members, properties, reloadAccount } = useHousehold();
+  const {
+    profile, household, households, members, properties, reloadAccount, setUpNewHome,
+  } = useHousehold();
   const { showToast } = useToast();
 
   const [name, setName] = useState(profile.displayName);
   const [nameOpen, setNameOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  /** Homes, vehicles and boats somebody has asked this account into. */
+  const [invitations, setInvitations] = useState<InvitationToMe[]>([]);
   const [schemeOpen, setSchemeOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [ends, setEnds] = useState<LooseEnd[]>([]);
@@ -102,6 +110,12 @@ export default function ProfileScreen() {
   }, [properties, profile.projectsEnabled]);
 
   useFocusEffect(useCallback(() => { loadEnds(); }, [loadEnds]));
+
+  // Never fatal, for the loose ends' reason: this is also where people sign out.
+  useFocusEffect(useCallback(() => {
+    getMyInvitations().then(setInvitations).catch(() => setInvitations([]));
+  }, []));
+
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** What deleting would actually delete, read when Delete is pressed. Null when it couldn't be read. */
   const [deletes, setDeletes] = useState<AccountDeletion[] | null>(null);
@@ -271,7 +285,7 @@ export default function ProfileScreen() {
                   onPress={() => {
                     if (end.projectId) navigation.navigate('ProjectDetail', { projectId: end.projectId });
                     else if (end.snagId) navigation.navigate('SnagDetail', { snagId: end.snagId });
-                    else navigation.navigate('Household');
+                    else navigation.navigate('Household', { householdId: end.householdId });
                   }}
                   style={styles.end}
                   accessibilityRole="button"
@@ -292,18 +306,40 @@ export default function ProfileScreen() {
         </View>
       ) : null}
 
-      <Pressable onPress={() => navigation.navigate('Household')}>
-        <Card elevation="md" style={styles.linkRow}>
-          <Icon name="home-outline" size="md" color={Colors.primary} />
-          <View style={styles.linkBody}>
-            <Text style={styles.linkTitle}>{household.name}</Text>
-            <Text style={styles.linkHint}>
-              {members.length} {members.length === 1 ? 'person' : 'people'}
-            </Text>
-          </View>
-          <Icon name="chevron-forward" size="md" color={Colors.textMuted} />
-        </Card>
-      </Pressable>
+      {/* ── What is on this account ──
+          Every home, vehicle and boat, each a household of its own, and adding
+          another. It is here rather than on a home's own page because it is the
+          account's: added there, a boat read as part of the house. One with
+          nobody else on it says so and where to change that. */}
+      <View style={styles.account}>
+        <SectionTitle title="On your account" />
+        <Group>
+          {invitations.map((one) => (
+            <Row
+              key={one.id}
+              leading={<Icon name="mail-outline" size="md" color={Colors.primary} />}
+              title={`Join ${describePlaces(one.propertyNames ?? [], one.householdName)}?`}
+              subtitle={`${one.invitedByName} invited you`}
+              onPress={() => navigation.navigate('Household')}
+            />
+          ))}
+          {(households ?? [household]).map((one) => {
+            const place = properties.find((p) => p.householdId === one.id);
+            const people = one.id === household.id ? members.length : place?.memberCount ?? 0;
+            return (
+              <Row
+                key={one.id}
+                leading={<Icon name={placeIcon(place?.kind)} size="md" color={Colors.primary} />}
+                title={place?.name ?? one.name}
+                subtitle={people === 1 ? 'Just you · invite someone' : people > 1 ? `${people} people` : null}
+                onPress={() => navigation.navigate('Household', { householdId: one.id })}
+              />
+            );
+          })}
+          <AddRow label="Add a home, vehicle or boat" onPress={() => setAddOpen(true)} />
+        </Group>
+      </View>
+      <AddPlaceSheet visible={addOpen} onClose={() => setAddOpen(false)} onAdded={setUpNewHome} />
 
       {/* The tour from setup, for anybody who skipped it or wants it again.
           No *Try it* here: every one of its doors is a tab away already. */}
@@ -489,6 +525,7 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
   },
   section: { gap: Spacing.sm },
+  account: { gap: Spacing.sm },
   sectionTitle: {
     fontSize: Typography.sm,
     fontWeight: Typography.semibold,

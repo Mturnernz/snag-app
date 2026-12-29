@@ -43,7 +43,7 @@ export interface GateState {
    */
   setupRunning?: boolean;
   /**
-   * A home was just added with *Add another home* and is in the account. Its
+   * A home was just added with *Add a home, vehicle or boat* and is in the account. Its
    * run of the house steps (rooms, invite, *You're all set*) takes the screen,
    * as a new house made in setup does.
    */

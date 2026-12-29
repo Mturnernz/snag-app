@@ -33,7 +33,7 @@ interface Props {
   household: Household | null;
   memberCount: number;
   /**
-   * `household` was made a moment ago with *Add another home*, so the run is
+   * `household` was made a moment ago on the You tab (`AddPlaceSheet`), so the run is
    * for it: its rooms and the invite are asked whatever was seen for another
    * house. A run that begins with no house is for a new one anyway.
    */

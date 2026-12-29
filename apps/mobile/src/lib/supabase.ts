@@ -10,7 +10,7 @@ import { deadlineFor, withDeadline } from './deadline';
 import {
   clearSignedUrls, forgetUrl, freshUrl, rememberUrl, SIGNED_URL_SECONDS,
 } from './signedUrls';
-import type { SnagStatus } from '../types';
+import type { PlaceKind, SnagStatus } from '../types';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
@@ -246,8 +246,8 @@ export const markSetupSeen = (steps: string[]) => queries.markSetupSeen(supabase
 
 export const getMyHouseholds = () => queries.getMyHouseholds(supabase);
 
-export const createHousehold = (name: string, propertyName?: string) =>
-  queries.createHousehold(supabase, name, propertyName);
+export const createHousehold = (name: string, propertyName?: string, kind?: PlaceKind) =>
+  queries.createHousehold(supabase, name, propertyName, kind);
 
 export const getMembers = (householdId: string) => queries.getMembers(supabase, householdId);
 

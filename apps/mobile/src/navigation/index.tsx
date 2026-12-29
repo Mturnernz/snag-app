@@ -4,7 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import Dock, { DockProvider } from './Dock';
 import { useHousehold } from '../hooks/useHousehold';
-import { MainTabParamList, RootStackParamList } from '../types';
+import { MainTabParamList, PLACE_KIND_LABELS, RootStackParamList } from '../types';
 import SnagListScreen from '../screens/SnagListScreen';
 import ScheduleScreen from '../screens/ScheduleScreen';
 import HouseScreen from '../screens/HouseScreen';
@@ -21,7 +21,8 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function MainTabs() {
-  const { profile } = useHousehold();
+  const { profile, activeProperty } = useHousehold();
+  const kind = activeProperty?.kind ?? 'home';
   // Bone & Glass: the tab bar is a floating glass dock with the capture +
   // beside it (`Dock.tsx`), so it measures nothing here. The dock floors the
   // safe area itself (`useEdgeInsets`): on an installed Android phone the
@@ -43,7 +44,7 @@ function MainTabs() {
           rather than "My House" because the moment there is a bach, "my
           house" is the wrong name for half of what it holds — the property
           name goes in the screen header instead. */}
-      <Tab.Screen name="House" component={HouseScreen} options={{ tabBarLabel: 'House' }} />
+      <Tab.Screen name="House" component={HouseScreen} options={{ tabBarLabel: kind === 'home' ? 'House' : PLACE_KIND_LABELS[kind] }} />
       {/* What we're *changing* about the place — renovations, rebuilds, the
           heat pump going in, planned or already done.
 

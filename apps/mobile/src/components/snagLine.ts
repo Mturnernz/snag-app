@@ -9,6 +9,9 @@ export const GLYPHS = {
   "remove": "<path d=\"M5 12h14\"/>",
   // Added by hand in November 2026 for the overflow menus; add it to icons.py too.
   "more": "<circle cx=\"5.5\" cy=\"12\" r=\"1.4\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"18.5\" cy=\"12\" r=\"1.4\" fill=\"currentColor\" stroke=\"none\"/>",
+  // Added by hand in December 2026 for vehicles and boats; add them to icons.py too.
+  "vehicle": "<path d=\"M3.75 16.75v-3.5a2 2 0 0 1 1.5-1.94l1.1-.31 1.6-3.6a2 2 0 0 1 1.83-1.15h4.44a2 2 0 0 1 1.83 1.15l1.6 3.6 1.1.31a2 2 0 0 1 1.5 1.94v3.5h-2.5M14.75 16.75h-5.5M6.35 11h11.3\"/><circle cx=\"7.25\" cy=\"16.75\" r=\"2\"/><circle cx=\"16.75\" cy=\"16.75\" r=\"2\"/>",
+  "boat": "<path d=\"M3.75 15.25h16.5l-1.9 3.6a1.75 1.75 0 0 1-1.55.9H7.2a1.75 1.75 0 0 1-1.55-.9z\"/><path d=\"M12.75 12.25h5.5l-5.5-8zM10 12.25H6.5L10 6.75z\"/>",
   "close": "<path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/>",
   "check": "<path d=\"M4.75 12.75l4.75 4.5L19.25 7\"/>",
   "send": "<path d=\"M12 19.25V5.25M6.25 11L12 5.25 17.75 11\"/>",

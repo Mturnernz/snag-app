@@ -2,16 +2,19 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { Text, TextInput } from './Text';
 
-import { roomAlreadyHere, roomsToOffer } from '@snag/supabase-queries';
+import { areaWord, roomAlreadyHere, roomsToOffer } from '@snag/supabase-queries';
 import Sheet from './Sheet';
 import Icon from './Icon';
 import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
 import { roomIcon } from '../lib/roomIcon';
+import type { PlaceKind } from '../types';
 
 interface Props {
   visible: boolean;
   /** The place's rooms as they stand: what the cards leave out. */
   existing: string[];
+  /** What the place is: a boat is offered a Hull, never a Bathroom. */
+  kind?: PlaceKind;
   /** Writes the room. Resolves false when it was refused, having said why itself. */
   onAdd: (name: string) => Promise<boolean>;
   /**
@@ -52,7 +55,8 @@ interface Props {
  * button becomes *Open*. Leaving with it in the box closes quietly, since there
  * is nothing left to add.
  */
-export default function AddRoomSheet({ visible, existing, onAdd, onOpen, onClose }: Props) {
+export default function AddRoomSheet({ visible, existing, kind = 'home', onAdd, onOpen, onClose }: Props) {
+  const word = areaWord(kind);
   const [draft, setDraft] = useState('');
   /** Rooms written from here, kept out of the cards before the caller's re-read lands. */
   const [added, setAdded] = useState<string[]>([]);
@@ -65,7 +69,7 @@ export default function AddRoomSheet({ visible, existing, onAdd, onOpen, onClose
     setAdded([]);
   }, [visible]);
 
-  const offered = useMemo(() => roomsToOffer([...existing, ...added]), [existing, added]);
+  const offered = useMemo(() => roomsToOffer([...existing, ...added], kind), [existing, added, kind]);
   /** The room the box already names, if it names one this place has. */
   const already = useMemo(
     () => roomAlreadyHere([...existing, ...added], draft),
@@ -122,14 +126,14 @@ export default function AddRoomSheet({ visible, existing, onAdd, onOpen, onClose
   return (
     <Sheet
       visible={visible}
-      title="Add a room"
+      title={word === 'room' ? 'Add a room' : 'Add an area'}
       closeLabel="Done"
       onClose={close}
       footer={
         <View style={styles.footer}>
           {already ? (
             <Text style={styles.already} accessibilityLiveRegion="polite">
-              {already} is already a room here
+              {already} is already {word === 'room' ? 'a room' : 'an area'} here
             </Text>
           ) : null}
           <View style={styles.other}>
@@ -137,13 +141,13 @@ export default function AddRoomSheet({ visible, existing, onAdd, onOpen, onClose
               style={styles.input}
               value={draft}
               onChangeText={setDraft}
-              placeholder="Name another room"
+              placeholder={`Name another ${word}`}
               placeholderTextColor={Colors.textMuted}
               maxLength={40}
               autoCapitalize="sentences"
               returnKeyType="done"
               onSubmitEditing={submitTyped}
-              accessibilityLabel="Name the room"
+              accessibilityLabel={`Name the ${word}`}
             />
             {already ? (
               // A dead button under the line would be a choice that isn't one,
@@ -164,7 +168,7 @@ export default function AddRoomSheet({ visible, existing, onAdd, onOpen, onClose
                 disabled={typedOff}
                 style={[styles.addButton, typedOff && styles.addButtonOff]}
                 accessibilityRole="button"
-                accessibilityLabel="Add the room"
+                accessibilityLabel={`Add the ${word}`}
                 accessibilityState={{ disabled: typedOff, busy: !!busy && busy === draft.trim() }}
               >
                 <Text style={[styles.addButtonLabel, typedOff && styles.addButtonLabelOff]}>Add</Text>
@@ -204,7 +208,7 @@ export default function AddRoomSheet({ visible, existing, onAdd, onOpen, onClose
           ))}
         </View>
       ) : (
-        <Text style={styles.none}>Every room on the list is already here.</Text>
+        <Text style={styles.none}>Every {word} on the list is already here.</Text>
       )}
     </Sheet>
   );

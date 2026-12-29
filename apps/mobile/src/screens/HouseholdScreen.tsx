@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Text, TextInput } from '../components/Text';
 import { useNavigation } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { describePlaces } from '@snag/supabase-queries';
 
 import ScreenHeader from '../components/ScreenHeader';
@@ -17,16 +18,20 @@ import Button from '../components/Button';
 import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
 import ConfirmDialog from '../components/ConfirmDialog';
+import InviteEmailBox from '../components/InviteEmailBox';
 import InviteLinkPanel from '../components/InviteLinkPanel';
 import { Pill, TextButton } from '../components/Grouped';
 import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
 import { useHousehold } from '../hooks/useHousehold';
-import { Invitation, InvitationToMe, PlaceMember } from '../types';
+import { placeIcon } from '../lib/placeIcon';
+import {
+  HouseholdMember, Invitation, InvitationToMe, PlaceMember, RootStackParamList,
+} from '../types';
 import { useToast } from '../hooks/useToast';
 import {
-  acceptInvitation, cancelInvitation, createHousehold, declineInvitation,
+  acceptInvitation, cancelInvitation, declineInvitation,
   deleteHousehold, deleteProperty, deleteStoredFiles, getHouseholdFilePaths,
-  getHouseholdInvitations, getMyInvitations, getPlaceMembers, getSnags, getThings,
+  getHouseholdInvitations, getMembers, getMyInvitations, getPlaceMembers, getSnags, getThings,
   inviteToHousehold, removeMember, renameProperty, setPropertyLocation,
   setPropertyMember, transferPropertyOwnership,
 } from '../lib/supabase';
@@ -62,17 +67,46 @@ import { rememberHousehold } from '../lib/currentHome';
  * account, which took the household with it. So the × and *Make owner* are the
  * owner's, *Leave* is everybody's, and the server refuses the rest in words.
  *
- * **A home is a household (5 October 2026).** This screen is the household the
- * app is showing, which has one place; the bach is a household of its own,
- * reached from the picker at the top of each tab. *Add another home* makes a
- * new household rather than a second place in this one, so nobody here sees it
- * unless they are invited to it.
+ * **A home is a household (5 October 2026), and so is a vehicle or a boat.**
+ * This screen is one of them, opened from its row on the You tab — any of them,
+ * without changing which one the app is showing. Adding another is on the You
+ * tab too (`AddPlaceSheet`): it was a row here, which read as adding the boat
+ * to the house and to everybody in it.
  */
-export default function HouseholdScreen() {
+export default function HouseholdScreen({
+  route,
+}: Partial<NativeStackScreenProps<RootStackParamList, 'Household'>>) {
   const navigation = useNavigation();
   const {
-    household, members, profile, properties: allHomes, refresh, reloadAccount, setUpNewHome,
+    household: shown, households, members: shownMembers, profile, properties: allHomes,
+    refresh: refreshShown, reloadAccount,
   } = useHousehold();
+  const wantedId = route?.params?.householdId;
+  const household = households.find((h) => h.id === wantedId) ?? shown;
+  const elsewhere = household.id !== shown.id;
+
+  // The context holds the people of the home being shown; another one's are
+  // read here. Nobody until they land, which offers neither Leave nor Delete.
+  const [otherMembers, setOtherMembers] = useState<HouseholdMember[]>([]);
+  const members = elsewhere ? otherMembers : shownMembers;
+  const loadMembers = useCallback(async () => {
+    if (!elsewhere) return;
+    try {
+      setOtherMembers(await getMembers(household.id));
+    } catch (err) {
+      console.error('Failed to load who is here:', err);
+    }
+  }, [elsewhere, household.id]);
+  useEffect(() => { loadMembers(); }, [loadMembers]);
+  const refresh = async () => { await Promise.all([refreshShown(), loadMembers()]); };
+
+  // Left or deleted: back to the You tab, never on to somebody else's page
+  // under the same back arrow.
+  const gone = !!wantedId && !households.some((h) => h.id === wantedId);
+  useEffect(() => {
+    if (gone && navigation.canGoBack()) navigation.goBack();
+  }, [gone, navigation]);
+
   // Every home this person is in is in `allHomes`; this screen is one
   // household's, and the others' places are not its business.
   const properties = useMemo(
@@ -81,9 +115,6 @@ export default function HouseholdScreen() {
   );
   const { showToast } = useToast();
 
-  const [newPlace, setNewPlace] = useState('');
-  const [addHomeOpen, setAddHomeOpen] = useState(false);
-  const [addingPlace, setAddingPlace] = useState(false);
   /** Who is on each place, and who owns it. */
   const [people, setPeople] = useState<PlaceMember[]>([]);
   const [busyLink, setBusyLink] = useState(false);
@@ -93,10 +124,6 @@ export default function HouseholdScreen() {
   const [links, setLinks] = useState<Invitation[]>([]);
   const [mine, setMine] = useState<InvitationToMe[]>([]);
   const [busyInvite, setBusyInvite] = useState(false);
-
-  /** The place whose email box is open, and what is typed in it. Secondary to the link. */
-  const [emailFor, setEmailFor] = useState<{ placeId: string; value: string } | null>(null);
-  const [adding, setAdding] = useState(false);
 
   /** The place being renamed, and the text so far. Null when nothing is. */
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
@@ -125,6 +152,9 @@ export default function HouseholdScreen() {
     { id: string; name: string; snags: number; things: number } | null
   >(null);
 
+  const kind = properties[0]?.kind ?? 'home';
+  /** What the whole of it is called: a boat is not a household to anybody. */
+  const what = kind === 'home' ? 'household' : kind;
   const alone = members.length <= 1;
   const ownsHousehold = members.some((m) => m.profileId === profile.id && m.role === 'owner');
 
@@ -179,32 +209,6 @@ export default function HouseholdScreen() {
       const rest = current.filter((i) => i !== linkFor(placeId));
       return next ? [...rest, next] : rest;
     });
-  }
-
-  /**
-   * Another home is another household — the bach, a rental, a parent's place —
-   * owned by whoever adds it and seen by nobody else until they invite them.
-   * One name for both, as setup writes it.
-   *
-   * Then it is set up as a house made at first run is: its rooms, bringing
-   * somebody in, *You're all set*, and the list (`setUpNewHome`). It is
-   * remembered first, so the app opens on it at the end. This screen goes
-   * while that runs, so it says nothing about it.
-   */
-  async function handleAddHome() {
-    const name = newPlace.trim();
-    if (!name) return;
-    setAddingPlace(true);
-    try {
-      const home = await createHousehold(name, name);
-      await rememberHousehold(home.id);
-      setNewPlace('');
-      await setUpNewHome(home.id);
-    } catch (err: any) {
-      showAlert("Couldn't add that home", err?.message ?? 'Please try again.');
-    } finally {
-      setAddingPlace(false);
-    }
   }
 
   async function handleRename() {
@@ -306,22 +310,18 @@ export default function HouseholdScreen() {
     }
   }
 
-  async function handleInvite(placeId: string) {
-    const address = emailFor?.placeId === placeId ? emailFor.value.trim() : '';
-    if (!address) return;
-    setAdding(true);
+  async function handleInvite(placeId: string, address: string): Promise<boolean> {
     try {
       await inviteToHousehold(household.id, address, [placeId]);
-      setEmailFor(null);
       await loadInvitations();
       // Deliberately not "Invite sent". Nothing was sent. What is true is that
       // the invitation is now waiting, and that they still have to hear it from
       // you — which is the whole of what the retired product got wrong.
-      showToast('Waiting for them — tell them to sign up with that address');
+      showToast('Invitation waiting — tell them to look on Snag');
+      return true;
     } catch (err: any) {
       showAlert("Couldn't invite them", err?.message ?? 'Please try again.');
-    } finally {
-      setAdding(false);
+      return false;
     }
   }
 
@@ -381,7 +381,7 @@ export default function HouseholdScreen() {
       await deleteHousehold(household.id);
       await reloadAccount();
     } catch (err: any) {
-      showAlert("Couldn't delete this household", err?.message ?? 'Please try again.');
+      showAlert(`Couldn't delete this ${what}`, err?.message ?? 'Please try again.');
     }
   }
 
@@ -463,11 +463,10 @@ export default function HouseholdScreen() {
           const waitingHere = waiting.filter((i) => i.propertyIds.includes(place.id)
             || (i.propertyIds.length === 0 && properties.length === 1));
           const notHere = members.filter((m) => !onPlace.some((p) => p.profileId === m.profileId));
-          const emailOpen = emailFor?.placeId === place.id;
           return (
             <Card key={place.id} elevation="md" style={styles.section}>
               <View style={styles.placeHeader}>
-                <Icon name="home-outline" size="md" color={Colors.primary} />
+                <Icon name={placeIcon(place.kind)} size="md" color={Colors.primary} />
                 {renaming?.id === place.id ? (
                   <TextInput
                     style={[styles.input, styles.renameInput]}
@@ -659,42 +658,10 @@ export default function HouseholdScreen() {
                     link={linkFor(place.id)}
                     onLink={(next) => setLinkFor(place.id, next)}
                   />
-                  {emailOpen ? (
-                    <View style={styles.addRow}>
-                      <TextInput
-                        style={styles.input}
-                        value={emailFor?.value ?? ''}
-                        onChangeText={(value) => setEmailFor({ placeId: place.id, value })}
-                        placeholder="Their email address"
-                        placeholderTextColor={Colors.textMuted}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        keyboardType="email-address"
-                        inputMode="email"
-                        autoFocus
-                        accessibilityLabel="Their email address"
-                      />
-                      <Text style={styles.sectionHint}>
-                        Snag doesn't email them — the invitation waits until they sign up with it,
-                        so tell them yourself.
-                      </Text>
-                      <Button
-                        label="Invite them"
-                        variant="outline"
-                        onPress={() => handleInvite(place.id)}
-                        loading={adding}
-                        disabled={!emailFor?.value.trim() || adding}
-                        fullWidth
-                        icon="person-add-outline"
-                      />
-                    </View>
-                  ) : (
-                    <TextButton
-                      label="Or invite an email address"
-                      accessibilityLabel={`Invite an email address to ${place.name}`}
-                      onPress={() => setEmailFor({ placeId: place.id, value: '' })}
-                    />
-                  )}
+                  <InviteEmailBox
+                    placeName={place.name}
+                    onInvite={(address) => handleInvite(place.id, address)}
+                  />
                 </View>
               ) : (
                 <Text style={styles.sectionHint}>
@@ -704,49 +671,6 @@ export default function HouseholdScreen() {
             </Card>
           );
         })}
-
-        {/* One row until somebody wants it: an explanation, a box and a button
-            sat open on a screen people visit to see who is here. */}
-        {addHomeOpen ? null : (
-          <Pressable
-            onPress={() => setAddHomeOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Add another home"
-          >
-            <Card elevation="md" style={styles.addHomeRow}>
-              <Icon name="add" size="md" color={Colors.primary} />
-              <Text style={styles.addHomeLabel}>Add another home</Text>
-              <Icon name="chevron-forward" size="md" color={Colors.textMuted} />
-            </Card>
-          </Pressable>
-        )}
-        {addHomeOpen ? (
-        <Card elevation="md" style={styles.section}>
-          <Text style={styles.sectionTitle}>Add another home</Text>
-          <Text style={styles.sectionHint}>
-            A bach, a rental, a parent's place — a separate household with its own list and its
-            own people. Only people you invite will see it.
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={newPlace}
-            onChangeText={setNewPlace}
-            placeholder="The bach"
-            placeholderTextColor={Colors.textMuted}
-            maxLength={80}
-            autoCapitalize="words"
-          />
-          <Button
-            label="Add another home"
-            variant="outline"
-            onPress={handleAddHome}
-            loading={addingPlace}
-            disabled={!newPlace.trim() || addingPlace}
-            fullWidth
-            icon="add-outline"
-          />
-        </Card>
-        ) : null}
 
         <View style={styles.note}>
           <Icon name="information-circle-outline" size="sm" color={Colors.textMuted} />
@@ -765,7 +689,7 @@ export default function HouseholdScreen() {
         {alone ? (
           ownsHousehold ? (
             <Button
-              label="Delete this household"
+              label={`Delete this ${what}`}
               variant="outline"
               onPress={() => setConfirmDeleteHouse(true)}
               fullWidth
@@ -774,7 +698,7 @@ export default function HouseholdScreen() {
           ) : null
         ) : (
           <Button
-            label="Leave this household"
+            label={`Leave this ${what}`}
             variant="outline"
             onPress={() => setConfirmLeave(true)}
             fullWidth
@@ -819,7 +743,7 @@ export default function HouseholdScreen() {
       <ConfirmDialog
         visible={confirmDeleteHouse}
         title={`Delete ${household.name}?`}
-        message="You're the only one here, so this deletes the household and everything in it — every place, every job, every photo. It cannot be undone."
+        message={`You're the only one here, so this deletes the ${what} and everything in it — every job, every item, every photo. It cannot be undone.`}
         confirmLabel="Delete"
         confirmText={household.name}
         destructive
@@ -949,7 +873,6 @@ const styles = StyleSheet.create({
   linkChipOn: { backgroundColor: Colors.selected, borderColor: Colors.selected },
   linkLabel: { fontSize: Typography.sm, color: Colors.textSecondary },
   linkLabelOn: { color: Colors.white, fontWeight: Typography.semibold },
-  addRow: { marginTop: Spacing.xs },
   // The app's one field: a sunken well, no border (November 2026). It was a
   // bordered box here and a well elsewhere.
   input: {
@@ -962,8 +885,6 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH_TARGET,
     marginBottom: Spacing.sm,
   },
-  addHomeRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: MIN_TOUCH_TARGET },
-  addHomeLabel: { flex: 1, fontSize: Typography.body, color: Colors.textPrimary },
   note: { flexDirection: 'row', gap: Spacing.sm, paddingHorizontal: Spacing.xs },
   noteText: { flex: 1, fontSize: Typography.sm, color: Colors.textMuted, lineHeight: 19 },
   leave: { marginBottom: Spacing.xxxl },

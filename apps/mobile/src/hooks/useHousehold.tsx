@@ -48,7 +48,7 @@ interface HouseholdContextValue {
   /** Re-reads the households themselves from App.tsx — after joining, leaving or adding one. */
   reloadAccount: () => Promise<void>;
   /**
-   * Hands a home just made with *Add another home* to App.tsx, which re-reads
+   * Hands a home just made with *Add a home, vehicle or boat* to App.tsx, which re-reads
    * the account and takes the new home through its setup steps — the rooms,
    * the invite, *You're all set* — before opening the app on it. The app
    * unmounts while it does.

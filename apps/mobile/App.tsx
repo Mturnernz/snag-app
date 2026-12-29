@@ -91,7 +91,7 @@ function AppGates() {
   // app in on that re-read is how a new house came out with no rooms step and
   // landed on the Household screen. See gates.ts.
   const [setupRunning, setSetupRunning] = useState(false);
-  // A home just made with *Add another home*, waiting for its own setup run —
+  // A home just made with *Add a home, vehicle or boat*, waiting for its own setup run —
   // the rooms, the invite, *You're all set* — as a house made in setup gets.
   // Only once the account re-read holds it, so the run is never handed the
   // wrong house in between.

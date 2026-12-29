@@ -99,7 +99,7 @@ export const SETUP_STEPS: SetupStep[] = [
     answered: () => false,
     skippable: true,
     needsHousehold: true,
-    changeLater: 'the You tab, under your house',
+    changeLater: 'the You tab, under its name',
   },
   {
     // Three cards — set up the house, add an appliance, log an issue — each
@@ -108,7 +108,7 @@ export const SETUP_STEPS: SetupStep[] = [
     //
     // **Not `needsHousehold`**, though it is only asked once there is a
     // house: it is about how the app works, which a second home does not
-    // change, so *Add another home* must not show it again.
+    // change, so *Add a home, vehicle or boat* must not show it again.
     id: 'tour',
     since: 2,
     applies: (ctx) => !!ctx.household,
@@ -133,7 +133,7 @@ export const SETUP_STEPS: SetupStep[] = [
  * So a run for a new house asks every step that needs one, whatever was seen
  * for another. A run is for a new house when it begins with none (the house
  * step makes it) or when it was started for a home just added in the app
- * (*Add another home*). A run for the house already there, a catch-up or a
+ * (*Add a home, vehicle or boat*). A run for the house already there, a catch-up or a
  * first run picked up half way, keeps what was seen.
  */
 export function seenThisRun(

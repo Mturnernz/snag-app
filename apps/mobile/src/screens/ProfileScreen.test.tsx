@@ -15,10 +15,17 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: jest.fn() }),
+  useNavigation: () => ({ navigate: (...a: unknown[]) => mock_navigate(...a) }),
   useFocusEffect: (cb: () => void) => require('react').useEffect(cb, [cb]),
 }));
 
+const mock_navigate = jest.fn();
+const mock_getMyInvitations = jest.fn().mockResolvedValue([]);
+const mock_createHousehold = jest.fn();
+const mock_rememberHousehold = jest.fn().mockResolvedValue(undefined);
+jest.mock('../lib/currentHome', () => ({
+  rememberHousehold: (...a: unknown[]) => mock_rememberHousehold(...a),
+}));
 const mock_deleteMyAccount = jest.fn().mockResolvedValue(undefined);
 const mock_getMyOrphanFilePaths = jest.fn().mockResolvedValue([]);
 const mock_deleteStoredFiles = jest.fn().mockResolvedValue(undefined);
@@ -32,6 +39,8 @@ const mock_getMyData = jest.fn();
 const mock_saveFile = jest.fn().mockResolvedValue({ path: null });
 jest.mock('../lib/download', () => ({ saveFile: (...a: unknown[]) => mock_saveFile(...a) }));
 jest.mock('../lib/supabase', () => ({
+  getMyInvitations: (...a: unknown[]) => mock_getMyInvitations(...a),
+  createHousehold: (...a: unknown[]) => mock_createHousehold(...a),
   getMyData: (...a: unknown[]) => mock_getMyData(...a),
   deleteMyAccount: (...a: unknown[]) => mock_deleteMyAccount(...a),
   getMyOrphanFilePaths: (...a: unknown[]) => mock_getMyOrphanFilePaths(...a),
@@ -62,6 +71,7 @@ function arrange() {
     reloadLocations: jest.fn().mockResolvedValue(undefined),
     refresh: jest.fn().mockResolvedValue(undefined),
     reloadAccount: jest.fn().mockResolvedValue(undefined),
+    setUpNewHome: jest.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -92,6 +102,7 @@ const press = async (node: any) => {
 beforeEach(() => {
   jest.clearAllMocks();
   arrange();
+  mock_getMyInvitations.mockResolvedValue([]);
   mock_getMyOrphanFilePaths.mockResolvedValue([]);
   mock_deleteStoredFiles.mockResolvedValue(undefined);
   mock_deleteMyAccount.mockResolvedValue(undefined);
@@ -361,5 +372,70 @@ describe('How Snag works', () => {
     await TestRenderer.act(async () => { pressableAround(r, 'How Snag works').props.onPress(); });
     expect(r.queryByText('Set up your house')).not.toBeNull();
     expect(r.queryByText('Add a room')).toBeNull();
+  });
+});
+
+// A boat added from the house's own page read as part of the house. Every
+// home, vehicle and boat is the account's, so they are listed and added here.
+describe('what is on the account', () => {
+  const both = () => {
+    const h = (global as any).__household;
+    h.households = [h.household, { id: 'boat', name: 'Sea Biscuit', createdAt: '' }];
+    h.members = [...h.members, { householdId: 'h', profileId: 'al', displayName: 'Alyssa', role: 'member' }];
+    h.properties = [
+      { id: 'p1', householdId: 'h', name: '32 Le Roy', kind: 'home', suburb: 'Mt Eden', memberCount: 2 },
+      { id: 'p2', householdId: 'boat', name: 'Sea Biscuit', kind: 'boat', memberCount: 1 },
+    ];
+  };
+
+  it('lists each, and suggests inviting somebody to one with nobody else on it', async () => {
+    both();
+    const r = await renderProfile();
+    expect(r.queryByText('2 people')).not.toBeNull();
+    expect(r.queryByText('Just you · invite someone')).not.toBeNull();
+    // A boat is wherever it is moored: no nag about its suburb.
+    expect(r.queryByText('1 thing worth finishing')).toBeNull();
+
+    await press(pressableAround(r, 'Sea Biscuit'));
+    expect(mock_navigate).toHaveBeenCalledWith('Household', { householdId: 'boat' });
+  });
+
+  it('adds a vehicle as a household of its own, then hands it to setup', async () => {
+    mock_createHousehold.mockResolvedValue({ id: 'ute', name: 'The ute', createdAt: '' });
+    const r = await renderProfile();
+    await press(pressableAround(r, 'Add a home, vehicle or boat'));
+    await press(pressableAround(r, 'Vehicle'));
+    const box = r.root.findAll((n: any) => n.props?.accessibilityLabel === 'Its name' && n.props?.onChangeText)[0];
+    await TestRenderer.act(async () => box.props.onChangeText(' The ute '));
+    await press(pressableAround(r, 'Add it'));
+
+    expect(mock_createHousehold).toHaveBeenCalledWith('The ute', 'The ute', 'vehicle');
+    const { setUpNewHome } = (global as any).__household;
+    expect(setUpNewHome).toHaveBeenCalledWith('ute');
+    // Remembered first, so the app opens on it at the end of its setup.
+    expect(mock_rememberHousehold.mock.invocationCallOrder[0])
+      .toBeLessThan(setUpNewHome.mock.invocationCallOrder[0]);
+  });
+
+  it('says why when it cannot be made, keeps the name, and starts no setup', async () => {
+    mock_createHousehold.mockRejectedValue(new Error('No connection'));
+    const r = await renderProfile();
+    await press(pressableAround(r, 'Add a home, vehicle or boat'));
+    const box = () => r.root.findAll((n: any) => n.props?.accessibilityLabel === 'Its name' && n.props?.onChangeText)[0];
+    await TestRenderer.act(async () => box().props.onChangeText('The bach'));
+    await press(pressableAround(r, 'Add it'));
+
+    expect(mock_showAlert).toHaveBeenCalledWith("Couldn't add that home", 'No connection');
+    expect(box().props.value).toBe('The bach');
+    expect((global as any).__household.setUpNewHome).not.toHaveBeenCalled();
+  });
+
+  it('shows an invitation to somebody who already has a home', async () => {
+    mock_getMyInvitations.mockResolvedValue([
+      { id: 'i', householdId: 'boat', householdName: 'Sea Biscuit', propertyNames: ['Sea Biscuit'], invitedByName: 'Alyssa' },
+    ]);
+    const r = await renderProfile();
+    expect(r.queryByText('Join Sea Biscuit?')).not.toBeNull();
+    expect(r.queryByText('Alyssa invited you')).not.toBeNull();
   });
 });

@@ -22,12 +22,12 @@ import { labelReadingEnabled } from '../lib/labelReading';
 import { readLabel, resolveLabelReading, uploadFile } from '../lib/supabase';
 import {
   applyLabelReading, catalogueSuggestions, describeCycle, documentFileName, documentName,
-  LabelReadError, matchSuggestions, sameNamedThing, suggestionsForRoom, suggestRoom, swatchColour, thingsUsedFor,
-  WHOLE_HOUSE,
+  LabelReadError, areaWord, matchSuggestions, sameNamedThing, suggestionsForRoom, suggestRoom, swatchColour, thingsUsedFor,
+  wholePlace,
   type LabelGuess, type LabelReading, type ThingInput,
 } from '@snag/supabase-queries';
 import {
-  Location, SERVICE_CYCLES, Thing, ThingKind, ThingSpec, THING_KINDS, THING_KIND_LABELS,
+  Location, PlaceKind, SERVICE_CYCLES, Thing, ThingKind, ThingSpec, THING_KINDS, THING_KIND_LABELS,
 } from '../types';
 
 /**
@@ -94,6 +94,8 @@ type Upload = 'idle' | 'uploading' | 'done' | 'failed';
 interface Props {
   visible: boolean;
   locations: Location[];
+  /** What the place is: its areas and what it probably has differ. */
+  placeKind?: PlaceKind;
   /** `<household_id>` — the storage folder the RLS policies read. */
   pathPrefix: string | null;
   /** Set when the + was pressed inside a room, or a ghost was tapped. */
@@ -121,7 +123,7 @@ interface Props {
 }
 
 export default function AddThingSheet({
-  visible, locations, pathPrefix, start, onAddRoom, onCancel, onAdd, onLateReading,
+  visible, locations, placeKind = 'home', pathPrefix, start, onAddRoom, onCancel, onAdd, onLateReading,
   recorded = NO_THINGS, onOpenThing,
 }: Props) {
   const insets = useEdgeInsets();
@@ -281,7 +283,7 @@ export default function AddThingSheet({
    * is why Paint stays here whatever is already recorded and the other
    * suggestions do not.
    */
-  const suggestions = useMemo(() => (room ? suggestionsForRoom(room) : []), [room]);
+  const suggestions = useMemo(() => (room ? suggestionsForRoom(room, placeKind) : []), [room, placeKind]);
 
   /**
    * What *What is it?* offers: this room's own list first, then the rest of the
@@ -291,8 +293,8 @@ export default function AddThingSheet({
    */
   const elsewhere = useMemo(() => {
     const mine = new Set(suggestions.map((one) => one.name));
-    return catalogueSuggestions().filter((one) => !mine.has(one.name));
-  }, [suggestions]);
+    return catalogueSuggestions(placeKind).filter((one) => !mine.has(one.name));
+  }, [suggestions, placeKind]);
 
   /**
    * The rooms this property has, narrowed by whatever is in the box.
@@ -303,7 +305,7 @@ export default function AddThingSheet({
    */
   const roomQuery = lookRoom.trim().toLowerCase();
   const roomMatches = locations.filter((one) => one.name.toLowerCase().includes(roomQuery));
-  const wholeHouseMatches = 'whole house'.includes(roomQuery);
+  const wholeHouseMatches = wholePlace(placeKind).toLowerCase().includes(roomQuery);
   const noRoomMatch = roomQuery.length > 0 && roomMatches.length === 0 && !wholeHouseMatches;
 
   const hereMatches = matchSuggestions(suggestions, look);
@@ -780,10 +782,10 @@ export default function AddThingSheet({
         {/* ── 2. which room ───────────────────────────────────────────── */}
         {step === 'room' ? (
           <>
-            <Text style={styles.question}>Which room?</Text>
+            <Text style={styles.question}>Which {areaWord(placeKind)}?</Text>
             {roomFromPhoto && room === roomFromPhoto ? (
               <Text style={styles.hint}>
-                {roomFromPhoto}, from the photo — tap another room to change it.
+                {roomFromPhoto}, from the photo — tap another {areaWord(placeKind)} to change it.
               </Text>
             ) : null}
             <View style={styles.searchRow}>
@@ -792,7 +794,7 @@ export default function AddThingSheet({
                 style={styles.searchField}
                 value={lookRoom}
                 onChangeText={setLookRoom}
-                placeholder="Start typing a room…"
+                placeholder={placeKind === 'home' ? 'Start typing a room…' : 'Start typing an area…'}
                 placeholderTextColor={Colors.textMuted}
                 autoCorrect={false}
                 returnKeyType="done"
@@ -807,7 +809,7 @@ export default function AddThingSheet({
                 // Profile → Location tags and back.
                 <View style={styles.fields}>
                   <Text style={styles.hint}>
-                    No room by that name yet. It joins the tags the list groups by and capture
+                    No {areaWord(placeKind)} by that name yet. It joins the tags the list groups by and capture
                     offers, not just this tab.
                   </Text>
                   <Pressable
@@ -821,7 +823,7 @@ export default function AddThingSheet({
                       <ActivityIndicator color={Colors.white} />
                     ) : (
                       <Text style={styles.ctaLabel} numberOfLines={1}>
-                        Add “{lookRoom.trim()}” as a room
+                        Add “{lookRoom.trim()}” as {placeKind === 'home' ? 'a room' : 'an area'}
                       </Text>
                     )}
                   </Pressable>
@@ -838,7 +840,7 @@ export default function AddThingSheet({
                   ))}
                   {wholeHouseMatches ? (
                     <Chip
-                      label="Whole house"
+                      label={wholePlace(placeKind)}
                       on={room === null && !!start}
                       onPress={() => pickRoom(null)}
                     />
@@ -882,7 +884,7 @@ export default function AddThingSheet({
                   style={styles.searchField}
                   value={look}
                   onChangeText={setLook}
-                  placeholder="Start typing — dishwasher, heat pump, paint…"
+                  placeholder={placeKind === 'home' ? 'Start typing — dishwasher, heat pump, paint…' : 'Start typing…'}
                   placeholderTextColor={Colors.textMuted}
                   autoCorrect={false}
                   autoCapitalize="none"
@@ -935,7 +937,7 @@ export default function AddThingSheet({
                       list on screen asks the reader "elsewhere than what?". */}
                   {hereMatches.length > 0 ? (
                     <Text style={styles.sectionLabel}>
-                      {searchingList ? 'Elsewhere in the house' : 'Anything else'}
+                      {searchingList ? `Elsewhere in the ${placeKind === 'home' ? 'house' : placeKind}` : 'Anything else'}
                     </Text>
                   ) : null}
                   <View style={styles.chips}>
@@ -1257,7 +1259,7 @@ export default function AddThingSheet({
         {already ? (
           <View style={styles.already}>
             <Text style={styles.alreadyText} accessibilityLiveRegion="polite">
-              {room ?? WHOLE_HOUSE} already has {already.name}
+              {room ?? wholePlace(placeKind)} already has {already.name}
             </Text>
             {onOpenThing ? (
               <Pill

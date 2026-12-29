@@ -13,6 +13,8 @@ import ShutOffsSheet from '../components/ShutOffsSheet';
 import { MainTabParamList, RootStackParamList } from '../types';
 import DocumentDetailScreen from '../screens/DocumentDetailScreen';
 import DocumentsScreen from '../screens/DocumentsScreen';
+import FinishScreen from '../screens/FinishScreen';
+import FinishesScreen from '../screens/FinishesScreen';
 import HouseRoomScreen from '../screens/HouseRoomScreen';
 import HouseScreen from '../screens/HouseScreen';
 import ScheduleScreen from '../screens/ScheduleScreen';
@@ -66,6 +68,8 @@ export default function RootNavigator() {
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Main" component={MainTabs} />
         <Stack.Screen name="HouseRoom" component={HouseRoomScreen} />
+        <Stack.Screen name="Finishes" component={FinishesScreen} />
+        <Stack.Screen name="Finish" component={FinishScreen} />
         <Stack.Screen name="ThingDetail" component={ThingDetailScreen} />
         <Stack.Screen name="DocumentDetail" component={DocumentDetailScreen} />
         <Stack.Screen name="ShutOff" component={ShutOffScreen} />

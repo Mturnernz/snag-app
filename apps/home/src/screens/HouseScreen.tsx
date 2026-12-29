@@ -35,6 +35,7 @@ import {
 import { useAddThing } from '../hooks/useAddThing';
 import { useVehicles } from '../hooks/useVehicles';
 import { documentsAt } from '../lib/documentsAt';
+import { isFinish } from '../lib/finishes';
 import { labelsToCheck } from '../lib/labelChecks';
 import {
   countItems, itemLine, itemPicture, itemsOf, ownerOf, roleOf, roomPicture, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
@@ -396,6 +397,14 @@ export default function HouseScreen() {
                 detail="Insurance, council papers and facts"
                 onPress={() => navigation.navigate('HouseRoom', { room: null })}
               />
+              {items.some(isFinish) ? (
+                <RecordRow
+                  picture={iconPicture('paint')}
+                  title="Finishes"
+                  detail="Paint, tiles and flooring"
+                  onPress={() => navigation.navigate('Finishes')}
+                />
+              ) : null}
               <RecordRow
                 picture={iconPicture('calendar')}
                 title="Service dates"

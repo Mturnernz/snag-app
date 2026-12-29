@@ -75,6 +75,29 @@ kept Bone & Glass and must not change by a pixel.
 `record.test.ts` pins what is an item and the history; `ShutOffsSheet.test.tsx`,
 `ShareRecordsScreen.test.tsx` and the screens' own specs the rest.
 
+#### Finishes and fittings
+
+By the owner's decision: paint, tiles, flooring and the like are kept apart from appliances, and so are taps,
+handles and lights. `lib/finishes.ts` is the rule; there was no migration.
+
+- **A room page has a heading for each sort it holds** (`RoomRecords`): *Appliances*, *Finishes*, *Fittings*,
+  *Consumables*, *Other items*. This replaced *In this room* over everything but paint.
+- **A finish is still one record per room**, because where it went and what is left differ. `finishesOf` reads
+  them as one: the same code (brand the same, or blank on one), else the same brand and name where one has no
+  code. Two codes are two finishes. **A generic name (*Paint*, *Wall Tile*) never matches by name.**
+- **Finishes** (first page, once there is one) lists each once with its rooms. One opens to its code, with
+  *Copy*, and every room it is in.
+- **Adding one offers those already recorded first**, and then asks only where it went (`AddFinishSheet`,
+  `addFinish`). The name, brand, code and colour are copied. The sheen, tint and what is left are not: nobody
+  has said it is the same tin. A room that already has it gets the surface added to that record.
+- **Paint is kind `finish`; every other sort is kind `tile` with `spec.finish`** (*Flooring*, *Benchtop*,
+  *Wallpaper*, *Stain*), so none of them is read as a room's wall colour and the app already installed lists
+  them under *Paint and finishes*. A new paint is asked its colour name, which is why some are called *Paint*.
+- **A fitting is kind `fitting`**, offered only by this app. `THING_KINDS` is shared, so it did not change.
+
+`finishes.test.ts` pins the matching; `FinishesScreen.test.tsx`, `HouseRoomScreen.test.tsx` and
+`AddThingSheet.test.tsx` the rest.
+
 #### Boats, cars and caravans
 
 **Each is a `home.things` row with the home it was added to** (`kind: fabric`, `spec.role` = `vehicle`,

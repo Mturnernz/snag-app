@@ -1,11 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import {
-  paintAreas, swatchColour, thingHeadline, thingsInArea, thingDetailLine, WHOLE_HOUSE,
-} from '@snag/supabase-queries';
+import { thingsInArea, WHOLE_HOUSE } from '@snag/supabase-queries';
 import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
 import EmptyState from '@snag/app-core/components/EmptyState';
 import PhotoViewer from '@snag/app-core/components/PhotoViewer';
@@ -19,15 +17,18 @@ import { showAlert } from '@snag/app-core/lib/alert';
 import { deleteLocation, renameLocation } from '@snag/app-core/lib/supabase';
 
 import AddDocumentSheet from '../components/AddDocumentSheet';
+import AddFinishSheet from '../components/AddFinishSheet';
 import AddThingSheet from '../components/AddThingSheet';
 import { DocumentRecordRow } from '../components/DocumentRow';
 import FactSheet from '../components/FactSheet';
 import PicturePage from '../components/PicturePage';
 import { Foot, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import RoomRecords from '../components/RoomRecords';
 import { useAddThing } from '../hooks/useAddThing';
 import { usePlace } from '../hooks/usePlace';
+import { finishesOf } from '../lib/finishes';
 import {
-  countItems, factsOf, itemLine, itemPicture, itemsOf, roomPhotoOf, roomPicture, roomTone, subjectsOf,
+  countItems, factsOf, itemsOf, roomPhotoOf, roomPicture, roomTone, subjectsOf,
   type Picture,
 } from '../lib/record';
 import { removeRoomPhoto, setRoomPhoto } from '../lib/thingPhotos';
@@ -42,24 +43,6 @@ const HOUSE_PICTURE: Picture = { ...iconPicture('house'), drawing: { name: 'outs
 export default function HouseRoomScreen({ route }: Props) {
   const { room } = route.params;
   return room === null ? <WholeHouse /> : <Room room={room} />;
-}
-
-function ItemRows({ items, urls }: { items: Thing[]; urls: Record<string, string> }) {
-  const navigation = useNavigation<Nav>();
-  return (
-    <>
-      {items.map((thing) => (
-        <RecordRow
-          key={thing.id}
-          picture={itemPicture(thing)}
-          url={urls[thing.photoPaths[0] ?? '']}
-          title={thingHeadline(thing)}
-          detail={thing.name ? itemLine(thing, true) : null}
-          onPress={() => navigation.navigate('ThingDetail', { thingId: thing.id })}
-        />
-      ))}
-    </>
-  );
 }
 
 function Failed({ onPress }: { onPress: () => void }) {
@@ -82,15 +65,14 @@ function Room({ room }: { room: string }) {
   /** This room's tag, when the place still has one by this name. */
   const location = locations.find((one) => one.name === room) ?? null;
 
-  const [open, setOpen] = useState<'add' | 'menu' | 'photo' | 'rename' | 'remove' | 'view' | 'document' | null>(null);
+  const [open, setOpen] = useState<'add' | 'menu' | 'photo' | 'rename' | 'remove' | 'view' | 'document' | 'finish' | null>(null);
   const [newName, setNewName] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const renameBusy = useRef(false);
   const adding = useAddThing(reload, room);
 
-  const items = useMemo(() => thingsInArea(itemsOf(things ?? []), room), [things, room]);
-  const paints = items.filter((t) => t.kind === 'finish');
-  const others = items.filter((t) => t.kind !== 'finish');
+  const all = useMemo(() => itemsOf(things ?? []), [things]);
+  const items = useMemo(() => thingsInArea(all, room), [all, room]);
   const picture = roomPicture(room, things ?? []);
   const own = roomPhotoOf(things ?? [], room);
   const link = urls[picture.path ?? ''];
@@ -146,7 +128,7 @@ function Room({ room }: { room: string }) {
         onEdit={location || own ? () => setOpen('menu') : undefined}
         editLabel="Edit this room"
         footer={(
-          <Foot hint="Appliances, paint or photos">
+          <Foot hint="Appliances, finishes or photos">
             <SolidButton
               label="Add"
               colour={action}
@@ -161,38 +143,7 @@ function Room({ room }: { room: string }) {
         ) : (
           <>
             {own ? null : <LinkButton label="Add a photo of this room" colour={action} onPress={() => setOpen('photo')} />}
-            {others.length > 0 ? (
-              <Section title="In this room"><ItemRows items={others} urls={urls} /></Section>
-            ) : null}
-            {paints.length > 0 ? (
-              <Section title="Paint">
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.strip}
-                  contentContainerStyle={styles.stripRow}
-                >
-                  {paints.map((paint) => {
-                    const colour = swatchColour(paint.spec);
-                    const where = [paintAreas(paint.notes).join(', '), thingDetailLine(paint)].filter(Boolean).join(', ');
-                    return (
-                      <Pressable
-                        key={paint.id}
-                        onPress={() => navigation.navigate('ThingDetail', { thingId: paint.id })}
-                        style={styles.paint}
-                        accessibilityRole="button"
-                        accessibilityLabel={[thingHeadline(paint), where].filter(Boolean).join(', ')}
-                      >
-                        {/* No colour recorded is an outline, never a grey that could be one. */}
-                        <View style={[styles.swatch, colour ? { backgroundColor: colour } : styles.noColour]} />
-                        <Text style={styles.paintName} numberOfLines={2}>{thingHeadline(paint)}</Text>
-                        {where ? <Text style={styles.paintWhere} numberOfLines={2}>{where}</Text> : null}
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              </Section>
-            ) : null}
+            <RoomRecords items={items} all={all} urls={urls} />
           </>
         )}
       </PicturePage>
@@ -210,11 +161,17 @@ function Room({ room }: { room: string }) {
           />
           <RecordRow
             picture={iconPicture('paint')}
-            title="Paint"
-            detail="Its colour, its code and where it went"
+            title="A finish"
+            detail="Paint, a tile, flooring or a benchtop"
+            onPress={() => setOpen('finish')}
+          />
+          <RecordRow
+            picture={iconPicture('bulb')}
+            title="A fitting"
+            detail="Such as a tap, handle or light"
             onPress={() => {
               setOpen(null);
-              adding.open({ room, name: 'Paint', kind: 'finish' });
+              adding.open({ room, kind: 'fitting' });
             }}
           />
           <RecordRow
@@ -304,7 +261,19 @@ function Room({ room }: { room: string }) {
         onConfirm={() => { void remove(); }}
       />
       <PhotoViewer visible={open === 'view'} photos={link ? [link] : []} startIndex={0} onClose={() => setOpen(null)} />
-      <AddThingSheet {...adding.sheet} recorded={itemsOf(things ?? [])} />
+      <AddFinishSheet
+        visible={open === 'finish'}
+        finishes={finishesOf(all)}
+        room={room}
+        locations={locations}
+        onNew={(finish) => {
+          setOpen(null);
+          adding.open({ room, finish });
+        }}
+        onAdd={adding.addFinish}
+        onClose={() => setOpen(null)}
+      />
+      <AddThingSheet {...adding.sheet} recorded={all} />
       {place ? (
         <AddDocumentSheet
           visible={open === 'document'}
@@ -378,7 +347,7 @@ function WholeHouse() {
               ) : null}
               <LinkButton label="Add a fact" onPress={() => openFact(null)} />
             </Section>
-            {items.length > 0 ? <Section title="Items"><ItemRows items={items} urls={urls} /></Section> : null}
+            <RoomRecords items={items} all={itemsOf(things)} urls={urls} />
             <Section title="Documents">
               {papers.map((document) => (
                 <DocumentRecordRow
@@ -458,13 +427,6 @@ function WholeHouse() {
 
 const styles = StyleSheet.create({
   waiting: { marginTop: 48 },
-  strip: { marginHorizontal: -20 },
-  stripRow: { gap: 12, paddingHorizontal: 20, paddingTop: 4 },
-  paint: { width: 146 },
-  swatch: { height: 92, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(23, 25, 27, 0.14)', marginBottom: 8 },
-  noColour: { borderStyle: 'dashed', borderColor: '#7C868A' },
-  paintName: { fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
-  paintWhere: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
   fact: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, minHeight: 50, paddingVertical: 8,
   },

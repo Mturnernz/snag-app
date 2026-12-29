@@ -64,7 +64,7 @@ const answer = (reading: unknown, guess: unknown = null) => ({ reading, guess, r
 const onAdd = jest.fn().mockResolvedValue(true);
 const onLateReading = jest.fn();
 
-async function open(start: { room?: string | null; name?: string | null; kind?: any } | null) {
+async function open(start: { room?: string | null; name?: string | null; kind?: any; finish?: any } | null) {
   let r!: RenderResult;
   await TestRenderer.act(async () => {
     r = render(
@@ -503,5 +503,47 @@ describe('a consumable', () => {
     await tap(r, 'Kitchen');
     await tap(r, 'Next');
     expect(press(r, 'From the photo: Dishwasher tablets')?.props.accessibilityState).not.toEqual({ selected: true });
+  });
+});
+
+describe('a finish or a fitting', () => {
+  const type = async (r: RenderResult, label: string, value: string) => {
+    const box = r.root.findAll(
+      (n: any) => typeof n.type === 'string' && n.props?.accessibilityLabel === label, { deep: true },
+    )[0];
+    await TestRenderer.act(async () => box.props.onChangeText(value));
+  };
+
+  it('asks a new paint its colour name beside its code, not what it is', async () => {
+    const r = await open({ room: 'Kitchen', finish: 'Paint' });
+    await tap(r, 'Skip for now');
+    await type(r, 'Colour name', 'Cirrus');
+    await type(r, 'Colour code', 'AMP052');
+    await type(r, 'Where did it go', 'Walls');
+    await tap(r, 'Add it to the house');
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'finish', room: 'Kitchen', name: 'Cirrus', model: 'AMP052', notes: 'Walls',
+    }));
+  });
+
+  it('records flooring as a surface, with no service or part, and names it when nobody did', async () => {
+    const r = await open({ room: 'Kitchen', finish: 'Flooring' });
+    await tap(r, 'Skip for now');
+    expect(texts(r)).not.toContain('Serviced how often?');
+    expect(texts(r)).not.toContain('Anything you re-buy for it?');
+    await tap(r, 'Add it to the house');
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'tile', name: 'Flooring', spec: { finish: 'Flooring' }, serviceDays: null, consumables: [],
+    }));
+  });
+
+  it('asks a fitting only its name, and never a service', async () => {
+    const r = await open({ room: 'Kitchen', kind: 'fitting' });
+    await tap(r, 'Skip for now');
+    await type(r, 'What is it', 'Sink tap');
+    await tap(r, 'Next');
+    expect(texts(r)).not.toContain('Serviced how often?');
+    await tap(r, 'Add it to the house');
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ kind: 'fitting', name: 'Sink tap', serviceDays: null }));
   });
 });

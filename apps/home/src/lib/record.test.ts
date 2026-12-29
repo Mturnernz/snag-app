@@ -79,3 +79,12 @@ describe('history', () => {
     expect(dateWords('2023-11-12')).toBe('12 November 2023');
   });
 });
+
+it('draws a tap as a tap, and only a tile as a tile', () => {
+  const picture = (over: object) => itemPicture({ kind: 'fitting', name: null, spec: {}, photoPaths: [], ...over } as never);
+  expect(picture({ name: 'Sink Tap' }).icon).toBe('drop');
+  expect(picture({ name: 'Hall light' }).icon).toBe('bulb');
+  expect(picture({ name: 'Door handles' }).icon).toBe('wrench');
+  expect(picture({ kind: 'tile' }).drawing).toEqual({ name: 'tile' });
+  expect(picture({ kind: 'tile', spec: { finish: 'Wallpaper' } })).toMatchObject({ drawing: null, icon: 'paint' });
+});

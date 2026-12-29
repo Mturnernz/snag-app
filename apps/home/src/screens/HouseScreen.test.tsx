@@ -424,3 +424,11 @@ describe('what the tour asked for', () => {
     expect((global as any).__addSheet.visible).toBe(true);
   });
 });
+
+it('offers Finishes once there is one', async () => {
+  mock_getThings.mockResolvedValue([thing({ id: 'a', room: 'Deck' })]);
+  expect(pressable(await open(), 'Finishes')).toBeUndefined();
+  mock_getThings.mockResolvedValue([thing({ id: 'a', room: 'Deck', kind: 'tile' })]);
+  await press(await open(), 'Finishes');
+  expect(mock_navigate).toHaveBeenCalledWith('Finishes');
+});

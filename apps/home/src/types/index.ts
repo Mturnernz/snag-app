@@ -9,6 +9,10 @@ export type RootStackParamList = {
   ThingDetail: { thingId: string };
   /** One room of the house record. `null` is Whole house. */
   HouseRoom: { room: string | null };
+  /** Paint, tiles and flooring, each once with every room it is in. */
+  Finishes: undefined;
+  /** One of them, by any record of it. */
+  Finish: { thingId: string };
   /** One job that comes round. It is a `home.snags` row, so the param says so. */
   UpkeepDetail: { snagId: string };
   /** `sort` opens it on *What is it for?*. */

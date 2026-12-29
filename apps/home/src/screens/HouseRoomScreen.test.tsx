@@ -129,25 +129,33 @@ beforeEach(() => {
 });
 
 describe('reading a room', () => {
-  it('lists items under one heading and paint by its colour', async () => {
+  it('keeps appliances, finishes and fittings apart, in that order', async () => {
     mock_getThings.mockResolvedValue([
-      thing({ id: '1', name: 'Oven', room: 'Kitchen', make: 'Smeg', model: 'SF6400' }),
+      thing({ id: '3', name: 'Sink Tap', room: 'Kitchen', kind: 'fitting' }),
+      thing({ id: '4', name: 'Splashback tile', room: 'Kitchen', kind: 'tile', model: 'MT1' }),
       thing({ id: '2', name: 'Wan White', room: 'Kitchen', kind: 'finish', notes: 'Walls', spec: { hex: '#eae8df' } }),
+      thing({ id: '1', name: 'Oven', room: 'Kitchen', make: 'Smeg', model: 'SF6400' }),
     ]);
     const all = texts(await open('Kitchen'));
-    const at = (text: string) => all.indexOf(text);
-    expect(at('2 items')).toBeGreaterThan(-1);
-    expect(at('In this room')).toBeGreaterThan(-1);
-    expect(at('In this room')).toBeLessThan(at('Oven'));
-    expect(at('Oven')).toBeLessThan(at('Paint'));
-    expect(at('Paint')).toBeLessThan(at('Wan White'));
+    const order = ['4 items', 'Appliances', 'Oven', 'Finishes', 'Splashback tile', 'Wan White', 'Fittings', 'Sink Tap'];
+    const at = order.map((words) => all.indexOf(words));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it('draws only the headings it has something for', async () => {
+    mock_getThings.mockResolvedValue([thing({ id: '1', name: 'Oven', room: 'Kitchen' })]);
+    const all = texts(await open('Kitchen'));
+    expect(all).toContain('Appliances');
+    expect(all).not.toContain('Finishes');
+    expect(all).not.toContain('Fittings');
   });
 
   it('draws no heading over nothing, and suggests nothing as if it were recorded', async () => {
     const all = texts(await open('Hallway'));
     expect(all).toContain('No items recorded');
-    expect(all).not.toContain('In this room');
-    expect(all).not.toContain('Paint');
+    expect(all).not.toContain('Appliances');
+    expect(all).not.toContain('Finishes');
   });
 
   it('says a read that failed, rather than an empty room', async () => {
@@ -198,6 +206,44 @@ describe('adding to a room', () => {
     await TestRenderer.act(async () => pressable(r, 'An item').props.onPress());
     expect(sheet().visible).toBe(true);
     expect(sheet().start).toEqual({ room: 'Laundry' });
+  });
+});
+
+describe('adding a finish', () => {
+  const wan = (over = {}) => thing({
+    id: 'w', kind: 'finish', name: 'Wan White', make: 'Resene', model: 'N93', room: 'Kitchen', notes: 'Walls',
+    spec: { hex: '#E8E6E1', leftOver: '2L' }, ...over,
+  });
+  const choose = async (r: ReturnType<typeof render>, ...labels: string[]) => {
+    for (const label of labels) await TestRenderer.act(async () => { pressable(r, label).props.onPress(); });
+  };
+
+  it('uses one already recorded, asking only where it went', async () => {
+    mock_getThings.mockResolvedValue([wan()]);
+    mock_createThing.mockResolvedValue(wan({ id: 'new', room: 'Laundry' }));
+    const r = await open('Laundry');
+    await choose(r, 'Add to Laundry', 'A finish', 'Wan White, Resene', 'Ceiling', 'Doors', 'Add');
+    expect(mock_createThing).toHaveBeenCalledWith({
+      propertyId: 'p', kind: 'finish', room: 'Laundry', name: 'Wan White', make: 'Resene', model: 'N93',
+      notes: 'Ceiling · Doors', photoPaths: [], documentPaths: [], spec: { hex: '#E8E6E1' },
+    });
+    expect(mock_showToast).toHaveBeenCalledWith('Added to Laundry', undefined);
+  });
+
+  it('adds the surface to the record the room already has, never a second one', async () => {
+    mock_getThings.mockResolvedValue([wan()]);
+    const r = await open('Kitchen');
+    await choose(r, 'Add to Kitchen', 'A finish', 'Wan White, Resene', 'Ceiling', 'Add');
+    expect(mock_createThing).not.toHaveBeenCalled();
+    expect(mock_updateThing).toHaveBeenCalledWith('w', { notes: 'Walls · Ceiling' });
+  });
+
+  it('opens the walkthrough for a new one, and for a fitting', async () => {
+    const r = await open('Laundry');
+    await choose(r, 'Add to Laundry', 'A finish', 'Flooring');
+    expect(sheet().start).toEqual({ room: 'Laundry', finish: 'Flooring' });
+    await choose(r, 'Add to Laundry', 'A fitting');
+    expect(sheet().start).toEqual({ room: 'Laundry', kind: 'fitting' });
   });
 });
 

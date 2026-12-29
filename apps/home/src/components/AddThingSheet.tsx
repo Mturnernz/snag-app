@@ -18,6 +18,9 @@ import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@s
 import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import { compressAndUpload, photoFileName, pickPhotos, takePhoto } from '@snag/app-core/lib/photoUpload';
 import { failureReason } from '@snag/app-core/lib/deadline';
+import {
+  finishTypeOf, FINISH_AREAS, isFinish, kindOfFinish, specOfFinish, type FinishType,
+} from '../lib/finishes';
 import { labelReadingEnabled } from '../lib/labelReading';
 import { readLabel, resolveLabelReading, uploadFile } from '@snag/app-core/lib/supabase';
 import {
@@ -77,6 +80,9 @@ type Step = 'photo' | 'room' | 'what' | 'details';
 /** One empty list for every render, so what is drawn from it is not rebuilt each time. */
 const NO_THINGS: Thing[] = [];
 
+/** The kinds offered here. A tap, a handle or a light is a fitting, which the other apps do not offer. */
+const KINDS: ThingKind[] = [...THING_KINDS, 'fitting'];
+
 const STEPS: Step[] = ['photo', 'room', 'what', 'details'];
 
 /** Where reading the photographed label has got to. Never blocks a step. */
@@ -97,7 +103,7 @@ interface Props {
   /** `<household_id>` — the storage folder the RLS policies read. */
   pathPrefix: string | null;
   /** Set when the + was pressed inside a room, or a ghost was tapped. */
-  start?: { room?: string | null; name?: string | null; kind?: ThingKind } | null;
+  start?: { room?: string | null; name?: string | null; kind?: ThingKind; finish?: FinishType } | null;
   /**
    * Creates a room tag and returns whether it worked. The moment somebody
    * notices the conservatory is missing is the moment they are trying to record
@@ -202,10 +208,11 @@ export default function AddThingSheet({
     usedWithTouched.current = false;
     setRoomFromPhoto(null);
     setName(start?.name ?? '');
-    setKind(start?.kind ?? 'appliance');
-    kindSaid.current = !!start?.kind;
+    setKind(start?.finish ? kindOfFinish(start.finish) : start?.kind ?? 'appliance');
+    kindSaid.current = !!start?.kind || !!start?.finish;
     guessOffered.current = false;
-    setNaming(false);
+    // Told it is a fitting, *What is it?* asks for its name and nothing else.
+    setNaming(start?.kind === 'fitting' && !start.name);
     setMake('');
     setModel('');
     setSerial('');
@@ -238,7 +245,7 @@ export default function AddThingSheet({
     // the way forward: Back still reaches them, so a room can be changed.
     const answered: Step[] = [];
     if (start && start.room !== undefined) answered.push('room');
-    if (start?.name) answered.push('what');
+    if (start?.name || start?.finish) answered.push('what');
     setSkipped(answered);
     setStep('photo');
   }, [visible, start]);
@@ -252,6 +259,10 @@ export default function AddThingSheet({
   const flow = STEPS.filter((one) => one === step || !skipped.includes(one));
   const index = flow.indexOf(step);
   const painting = kind === 'finish';
+  /** Paint, a tile, flooring: it went on a surface, and has no part, service or serial. */
+  const surfacing = isFinish({ kind });
+  const type = finishTypeOf({ kind, spec: start?.finish ? specOfFinish(start.finish) : {} });
+  const fitting = kind === 'fitting';
   const consuming = kind === 'consumable';
   /** What a consumable can be used with: everything recorded here that is not itself used up. */
   const usable = useMemo(
@@ -616,18 +627,21 @@ export default function AddThingSheet({
       const done = await onAdd({
         kind,
         room,
-        name: name.trim() || null,
+        // A paint nobody named is still a paint.
+        name: name.trim() || (surfacing ? type : null),
         photoPaths: path ? [path] : [],
         documentPaths: docPath ? [docPath] : [],
         make: make.trim() || null,
         model: model.trim() || null,
         // Both only ever arrive from the label. A paint has no serial, and
         // offering the row would invent one — the thing page's own rule.
-        serial: !painting && !consuming && serial.trim() ? serial.trim() : null,
+        serial: !surfacing && !consuming && serial.trim() ? serial.trim() : null,
         // A paint's sheen, tint and swatch; for anything else only the year
         // it was made, which the plate gives and nothing else here asks.
         spec: painting
           ? cleanSpec(spec)
+          : surfacing
+            ? cleanSpec(specOfFinish(type))
           : consuming
             ? cleanSpec({ size: spec.size ?? '' })
             : cleanSpec({ manufactured: spec.manufactured ?? '' }),
@@ -635,14 +649,14 @@ export default function AddThingSheet({
         // it with a part and a cycle. Neither carries the other's fields.
         // A pack is the thing that gets taken: it takes nothing and is never
         // serviced, and what it goes with is the link below instead.
-        consumables: painting || consuming ? [] : takesList,
-        serviceDays: painting || consuming ? null : serviceDays,
+        consumables: surfacing || consuming ? [] : takesList,
+        serviceDays: surfacing || consuming || fitting ? null : serviceDays,
         usedWith: consuming ? usedWith : undefined,
         // `notes` is one column doing two jobs, and the kind decides which. For
         // a paint it is the surface — the only thing telling two colours in one
         // room apart — so it is asked in those words. For everything else it is
         // free text.
-        notes: painting ? where.trim() || null : note.trim() || null,
+        notes: surfacing ? where.trim() || null : note.trim() || null,
       });
       if (done === false) return;
       if (reading.state === 'read' || reading.state === 'failed') {
@@ -705,7 +719,7 @@ export default function AddThingSheet({
         {step === 'photo' ? (
           <>
             <Text style={styles.question}>
-              {painting ? 'Photograph the tin lid' : 'Photograph the label'}
+              {painting ? 'Photograph the tin lid' : surfacing || fitting ? 'Take a photo' : 'Photograph the label'}
             </Text>
             <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
               {localUri ? (
@@ -725,7 +739,9 @@ export default function AddThingSheet({
                 >
                   <Icon name="camera-outline" size="lg" color={Colors.onPrimary} />
                   <Text style={styles.shootLabel}>
-                    {painting ? 'Take a photo of the tin lid' : 'Take a photo of the rating plate'}
+                    {painting
+                      ? 'Take a photo of the tin lid'
+                      : surfacing || fitting ? 'Take a photo of it, or its label' : 'Take a photo of the rating plate'}
                   </Text>
                 </Pressable>
               )}
@@ -765,7 +781,11 @@ export default function AddThingSheet({
                 </Pressable>
               </View>
               <Text style={styles.hint}>
-                {labelReadingEnabled()
+                {surfacing && !painting
+                  ? 'A photo of the box, the invoice or a sample shows the name and code.'
+                  : fitting
+                    ? 'A photo of the label or the box shows the brand and part number.'
+                  : labelReadingEnabled()
                   ? painting
                     ? 'The lid carries the colour code and the tint formula. It is read while you carry on.'
                     : 'The plate carries the make, model and serial. It is read while you carry on — no need to wait.'
@@ -966,17 +986,17 @@ export default function AddThingSheet({
                     style={styles.input}
                     value={name}
                     onChangeText={setName}
-                    placeholder={painting ? 'Half Spanish White' : 'Gas water heater'}
+                    placeholder={painting ? 'Half Spanish White' : fitting ? 'Kitchen tap' : 'Gas water heater'}
                     placeholderTextColor={Colors.textMuted}
                     maxLength={80}
                     autoFocus
                     accessibilityLabel={painting ? 'Which colour' : 'What is it'}
                   />
-                  {!painting ? (
+                  {!painting && start?.kind !== 'fitting' ? (
                     <>
                       <Text style={styles.hint}>And what sort of thing is it?</Text>
                       <View style={styles.chips}>
-                        {THING_KINDS.map((value) => (
+                        {KINDS.map((value) => (
                           <Chip
                             key={value}
                             label={THING_KIND_LABELS[value]}
@@ -997,7 +1017,7 @@ export default function AddThingSheet({
         {/* ── 4. anything else ────────────────────────────────────────── */}
         {step === 'details' ? (
           <>
-            <Text style={styles.question}>Anything else?</Text>
+            <Text style={styles.question}>{start?.finish ? 'Details' : 'Anything else?'}</Text>
             <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
               {localUri ? (
                 <View style={styles.previewRow}>
@@ -1033,25 +1053,36 @@ export default function AddThingSheet({
               ) : null}
 
               <View style={styles.fields}>
+                {start?.finish ? (
+                  <TextInput
+                    style={styles.input}
+                    value={name}
+                    onChangeText={setName}
+                    placeholder={painting ? 'Colour name' : `${type} name`}
+                    placeholderTextColor={Colors.textMuted}
+                    maxLength={80}
+                    accessibilityLabel={painting ? 'Colour name' : `${type} name`}
+                  />
+                ) : null}
                 <TextInput
                   style={styles.input}
                   value={make}
                   onChangeText={setMake}
-                  placeholder={painting || consuming ? 'Brand' : 'Make'}
+                  placeholder={surfacing || fitting || consuming ? 'Brand' : 'Make'}
                   placeholderTextColor={Colors.textMuted}
                   maxLength={80}
-                  accessibilityLabel={painting || consuming ? 'Brand' : 'Make'}
+                  accessibilityLabel={surfacing || fitting || consuming ? 'Brand' : 'Make'}
                 />
                 <TextInput
                   style={[styles.input, styles.inputMono]}
                   value={model}
                   onChangeText={setModel}
-                  placeholder={painting ? 'Colour code' : consuming ? 'Product' : 'Model'}
+                  placeholder={painting ? 'Colour code' : surfacing ? 'Colour or code' : consuming ? 'Product' : 'Model'}
                   placeholderTextColor={Colors.textMuted}
                   maxLength={80}
                   autoCorrect={false}
                   autoCapitalize={consuming ? 'sentences' : 'characters'}
-                  accessibilityLabel={painting ? 'Colour code' : consuming ? 'Product' : 'Model'}
+                  accessibilityLabel={painting ? 'Colour code' : surfacing ? 'Colour or code' : consuming ? 'Product' : 'Model'}
                 />
                 {consuming ? (
                   <TextInput
@@ -1067,7 +1098,7 @@ export default function AddThingSheet({
                 {/* Not asked for — the walkthrough never has — but when the
                     plate carried one it is shown in a box, so it is checked
                     and can be corrected rather than saved unseen. */}
-                {!painting && !consuming && (serial || (reading.state === 'read' && reading.filled.includes('serial'))) ? (
+                {!surfacing && !consuming && (serial || (reading.state === 'read' && reading.filled.includes('serial'))) ? (
                   <TextInput
                     style={[styles.input, styles.inputMono]}
                     value={serial}
@@ -1082,7 +1113,7 @@ export default function AddThingSheet({
                 ) : null}
                 {/* The same rule as the serial: only when the plate printed a
                     date of manufacture, and in a box so it is checked. */}
-                {!painting && !consuming && ((spec.manufactured ?? '') || (reading.state === 'read' && reading.filled.includes('year made'))) ? (
+                {!surfacing && !consuming && ((spec.manufactured ?? '') || (reading.state === 'read' && reading.filled.includes('year made'))) ? (
                   <TextInput
                     style={[styles.input, styles.inputMono]}
                     value={spec.manufactured ?? ''}
@@ -1110,7 +1141,7 @@ export default function AddThingSheet({
                 <LabelStatus reading={reading} />
               </View>
 
-              {painting ? (
+              {surfacing ? (
                 // A tin of paint takes nothing and is never serviced. What it
                 // has instead is a surface, and in a room with two paints that
                 // note is the only thing telling them apart.
@@ -1121,7 +1152,7 @@ export default function AddThingSheet({
                       style={styles.input}
                       value={where}
                       onChangeText={setWhere}
-                      placeholder="Main wall · windows · ceiling · trim"
+                      placeholder={painting ? 'Main wall, ceiling, trim' : FINISH_AREAS[type].slice(0, 3).join(', ')}
                       placeholderTextColor={Colors.textMuted}
                       maxLength={200}
                       accessibilityLabel="Where did it go"
@@ -1181,6 +1212,7 @@ export default function AddThingSheet({
                       {`${landed.current!.make}'s own website is being searched for the ${landed.current!.model}'s manual, parts and servicing. What can be checked will be on its page.`}
                     </Text>
                   ) : null}
+                  {fitting ? null : <>
                   <Text style={styles.question2}>Serviced how often?</Text>
                   <View style={styles.chips}>
                     <Chip label="Never" on={serviceDays === null} onPress={() => setServiceDays(null)} />
@@ -1202,6 +1234,7 @@ export default function AddThingSheet({
                       {`It goes on the list as a job every ${describeCycle(serviceDays)}.`}
                     </Text>
                   ) : null}
+                  </>}
                   <View style={styles.fields}>
                     <TextInput
                       style={[styles.input, styles.inputMulti]}

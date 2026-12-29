@@ -48,6 +48,7 @@ import WorkDoneSheet, { type WorkDone } from '../components/WorkDoneSheet';
 import {
   dayWords, historyOf, isWorkDone, itemPicture, itemsOf, ownerOf, roomPicture, roomTone, subjectsOf,
 } from '../lib/record';
+import { fieldWords } from '../lib/finishes';
 import { dueNow } from '../lib/upkeep';
 import { finishJob } from '../lib/dates';
 import { isVehicle } from '../lib/vehicles';
@@ -65,7 +66,7 @@ import { labelReadingEnabled } from '../lib/labelReading';
 import { copyToClipboard } from '@snag/app-core/lib/clipboard';
 import {
   CONSUMABLE_SPEC_FIELDS, FINISH_SPEC_FIELDS, RootStackParamList, SERVICE_CYCLES, Snag, Thing, ThingKind,
-  THING_KIND_FIELD_LABELS, HouseDocument,
+  HouseDocument,
 } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -1120,7 +1121,7 @@ export default function ThingDetailScreen() {
     );
   }
 
-  const words = THING_KIND_FIELD_LABELS[thing.kind];
+  const words = fieldWords(thing.kind);
   const isPaint = thing.kind === 'finish';
   // A paint's hex is not a box in the card: it is the swatch tile among the
   // photos and a line of text under them.

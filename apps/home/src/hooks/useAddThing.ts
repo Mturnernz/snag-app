@@ -5,13 +5,18 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { WHOLE_HOUSE, type ThingInput } from '@snag/supabase-queries';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
-import { createLocation, createThing, setThingUses } from '@snag/app-core/lib/supabase';
+import { createLocation, createThing, setThingUses, updateThing } from '@snag/app-core/lib/supabase';
 import { showAlert } from '@snag/app-core/lib/alert';
+import { finishInput, placeOf, withAreas, type Finish, type FinishType } from '../lib/finishes';
 import { fileServiceJob } from '../lib/serviceJob';
 import type { RootStackParamList, ThingKind } from '../types';
 
 /** Where the walkthrough opens: a room already chosen, or a ghost already named. */
-export type AddThingStart = { room?: string | null; name?: string | null; kind?: ThingKind } | null;
+export type AddThingStart = {
+  room?: string | null; name?: string | null; kind?: ThingKind;
+  /** A new paint, tile or flooring: its name is asked with its code, on the last step. */
+  finish?: FinishType;
+} | null;
 
 /**
  * Recording a thing, from whichever screen the + was pressed on.
@@ -105,6 +110,26 @@ export function useAddThing(onAdded: () => void | Promise<void>, showingRoom?: s
   }
 
   /**
+   * A finish already recorded, used in another room: a record there with the
+   * same name and code. In a room that has it already, the surfaces are added
+   * to that record, because a second one would be the same paint listed twice.
+   */
+  async function addFinish(finish: Finish, room: string | null, areas: string[]): Promise<boolean> {
+    const here = finish.records.find((one) => (one.room ?? null) === room);
+    if (!here) return add(finishInput(finish, room, areas));
+    const notes = withAreas(here.notes, areas);
+    try {
+      if (notes !== here.notes) await updateThing(here.id, { notes });
+      showToast(notes !== here.notes ? `Added to ${placeOf(here)}` : `Already recorded in ${placeOf(here)}`);
+      await onAdded();
+      return true;
+    } catch (err: any) {
+      showAlert("Couldn't add that", err?.message ?? 'Please try again.');
+      return false;
+    }
+  }
+
+  /**
    * A reading that landed after *Add it* is waiting on the thing's page. Said
    * once while the app is open, and the screen re-read so its *Label to check*
    * marker appears. Still no notifications: nothing is said once it is closed.
@@ -126,6 +151,7 @@ export function useAddThing(onAdded: () => void | Promise<void>, showingRoom?: s
   return {
     open,
     addRoom,
+    addFinish,
     /** Spread onto `<AddThingSheet>`. */
     sheet: {
       visible,

@@ -138,14 +138,19 @@ export function itemPicture(thing: Pick<Thing, 'kind' | 'name' | 'spec' | 'photo
   const found = thing.kind === 'finish' || thing.kind === 'consumable'
     ? undefined
     : ITEM_DRAWINGS.find(([words]) => words.test(thing.name ?? ''))?.[1];
-  const name = found ?? (thing.kind === 'tile' ? 'tile' : undefined);
+  // A tile is drawn; the other finishes of its kind (lib/finishes.ts) are not tiles.
+  const other = thing.kind === 'tile' ? thing.spec?.finish : undefined;
+  const name = other ? undefined : found ?? (thing.kind === 'tile' ? 'tile' : undefined);
   return {
     // A tin of paint is known by its colour before the photo of its lid.
     path: colour ? null : thing.photoPaths[0] ?? null,
     drawing: name ? { name } : null,
     colour,
     colourName: null,
-    icon: KIND_ICONS[thing.kind],
+    icon: other === 'Wallpaper' || other === 'Stain' ? 'paint'
+      : thing.kind === 'fitting' && !/\b(light|lamp|bulb|downlight)/i.test(thing.name ?? '')
+        ? (/\b(tap|mixer|shower|spout)/i.test(thing.name ?? '') ? 'drop' : 'wrench')
+        : KIND_ICONS[thing.kind],
   };
 }
 

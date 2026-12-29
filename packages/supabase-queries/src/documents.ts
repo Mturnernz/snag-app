@@ -13,6 +13,7 @@ import { asError, documentName, thingHeadline, thingsUsedFor, unwrap } from './i
 type SupabaseClient = TypedSupabaseClient<any, any, any>;
 type Row = Record<string, any>;
 
+const INBOX_DOMAIN = 'bills.snaghq.co.nz';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 // ---------------------------------------------------------------- reads and writes
@@ -126,6 +127,23 @@ export async function deleteDocument(client: SupabaseClient, documentId: string)
   const { data, error } = await client.rpc('delete_document', { p_document_id: documentId });
   if (error) throw asError(error, "Couldn't delete that document");
   return (data as string[] | null) ?? [];
+}
+
+/**
+ * This home's address for documents, made the first time anybody asks. It is on
+ * the domain a project's bills go to, and `inbound-bill` tells the two apart.
+ */
+export async function getDocumentInboxAddress(client: SupabaseClient, propertyId: string): Promise<string> {
+  const { data, error } = await client.rpc('document_inbox_token', { p_property_id: propertyId });
+  if (error) throw asError(error, "Couldn't get the address");
+  return `${data as string}@${INBOX_DOMAIN}`;
+}
+
+/** A new address; the old one stops working. */
+export async function rotateDocumentInbox(client: SupabaseClient, propertyId: string): Promise<string> {
+  const { data, error } = await client.rpc('rotate_document_inbox', { p_property_id: propertyId });
+  if (error) throw asError(error, "Couldn't change the address");
+  return `${data as string}@${INBOX_DOMAIN}`;
 }
 
 // ---------------------------------------------------------------- reading one

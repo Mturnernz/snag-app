@@ -9,23 +9,23 @@ import {
 import { Text } from '@snag/app-core/components/Text';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 
 import {
-  dayKey, describeCycle, marksOn, monthGrid, placeTitle, scheduleMarks, snagHeadline,
+  dayKey, describeCycle, marksOn, monthGrid, scheduleMarks, snagHeadline,
   SCHEDULE_KIND_LABELS, type ScheduleKind, type ScheduleMark,
 } from '@snag/supabase-queries';
-import EmptyState from '@snag/app-core/components/EmptyState';
-import HomePickerSheet from '@snag/app-core/components/HomePickerSheet';
 import Icon from '@snag/app-core/components/Icon';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import ScreenHeader from '@snag/app-core/components/ScreenHeader';
+import { Colors, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
-import { useDockClearance } from '@snag/app-core/navigation/Dock';
 import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
 import { getSnags } from '@snag/app-core/lib/supabase';
 import { openUrl } from '@snag/app-core/lib/openUrl';
 import { seam } from '@snag/integrations';
 import { RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
+import { GUTTER, HomeChips, LinkButton, Section } from '../components/RecordParts';
+import { useVehicles } from '../hooks/useVehicles';
+import { vehicleJobTitle } from '../lib/vehicles';
 import { Project, RootStackParamList, Snag } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -50,10 +50,11 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
  * notifications and there deliberately never will be. A calendar that could
  * remind you would be the first thing in this app that talks to you unasked.
  *
- * **The home being shown, with the same picker as the other tabs.** It read
+ * **The home being shown, with the same chips as the other pages.** It read
  * every place at once, on the argument that a date does not belong to a house.
  * A home is a household now — the bach is its own — and by the owner's
- * decision the calendar follows the home the List and House tabs are showing.
+ * decision the calendar follows the home being shown. A boat's, car's or
+ * caravan's dates are with the home it is kept at, under its own name.
  *
  * Three things about the month:
  *
@@ -160,13 +161,12 @@ const MONTHS = [
 
 
 export default function ScheduleScreen() {
-  const clearance = useDockClearance();
   const navigation = useNavigation<Nav>();
-  const insets = useEdgeInsets();
-  const { properties, activeProperty } = useHousehold();
+  const { activeProperty } = useHousehold();
+  const { vehicles } = useVehicles();
+  const titleOf = (job: Snag) => vehicleJobTitle(job, vehicles) ?? snagHeadline(job);
   // A renovation's dates, once Home and Projects are joined.
   const calendar = seam('calendar');
-  const [placesOpen, setPlacesOpen] = useState(false);
 
   const today = useMemo(() => new Date(), []);
   const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
@@ -281,50 +281,11 @@ export default function ScheduleScreen() {
     setSelected(null);
   }
 
-  const placeName = placeTitle(activeProperty, properties);
-
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => navigation.goBack()}
-          style={styles.back}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Icon name="chevron-back" size={26} color={Colors.primary} />
-        </Pressable>
-        <Pressable
-          onPress={() => properties.length > 1 && setPlacesOpen(true)}
-          disabled={properties.length < 2}
-          style={styles.place}
-          accessibilityRole={properties.length > 1 ? 'button' : undefined}
-        >
-          <Text style={styles.title}>{placeName}</Text>
-          {properties.length > 1 ? (
-            <Icon name="chevron-down" size="sm" color={Colors.textMuted} />
-          ) : null}
-        </Pressable>
-
-        {/* Only offered when you are not already there — a button that does
-            nothing is a button you have to test to find that out. */}
-        {!thisMonth || selected !== todayKey ? (
-          <Pressable
-            onPress={() => {
-              setCursor(new Date(today.getFullYear(), today.getMonth(), 1));
-              setSelected(todayKey);
-            }}
-            style={styles.todayBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Back to this month"
-          >
-            <Text style={styles.todayLabel}>Today</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
+    <View style={styles.container}>
+      <ScreenHeader title="Calendar" onBack={() => navigation.goBack()} />
       <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: Math.max(clearance, Spacing.xxxl) + Spacing.lg }]}
+        contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -336,6 +297,7 @@ export default function ScheduleScreen() {
           />
         }
       >
+        <HomeChips flush homesOnly />
         <View style={styles.monthRow}>
           <Pressable
             onPress={() => step(-1)}
@@ -428,25 +390,26 @@ export default function ScheduleScreen() {
           ))}
         </View>
 
-        <View style={styles.dayHead}>
-          <Text style={styles.dayTitle}>
-            {selected
-              ? describeDay(selected, todayKey)
-              : `All of ${MONTHS[monthOf]}`}
-          </Text>
-          <View style={styles.dayRule} />
-        </View>
-
-        {listed.length === 0 ? (
-          loading ? null : (
-            <EmptyState
-              icon="calendar-outline"
-              title={selected ? 'Nothing on this day' : `Nothing in ${MONTHS[monthOf]}`}
-              message="Service dates show here when they are due, and when they were last done."
+        <Section
+          title={selected ? describeDay(selected, todayKey) : `All of ${MONTHS[monthOf]}`}
+          // Only when somebody has left it: a button that does nothing has to be tried to find that out.
+          action={!thisMonth || selected !== todayKey ? (
+            <LinkButton
+              label="Today"
+              accessibilityLabel="Back to this month"
+              onPress={() => {
+                setCursor(new Date(today.getFullYear(), today.getMonth(), 1));
+                setSelected(todayKey);
+              }}
             />
-          )
-        ) : (
-          listed.map((mark, i) => (
+          ) : null}
+        >
+          {listed.length === 0 && !loading ? (
+            <Text style={styles.words}>
+              {selected ? 'Nothing on this day.' : `Nothing in ${MONTHS[monthOf]}.`}
+            </Text>
+          ) : null}
+          {listed.map((mark, i) => (
             <Pressable
               key={`${mark.snag?.id ?? mark.project?.id}-${mark.kind}-${i}`}
               onPress={() =>
@@ -458,40 +421,30 @@ export default function ScheduleScreen() {
               }
               style={styles.row}
               accessibilityRole="button"
-              accessibilityLabel={
-                mark.snag ? snagHeadline(mark.snag) : mark.project?.name ?? 'Project'
-              }
+              accessibilityLabel={mark.snag ? titleOf(mark.snag) : mark.project?.name ?? 'Project'}
             >
-              <View
-                style={[styles.rowDot, dotStyle(mark, todayKey)]}
-              />
+              <View style={[styles.rowDot, dotStyle(mark, todayKey)]} />
               <View style={styles.rowBody}>
                 <Text style={styles.rowTitle} numberOfLines={2}>
-                  {mark.snag ? snagHeadline(mark.snag) : mark.project?.name}
+                  {mark.snag ? titleOf(mark.snag) : mark.project?.name}
                 </Text>
                 <Text style={styles.rowMeta}>
-                  {/* The date leads when the list is a whole month; on one day
-                      it is the heading and repeating it on every row is noise. */}
-                  {selected ? '' : `${shortDay(mark.day)} · `}
-                  {/* A project's row says which of its three dates this is —
-                      "Started", "Finished", "Aiming to finish" — because they
-                      are three different claims and one word for all of them
-                      would be the tab inventing a state. */}
-                  {mark.note ?? SCHEDULE_KIND_LABELS[mark.kind]}
-                  {mark.snag?.room ? ` · ${mark.snag.room}` : ''}
-                  {/* Said the way the snag says it — "every 6 months", never
-                      "180 days". `describeCycle` is shared with triage so the
-                      two cannot word the same arrangement differently. */}
-                  {mark.snag?.repeatDays ? ` · every ${describeCycle(mark.snag.repeatDays)}` : ''}
+                  {/* The date is only on a row when the list is a whole month. A
+                      project says which of its three dates this is. */}
+                  {[
+                    selected ? null : shortDay(mark.day),
+                    mark.note ?? SCHEDULE_KIND_LABELS[mark.kind],
+                    mark.snag?.room,
+                    mark.snag?.repeatDays ? `every ${describeCycle(mark.snag.repeatDays)}` : null,
+                  ].filter(Boolean).join(', ')}
                 </Text>
               </View>
-              <Icon name="chevron-forward" size="sm" color={Colors.textMuted} />
+              <Icon name="chevron-forward" size="sm" color={Colors.chevron} />
             </Pressable>
-          ))
-        )}
+          ))}
+        </Section>
       </ScrollView>
 
-      <HomePickerSheet visible={placesOpen} onClose={() => setPlacesOpen(false)} />
     </View>
   );
 }
@@ -521,100 +474,33 @@ function describeDay(day: string, todayKey: string): string {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.sm,
-    paddingRight: Spacing.lg,
-    paddingTop: Spacing.md,
-    gap: Spacing.sm,
-  },
-  back: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-  place: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, minWidth: 0 },
-  // V2: the iOS large title, the same on every tab. It keeps its height while
-  // empty, before the places load, so the header does not jump when they do.
-  title: {
-    fontSize: Typography.largeTitle, lineHeight: 41, minHeight: 41, fontWeight: Typography.bold,
-    color: Colors.textPrimary, letterSpacing: -0.4,
-  },
-  todayBtn: {
-    minHeight: MIN_TOUCH_TARGET - Spacing.md,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.md,
-    borderRadius: Radius.button,
-    backgroundColor: Colors.sunken,
-  },
-  todayLabel: { fontSize: Typography.sm, fontWeight: Typography.semibold, color: Colors.textSecondary },
-  scroll: { padding: Spacing.lg, gap: Spacing.sm, paddingBottom: Spacing.xxxl },
-  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  arrow: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  month: { fontSize: Typography.lg, fontWeight: Typography.bold, color: Colors.textPrimary },
+  scroll: { paddingHorizontal: GUTTER, paddingBottom: 48 },
+  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  arrow: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
+  month: { fontSize: 21, lineHeight: 27, fontWeight: Typography.bold, color: Colors.textPrimary },
   weekdays: { flexDirection: 'row' },
-  weekday: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: Typography.xs,
-    fontWeight: Typography.semibold,
-    letterSpacing: 0.6,
-    color: Colors.textMuted,
-  },
+  weekday: { flex: 1, textAlign: 'center', fontSize: 14, lineHeight: 19, color: Colors.textMuted },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  // A seventh of the row, so the grid divides exactly at any width. The tap
-  // target is the cell; the circle inside it is what gets the fill, the same
-  // arrangement the chip rails use.
-  cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: Spacing.xs },
-  day: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  // A seventh of the row, so the grid divides exactly at any width. The tap is
+  // the cell; the circle inside it is what gets the fill.
+  cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4 },
+  day: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   dayOn: { backgroundColor: Colors.selected },
-  dayToday: { backgroundColor: Colors.sunken },
-  dayNumber: { fontSize: Typography.sm, color: Colors.textPrimary },
+  dayToday: { backgroundColor: Colors.primaryLight },
+  dayNumber: { fontSize: 16, lineHeight: 20, color: Colors.textPrimary },
   // Still drawn, still tappable: the fortnight either side of a month change is
   // when "is anything landing that weekend" gets asked.
   dayNumberOutside: { color: Colors.textMuted, opacity: 0.5 },
   dayNumberOn: { color: Colors.white, fontWeight: Typography.semibold },
   dots: { flexDirection: 'row', gap: 2, height: 6, marginTop: 2 },
   dot: { width: 5, height: 5, borderRadius: 3 },
-  legend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.md,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xs,
-  },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  legendLabel: { fontSize: Typography.xs, color: Colors.textMuted },
-  dayHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingTop: Spacing.sm },
-  dayTitle: {
-    fontSize: Typography.body,
-    fontWeight: Typography.semibold,
-    letterSpacing: -0.2,
-    color: Colors.textMuted,
-  },
-  dayRule: { flex: 1, height: 1, backgroundColor: Colors.border },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    minHeight: MIN_TOUCH_TARGET,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    // V2: white on plaster is the card; no outline.
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
-  },
-  rowDot: { width: 8, height: 8, borderRadius: 4 },
-  rowBody: { flex: 1, minWidth: 0, gap: 2 },
-  rowTitle: { fontSize: Typography.base, color: Colors.textPrimary },
-  rowMeta: { fontSize: Typography.sm, color: Colors.textMuted },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, paddingTop: Spacing.sm },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendLabel: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
+  words: { fontSize: 16, lineHeight: 22, color: Colors.textMuted },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 60, paddingVertical: 8 },
+  rowDot: { width: 9, height: 9, borderRadius: 5 },
+  rowBody: { flex: 1, minWidth: 0 },
+  rowTitle: { fontSize: 17, lineHeight: 23, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  rowMeta: { fontSize: 15, lineHeight: 20, color: Colors.textMuted },
 });

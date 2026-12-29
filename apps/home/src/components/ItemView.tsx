@@ -1,17 +1,18 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import {
-  dayKey, describeCycle, formatExactDate, formatMoney,
+  dayKey, describeCycle, formatExactDate, thingHeadline,
 } from '@snag/supabase-queries';
 import { Text } from '@snag/app-core/components/Text';
 import { Colors, Fonts, Typography } from '@snag/app-core/constants/theme';
 
 import {
-  dateWords, dayWords, roomPicture, roomTone, type HistoryEntry,
+  dayWords, itemPicture, roomPicture, roomTone, type HistoryEntry,
 } from '../lib/record';
 import { dueNow } from '../lib/upkeep';
 import type { HouseDocument, Snag, Thing } from '../types';
+import HistoryStrip from './HistoryStrip';
 import { iconPicture, LinkButton, OutlineButton, RecordRow, Section, SolidButton } from './RecordParts';
 
 /** The panel somebody opens an item for: the maker, the model in large type, and Copy. */
@@ -60,11 +61,13 @@ export function ServicePanel({ job, tone, onDone }: { job: Snag; tone: string; o
 
 /** Everything under an item's name that is only read: each part shown when there is something in it. */
 export default function ItemView({
-  thing, things, roomUrl, service, cover, history, labelFacts, onCopy, onRoom, onDocument, onCart,
+  thing, things, vehicle, roomUrl, service, cover, history, labelFacts, onCopy, onRoom, onDocument, onCart,
 }: {
   thing: Thing;
   /** The place's, for the room's picture. */
   things: Thing[];
+  /** The boat, car or caravan it is a part of, shown where its room would be. */
+  vehicle?: Thing | null;
   roomUrl?: string | null;
   service: Snag | null;
   cover: { endsOn: string; document: HouseDocument | null } | null;
@@ -81,12 +84,12 @@ export default function ItemView({
   const place = thing.room ?? 'Whole house';
   return (
     <>
-      <Section title="Room" first={!due && !!(thing.make || thing.model)}>
+      <Section title={vehicle ? 'Part of' : 'Room'} first={!due && !!(thing.make || thing.model)}>
         <RecordRow
-          picture={thing.room ? roomPicture(thing.room, things) : iconPicture('house')}
+          picture={vehicle ? itemPicture(vehicle) : thing.room ? roomPicture(thing.room, things) : iconPicture('house')}
           url={roomUrl}
-          title={place}
-          accessibilityLabel={`Open ${place}`}
+          title={vehicle ? thingHeadline(vehicle) : place}
+          accessibilityLabel={`Open ${vehicle ? thingHeadline(vehicle) : place}`}
           onPress={onRoom}
         />
       </Section>
@@ -155,37 +158,7 @@ export default function ItemView({
       ) : null}
       {history.length > 0 ? (
         <Section title="History">
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.strip}
-            contentContainerStyle={styles.stripRow}
-          >
-            {history.map((one) => {
-              const body = (
-                <>
-                  <Text style={styles.title} numberOfLines={2}>{one.title}</Text>
-                  <Text style={styles.small}>{dateWords(one.when)}</Text>
-                  {one.by || one.amount !== null ? (
-                    <Text style={styles.by} numberOfLines={2}>
-                      {[one.by, one.amount === null ? null : formatMoney(one.amount)].filter(Boolean).join(', ')}
-                    </Text>
-                  ) : null}
-                </>
-              );
-              return one.documentId ? (
-                <Pressable
-                  key={one.key}
-                  onPress={() => onDocument(one.documentId!)}
-                  style={styles.event}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${one.title}, ${dateWords(one.when)}`}
-                >
-                  {body}
-                </Pressable>
-              ) : <View key={one.key} style={styles.event}>{body}</View>;
-            })}
-          </ScrollView>
+          <HistoryStrip history={history} onDocument={onDocument} />
         </Section>
       ) : null}
     </>
@@ -206,12 +179,4 @@ const styles = StyleSheet.create({
   serviceButton: { marginTop: 12 },
   words: { fontSize: 16, lineHeight: 23, color: Colors.textPrimary },
   fact: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 32 },
-  strip: { marginHorizontal: -20 },
-  stripRow: { gap: 12, paddingHorizontal: 20, paddingTop: 4 },
-  event: {
-    width: 214, minHeight: 96, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: Colors.hairline,
-  },
-  by: { fontSize: 15, lineHeight: 20, color: Colors.textPrimary, marginTop: 6 },
-  title: { fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
-  small: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
 });

@@ -32,6 +32,11 @@
 //   (`reread-bill`) or types the rest. A card that silently never appeared
 //   would be the worst answer.
 //
+// **A home has an address of its own too**, on the same domain
+// (`home.document_inbox_token`). A token no project has is looked up there, and
+// what was attached is saved as documents under *To sort* in Snag Home, each
+// read on its own by `read-document`'s reader. The sender rule is the same.
+//
 // Secrets: RESEND_INBOUND_API_KEY (a full-access Resend key — reading received
 // mail needs one),
 // RESEND_WEBHOOK_SECRET (the webhook's `whsec_…`), GEMINI_API_KEY (shared with
@@ -44,7 +49,11 @@ import {
   billAttachments, bytesToBase64, cardFromEmail, cardsFromReadings, emailAddress, inboxToken, nothingPapers,
   storedPath, stripHtml, verifyWebhook, type AttachmentMeta, type PaperCard, type StoredPaper,
 } from './bill.ts';
+import { emailedDocument } from './documents.ts';
 import { readPapers, type PaperFile } from './read.ts';
+import { askDocument } from '../read-document/ask.ts';
+import { documentRequest } from '../read-document/document.ts';
+import { modelsToTry } from '../read-label/gemini.ts';
 
 const BUCKET = 'home-photos';
 const RESEND_API = 'https://api.resend.com';
@@ -106,64 +115,21 @@ async function file(data: Json): Promise<void> {
   const { data: rows, error: inboxError } = await db.rpc('inbox_for', { p_token: token, p_from: sender });
   if (inboxError) throw inboxError;
   const inbox = Array.isArray(rows) ? rows[0] : null;
-  if (!inbox) {
-    console.warn(`inbound-bill: ${emailId} — no project has that address`);
-    return;
-  }
+  if (!inbox) return fileDocuments(db, data, emailId, token, sender);
   if (!inbox.sender_id) {
     // Not somebody on this place. Logged, never filed.
     console.warn(`inbound-bill: ${emailId} — sender is not on project ${inbox.project_id}`);
     return;
   }
 
-  // Its own name, so it cannot be confused with a sending-only key another
-  // function holds: reading received mail needs a full-access key.
-  const apiKey = Deno.env.get('RESEND_INBOUND_API_KEY');
-  if (!apiKey) throw new Error('RESEND_INBOUND_API_KEY is not set');
-  const email = await resend(apiKey, `/emails/receiving/${emailId}`);
-  const listed = await resend(apiKey, `/emails/receiving/${emailId}/attachments`);
-  const metas: (AttachmentMeta & { download_url?: string })[] = Array.isArray(listed?.data) ? listed.data : [];
-
-  const stored: StoredPaper[] = [];
-  const forModel: PaperFile[] = [];
-  for (const [index, meta] of billAttachments(metas).entries()) {
-    const url = (meta as { download_url?: string }).download_url;
-    if (!url) continue;
-    const got = await fetch(url);
-    if (!got.ok) {
-      console.warn(`inbound-bill: ${emailId} — attachment ${meta.id} answered ${got.status}`);
-      continue;
-    }
-    const bytes = new Uint8Array(await got.arrayBuffer());
-    // `<ms>-<n>-` is the prefix `documentName` strips, so the card shows the
-    // file's own name.
-    const path = storedPath(inbox.household_id, meta, `${Date.now()}-${index}${Math.round(Math.random() * 1e5)}`);
-    const { error: uploadError } = await db.storage.from(BUCKET).upload(path, bytes, {
-      contentType: meta.content_type ?? undefined,
-      upsert: false,
-    });
-    if (uploadError) {
-      console.warn(`inbound-bill: ${emailId} — could not store ${meta.id}:`, uploadError.message);
-      continue;
-    }
-    stored.push({ path, isPdf: meta.content_type === 'application/pdf' });
-    forModel.push({
-      mimeType: meta.content_type!,
-      base64: bytesToBase64(bytes),
-      name: meta.filename ?? (meta.content_type === 'application/pdf' ? 'a PDF' : 'a photo'),
-    });
-  }
+  const { email, stored, forModel } = await openEmail(db, emailId, inbox.household_id);
 
   // Who "you" are, so a subcontractor's bill made out to the builder is told
   // from one made out to the household. Never fatal: without it every paper is
   // simply taken as the household's, which is what it always was.
   const { data: people } = await db.rpc('project_people', { p_project_id: inbox.project_id });
 
-  const words = {
-    from: email?.from ?? data.from ?? null,
-    subject: email?.subject ?? data.subject ?? null,
-    text: email?.text ?? stripHtml(email?.html),
-  };
+  const words = wordsOf(email, data);
   const read = await readPapers(
     forModel, words, Array.isArray(people) ? people : [], MODEL_BUDGET_MS, `inbound-bill: ${emailId}`,
   );
@@ -217,6 +183,117 @@ async function file(data: Json): Promise<void> {
       + (read.busy ? ' (some papers unread: models busy)' : '')
       + (read.notSetUp ? ' (unread: GEMINI_API_KEY missing or refused)' : ''),
   );
+}
+
+/** What the email says of itself. The event's own copy stands in for what the email lacks. */
+function wordsOf(email: Json, data: Json) {
+  return {
+    from: email?.from ?? data.from ?? null,
+    subject: email?.subject ?? data.subject ?? null,
+    text: email?.text ?? stripHtml(email?.html),
+  };
+}
+
+/** The email, and its papers stored in that household's folder. */
+async function openEmail(db: Json, emailId: string, householdId: string) {
+  // Its own name, so it cannot be confused with a sending-only key another
+  // function holds: reading received mail needs a full-access key.
+  const apiKey = Deno.env.get('RESEND_INBOUND_API_KEY');
+  if (!apiKey) throw new Error('RESEND_INBOUND_API_KEY is not set');
+  const email = await resend(apiKey, `/emails/receiving/${emailId}`);
+  const listed = await resend(apiKey, `/emails/receiving/${emailId}/attachments`);
+  const metas: (AttachmentMeta & { download_url?: string })[] = Array.isArray(listed?.data) ? listed.data : [];
+
+  const stored: StoredPaper[] = [];
+  const forModel: PaperFile[] = [];
+  for (const [index, meta] of billAttachments(metas).entries()) {
+    const url = (meta as { download_url?: string }).download_url;
+    if (!url) continue;
+    const got = await fetch(url);
+    if (!got.ok) {
+      console.warn(`inbound-bill: ${emailId} — attachment ${meta.id} answered ${got.status}`);
+      continue;
+    }
+    const bytes = new Uint8Array(await got.arrayBuffer());
+    // `<ms>-<n>-` is the prefix `documentName` strips, so the card shows the
+    // file's own name.
+    const path = storedPath(householdId, meta, `${Date.now()}-${index}${Math.round(Math.random() * 1e5)}`);
+    const { error: uploadError } = await db.storage.from(BUCKET).upload(path, bytes, {
+      contentType: meta.content_type ?? undefined,
+      upsert: false,
+    });
+    if (uploadError) {
+      console.warn(`inbound-bill: ${emailId} — could not store ${meta.id}:`, uploadError.message);
+      continue;
+    }
+    stored.push({ path, isPdf: meta.content_type === 'application/pdf' });
+    forModel.push({
+      mimeType: meta.content_type!,
+      base64: bytesToBase64(bytes),
+      name: meta.filename ?? (meta.content_type === 'application/pdf' ? 'a PDF' : 'a photo'),
+    });
+  }
+  return { email, stored, forModel, attached: metas.length };
+}
+
+/** An email to a home's own address: a document per attachment, waiting under *To sort*. */
+async function fileDocuments(db: Json, data: Json, emailId: string, token: string, sender: string): Promise<void> {
+  const { data: rows, error: inboxError } = await db.rpc('document_inbox_for', { p_token: token, p_from: sender });
+  if (inboxError) throw inboxError;
+  const inbox = Array.isArray(rows) ? rows[0] : null;
+  if (!inbox || !inbox.sender_id) {
+    console.warn(`inbound-bill: ${emailId} — ${inbox ? `sender is not on home ${inbox.property_id}` : 'no project or home has that address'}`);
+    return;
+  }
+  if (inbox.room_today < 1) {
+    console.warn(`inbound-bill: ${emailId} — home ${inbox.property_id} has had today's documents`);
+    return;
+  }
+
+  const { email, stored, forModel, attached } = await openEmail(db, emailId, inbox.household_id);
+  const words = wordsOf(email, data);
+  const text = [words.subject && `Subject: ${words.subject}`, words.text].filter(Boolean).join('\n').slice(0, 8000);
+  const key = Deno.env.get('GEMINI_API_KEY');
+  const read = async (pages: PaperFile[]) => {
+    if (!key) return null;
+    const answer = await askDocument(key, documentRequest(pages, text), {
+      budgetMs: MODEL_BUDGET_MS,
+      models: modelsToTry(Deno.env.get('GEMINI_MODEL'), Deno.env.get('GEMINI_FALLBACK_MODEL')),
+      log: `inbound-bill: ${emailId}`,
+    });
+    return answer.ok ? answer.reading : null;
+  };
+
+  // Attachments that could not be fetched are not an email of nothing but words.
+  const files: (StoredPaper | null)[] = stored.length > 0 ? stored : attached > 0 ? [] : [null];
+  const saved = await Promise.all(files.map(async (file, part) => {
+    const paper = file ? forModel[part] : null;
+    const document = emailedDocument(await read(paper ? [paper] : []), {
+      fileName: paper?.name ?? null, subject: words.subject, text: words.text, attached: !!file,
+    });
+    // Nothing attached and nothing said.
+    if (!file && !document.notes) return false;
+    const { data: id, error } = await db.rpc('file_emailed_document', {
+      p_property_id: inbox.property_id,
+      p_sender_id: inbox.sender_id,
+      p_source_ref: emailId,
+      p_source_part: part,
+      p_name: document.name,
+      p_kind: document.kind,
+      p_from_name: document.fromName,
+      p_dated: document.dated,
+      p_amount: document.amount,
+      p_ends_on: document.endsOn,
+      p_notes: document.notes,
+      p_photo_paths: file && !file.isPdf ? [file.path] : [],
+      p_document_paths: file?.isPdf ? [file.path] : [],
+    });
+    if (error) console.error(`inbound-bill: ${emailId} part ${part} — not saved:`, error.message);
+    // Sent twice, or over the day's limit: nothing points at the file just stored.
+    if (!id && file) await db.storage.from(BUCKET).remove([file.path]);
+    return !!id;
+  }));
+  console.log(`inbound-bill: ${emailId} — ${saved.filter(Boolean).length} document(s) on home ${inbox.property_id}`);
 }
 
 async function resend(apiKey: string, path: string): Promise<Json> {

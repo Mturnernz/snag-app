@@ -4,7 +4,7 @@ export * from '@snag/shared-types';
 
 /** This app's own screens. Declared here, not shared: no app may name another's. */
 export type RootStackParamList = {
-  Main: undefined;
+  Main: { screen: keyof MainTabParamList } | undefined;
   /** A thing's spec sheet. */
   ThingDetail: { thingId: string };
   /** One room of the house record. `null` is Whole house. */

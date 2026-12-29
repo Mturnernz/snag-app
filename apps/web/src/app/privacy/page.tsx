@@ -102,13 +102,13 @@ export default function PrivacyPage() {
             <li>Supabase stores the data and the files, and signs you in (Sydney, Australia).</li>
             <li>Netlify serves the apps and this site.</li>
             <li>
-              Resend sends Snag&apos;s emails, and receives bills you forward to a project&apos;s
-              address (Japan).
+              Resend sends Snag&apos;s emails, and receives bills and documents you
+              forward to a project&apos;s or a home&apos;s address (Japan).
             </li>
             <li>
               Google&apos;s Gemini reads a photo of a label or a paint tin when you photograph one
               while adding something to the house record, reads a document you add in Snag Home, and
-              reads bills emailed to a project, so the details can be filled in for you
+              reads bills and documents emailed in, so the details can be filled in for you
               to check. When a label gives a make and model, Gemini also searches the maker&apos;s website for its manual and parts — it is sent
               the make and model, not the photo.
             </li>

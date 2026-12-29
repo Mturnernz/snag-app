@@ -16,7 +16,8 @@ import { useDock } from '@snag/app-core/navigation/Dock';
  * No +: each page's Add button is on the page. It goes while the keyboard is up.
  */
 export default function RecordBar({ state, descriptors, navigation, onShutOffs }: BottomTabBarProps & {
-  onShutOffs: () => void;
+  /** Absent for a boat, car or caravan, which has none. */
+  onShutOffs?: () => void;
 }) {
   const dock = useDock();
   const keyboard = useKeyboardInset();
@@ -47,10 +48,12 @@ export default function RecordBar({ state, descriptors, navigation, onShutOffs }
           );
         })}
       </View>
-      <Pressable onPress={onShutOffs} style={styles.shut} accessibilityRole="button" accessibilityLabel="Shut-offs">
-        <Icon name="bolt" size={23} color={Colors.white} />
-        <Text style={[styles.label, { color: Colors.white }]} numberOfLines={1}>Shut-offs</Text>
-      </Pressable>
+      {onShutOffs ? (
+        <Pressable onPress={onShutOffs} style={styles.shut} accessibilityRole="button" accessibilityLabel="Shut-offs">
+          <Icon name="bolt" size={23} color={Colors.white} />
+          <Text style={[styles.label, { color: Colors.white }]} numberOfLines={1}>Shut-offs</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

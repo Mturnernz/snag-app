@@ -5,23 +5,19 @@ import {
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { dayKey, dueState, formatDayFirst, snagHeadline } from '@snag/supabase-queries';
+import { dayKey, formatExactDate, snagHeadline } from '@snag/supabase-queries';
 import { jobUrl } from '@snag/integrations/links';
-import Button from '@snag/app-core/components/Button';
 import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
-import DueBadge from '@snag/app-core/components/DueBadge';
 import EditSnagSheet from '@snag/app-core/components/EditSnagSheet';
 import EmptyState from '@snag/app-core/components/EmptyState';
-import { AddRow, Group, Row, SectionTitle } from '@snag/app-core/components/Grouped';
 import Icon from '@snag/app-core/components/Icon';
 import JobNotes from '@snag/app-core/components/JobNotes';
 import LinkAssetsSheet from '@snag/app-core/components/LinkAssetsSheet';
 import RepeatSheet from '@snag/app-core/components/RepeatSheet';
 import ScreenHeader from '@snag/app-core/components/ScreenHeader';
 import Sheet from '@snag/app-core/components/Sheet';
-import StickyActionBar from '@snag/app-core/components/StickyActionBar';
 import { Text } from '@snag/app-core/components/Text';
-import { Colors, MIN_TOUCH_TARGET, Radius, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
 import { useCreateRoom } from '@snag/app-core/hooks/useCreateRoom';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useJobPhotos } from '@snag/app-core/hooks/useJobPhotos';
@@ -29,12 +25,15 @@ import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { showAlert } from '@snag/app-core/lib/alert';
 import { openUrl } from '@snag/app-core/lib/openUrl';
-import { relativeDay } from '@snag/app-core/lib/relativeDay';
 import {
   deleteSnag, deleteStoredFiles, getComments, getSnag, getThings, setSnagStatus, setSnagThings, updateSnag,
 } from '@snag/app-core/lib/supabase';
 
-import { doneWords, howOften } from '../lib/upkeep';
+import { Foot, GUTTER, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import { useVehicles } from '../hooks/useVehicles';
+import { itemPicture, itemsOf } from '../lib/record';
+import { doneWords, dueNow, howOften } from '../lib/upkeep';
+import { vehicleJobTitle } from '../lib/vehicles';
 import type { Comment, RootStackParamList, Snag, Thing } from '../types';
 
 const DAY_MS = 86_400_000;
@@ -58,6 +57,7 @@ export default function UpkeepDetailScreen() {
   const { profile, locations } = useHousehold();
   const { showToast } = useToast();
   const createRoom = useCreateRoom();
+  const { vehicles } = useVehicles();
 
   const [job, setJob] = useState<Snag | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -106,7 +106,7 @@ export default function UpkeepDetailScreen() {
     setPicking(true);
     if (things) return;
     // Never fatal: the picker says there is nothing to choose from.
-    setThings(await getThings(job.propertyId).catch(() => []));
+    setThings(itemsOf(await getThings(job.propertyId).catch(() => [])));
   }
 
   /**
@@ -144,7 +144,7 @@ export default function UpkeepDetailScreen() {
       return setSnagStatus(job.id, 'done');
     });
     if (!next) return;
-    showToast('Stopped — its notes are kept');
+    showToast('Stopped. Its notes are kept.');
     navigation.goBack();
   }
 
@@ -179,7 +179,7 @@ export default function UpkeepDetailScreen() {
           <EmptyState
             icon="open-outline"
             title="This is in Snag"
-            message={`${snagHeadline(job)} is a one-off job, so it lives in the Snag app.`}
+            message={`${snagHeadline(job)} is a one-off job, which is in the Snag app.`}
             actionLabel="Open it in Snag"
             onAction={() => openUrl(jobUrl(job.id))}
           />
@@ -190,11 +190,17 @@ export default function UpkeepDetailScreen() {
 
   const linked = job.linkedThings;
   const stopped = job.status === 'done';
+  const vehicle = vehicles.find((one) => linked.some((t) => t.id === one.id));
+  const title = vehicleJobTitle(job, vehicles) ?? snagHeadline(job);
+  const dates: [string, string, boolean][] = [
+    ['Next due', stopped ? 'Stopped' : job.dueAt ? formatExactDate(dayKey(job.dueAt)) ?? '' : 'No date', !stopped && dueNow(job)],
+    ...(job.lastDoneAt ? [['Last done', formatExactDate(dayKey(job.lastDoneAt)) ?? '', false] as [string, string, boolean]] : []),
+  ];
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScreenHeader
-        title={job.room ?? 'Service date'}
+        title="Service date"
         onBack={() => navigation.goBack()}
         rightSlot={(
           <Pressable
@@ -209,13 +215,16 @@ export default function UpkeepDetailScreen() {
       />
 
       <ScrollView
-        contentContainerStyle={[styles.content, keyboard > 0 && { paddingBottom: keyboard + Spacing.lg }]}
+        contentContainerStyle={[styles.content, keyboard > 0 && { paddingBottom: keyboard + 24 }]}
         keyboardShouldPersistTaps="handled"
       >
         {photos.strip}
 
         <View style={styles.titleRow}>
-          <Text style={styles.title}>{snagHeadline(job)}</Text>
+          <View style={styles.grow}>
+            <Text style={styles.title} accessibilityRole="header">{title}</Text>
+            {job.room ? <Text style={styles.detail}>{job.room}</Text> : null}
+          </View>
           <Pressable
             onPress={() => setEditing(true)}
             disabled={busy}
@@ -223,7 +232,7 @@ export default function UpkeepDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel="Edit the words or the room"
           >
-            <Icon name="create-outline" size="sm" color={Colors.textMuted} />
+            <Icon name="edit" size={24} color={Colors.textPrimary} />
           </Pressable>
           <Pressable
             onPress={photos.ask}
@@ -232,34 +241,28 @@ export default function UpkeepDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel="Add a photo"
           >
-            <Icon name="camera-outline" size="sm" color={Colors.textMuted} />
+            <Icon name="camera" size={24} color={Colors.textPrimary} />
           </Pressable>
         </View>
 
-        <View style={styles.facts}>
-          {!stopped && dueState(job) !== 'none' ? (
-            <View style={styles.fact}><DueBadge snag={job} /></View>
-          ) : null}
+        <View style={styles.pairs}>
           <Pressable
             onPress={() => setRepeating(true)}
             disabled={busy}
-            style={styles.fact}
+            style={styles.pair}
             accessibilityRole="button"
             accessibilityLabel={`How often: ${howOften(job) ?? 'not set'}`}
           >
-            <View style={styles.pill}>
-              <Icon name="repeat" size="sm" color={Colors.textSecondary} />
-              <Text style={styles.pillText}>{howOften(job) ?? 'Say how often'}</Text>
-              <Icon name="chevron-down" size="sm" color={Colors.textMuted} />
-            </View>
+            <Text style={styles.pairLabel}>How often</Text>
+            <Text style={[styles.pairValue, styles.pairLink]}>{(howOften(job) ?? 'Add how often').replace(/^e/, 'E')}</Text>
           </Pressable>
+          {dates.map(([label, value, late]) => (
+            <View key={label} style={styles.pair}>
+              <Text style={styles.pairLabel}>{label}</Text>
+              <Text style={[styles.pairValue, late && styles.pairLate]}>{value}</Text>
+            </View>
+          ))}
         </View>
-        <Text style={styles.small}>
-          {[
-            stopped ? 'Stopped' : job.dueAt ? `Next due ${formatDayFirst(dayKey(job.dueAt))}` : 'No date yet',
-            job.lastDoneAt ? `last done ${relativeDay(job.lastDoneAt).toLowerCase()}` : null,
-          ].filter(Boolean).join(', ')}
-        </Text>
 
         <JobNotes
           jobId={job.id}
@@ -269,56 +272,46 @@ export default function UpkeepDetailScreen() {
           onWaiting={setNoteWaiting}
         />
 
-        <View style={styles.block}>
-          <SectionTitle title="Linked items" />
-          <Group>
-            {linked.map((one) => (
-              <Row
+        <Section title={vehicle ? 'For' : 'Items'}>
+          {linked.map((one) => {
+            const model = [one.make, one.model].filter(Boolean).join(' ');
+            return (
+              <RecordRow
                 key={one.id}
-                title={one.name ?? ([one.make, one.model].filter(Boolean).join(' ') || 'An item')}
-                subtitle={[one.make, one.model].filter(Boolean).join(' ') || one.room}
+                picture={vehicle?.id === one.id ? itemPicture(vehicle) : iconPicture('thing')}
+                title={one.name ?? (model || 'An item')}
+                detail={one.name ? model || one.room : one.room}
                 onPress={() => navigation.navigate('ThingDetail', { thingId: one.id })}
               />
-            ))}
-            <AddRow label={linked.length > 0 ? 'Change linked items' : 'Link an item'} onPress={openItems} />
-          </Group>
-        </View>
+            );
+          })}
+          {/* A vehicle's date stays its own: the picker holds the home's items. */}
+          {!vehicle
+            ? <LinkButton label={linked.length > 0 ? 'Change the items' : 'Add an item'} onPress={openItems} /> : null}
+        </Section>
       </ScrollView>
 
       <View style={{ marginBottom: keyboard }}>
-        <StickyActionBar
-          hint={noteWaiting ? 'Note not added yet — kept on this device' : undefined}
-          hintTone="warn"
-        >
+        <Foot hint={noteWaiting ? 'Your note is not added yet' : undefined}>
           {stopped ? (
-            <Button
+            <SolidButton
               label="Start again"
-              variant="outline"
+              disabled={busy}
               onPress={async () => {
                 if (await write("Couldn't start that again", () => setSnagStatus(job.id, 'open'))) setRepeating(true);
               }}
-              loading={busy}
-              fullWidth
             />
-          ) : (
-            <Button
-              label="Mark done"
-              icon="checkmark-circle-outline"
-              onPress={finish}
-              loading={busy}
-              fullWidth
-            />
-          )}
-        </StickyActionBar>
+          ) : <SolidButton label="Mark done" disabled={busy} onPress={finish} />}
+        </Foot>
       </View>
 
-      <Sheet visible={menuOpen} title={snagHeadline(job)} onClose={() => setMenuOpen(false)}>
-        <Group>
+      <Sheet visible={menuOpen} title={title} onClose={() => setMenuOpen(false)}>
+        <View>
           {stopped ? null : (
-            <Row title="Stop doing this" onPress={() => { setMenuOpen(false); setConfirming('stop'); }} />
+            <RecordRow title="Stop doing this" onPress={() => { setMenuOpen(false); setConfirming('stop'); }} />
           )}
-          <Row title="Delete this" tone="danger" onPress={() => { setMenuOpen(false); setConfirming('delete'); }} />
-        </Group>
+          <RecordRow title="Delete this" onPress={() => { setMenuOpen(false); setConfirming('delete'); }} />
+        </View>
       </Sheet>
 
       {photos.overlays}
@@ -373,7 +366,7 @@ export default function UpkeepDetailScreen() {
       <ConfirmDialog
         visible={confirming === 'delete'}
         title="Delete this?"
-        message="It'll be gone for good, along with its notes and photos."
+        message="This deletes its notes and photos too."
         confirmLabel="Delete"
         destructive
         onConfirm={remove}
@@ -386,30 +379,22 @@ export default function UpkeepDetailScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: Colors.background },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.background },
-  elsewhere: { flex: 1, justifyContent: 'center', paddingHorizontal: Spacing.lg },
+  elsewhere: { flex: 1, justifyContent: 'center', paddingHorizontal: GUTTER },
   headerAction: {
     width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center',
   },
-  content: { padding: Spacing.lg, paddingBottom: Spacing.xxxl, gap: Spacing.sm },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
-  title: {
-    flex: 1, minWidth: 0, fontSize: Typography.xl, fontWeight: Typography.bold, color: Colors.textPrimary,
+  content: { paddingHorizontal: GUTTER, paddingTop: 18, paddingBottom: 40, gap: 8 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
+  grow: { flex: 1, minWidth: 0 },
+  title: { fontSize: 28, lineHeight: 33, letterSpacing: -0.5, fontWeight: Typography.bold, color: Colors.textPrimary },
+  detail: { fontSize: 16, lineHeight: 22, color: Colors.textMuted, marginTop: 4 },
+  titleTap: { width: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
+  pairs: { marginTop: 8 },
+  pair: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, minHeight: MIN_TOUCH_TARGET,
   },
-  titleTap: {
-    width: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET, alignItems: 'flex-end', justifyContent: 'center',
-  },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm },
-  fact: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    minHeight: 30,
-    paddingHorizontal: Spacing.sm + 2,
-    borderRadius: Radius.button,
-    backgroundColor: Colors.sunken,
-  },
-  pillText: { fontSize: Typography.sm, color: Colors.textSecondary },
-  small: { fontSize: Typography.sm, color: Colors.textMuted },
-  block: { marginTop: Spacing.xl, gap: Spacing.sm + 2 },
+  pairLabel: { fontSize: 16, lineHeight: 22, color: Colors.textPrimary },
+  pairValue: { flexShrink: 1, textAlign: 'right', fontSize: 16, lineHeight: 22, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  pairLink: { color: Colors.primary },
+  pairLate: { color: Colors.danger },
 });

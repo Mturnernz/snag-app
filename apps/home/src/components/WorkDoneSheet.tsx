@@ -11,6 +11,7 @@ import { Colors, Typography } from '@snag/app-core/constants/theme';
 import { amountOf } from '../lib/documentForm';
 import type { Snag } from '../types';
 import FieldBox from './FieldBox';
+import { LinkButton } from './RecordParts';
 
 export interface WorkDone { what: string; when: string; by: string | null; amount: number | null; next: string | null }
 
@@ -22,9 +23,15 @@ export function dayAfter(day: string, days: number): string {
   return localDay(new Date(y, m - 1, d + days, 12));
 }
 
+const SERVICE = { title: 'Mark as serviced', what: 'Serviced', next: 'Next service' };
+
 /** Something that was done to an item. With `service`, the service itself and when the next one is. */
-export default function WorkDoneSheet({ visible, service, by, onClose, onSave }: {
+export default function WorkDoneSheet({ visible, service, by, words = SERVICE, onChangeDate, onClose, onSave }: {
   visible: boolean;
+  /** What ticking it off is called, when it is not a service. */
+  words?: { title: string; what: string; next: string };
+  /** For somebody who only wants to correct the date. */
+  onChangeDate?: () => void;
   service: Snag | null;
   /** Who usually services it. */
   by: string | null;
@@ -62,7 +69,7 @@ export default function WorkDoneSheet({ visible, service, by, onClose, onSave }:
     if (!day) return setProblem('Enter when, such as 14/12/2026.');
     const nextDay = service ? parseLooseDate((next ?? suggested).trim()) : null;
     if (nextDay === undefined || (service && !nextDay)) {
-      return setProblem('Enter the next service date, such as 14/12/2027.');
+      return setProblem(`Enter ${words.next === SERVICE.next ? 'the next service date' : 'when it is next due'}, such as 14/12/2027.`);
     }
     const amount = cost.trim() ? amountOf(cost) : null;
     if (cost.trim() && amount === null) return setProblem('Enter the cost as a number.');
@@ -70,7 +77,7 @@ export default function WorkDoneSheet({ visible, service, by, onClose, onSave }:
     setProblem(null);
     try {
       await onSave({
-        what: service ? 'Serviced' : what.trim(), when: day, by: who.trim() || null, amount,
+        what: service ? words.what : what.trim(), when: day, by: who.trim() || null, amount,
         next: nextDay,
       });
     } catch (err) {
@@ -84,7 +91,7 @@ export default function WorkDoneSheet({ visible, service, by, onClose, onSave }:
   return (
     <Sheet
       visible={visible}
-      title={service ? 'Mark as serviced' : 'Add work done'}
+      title={service ? words.title : 'Add work done'}
       onClose={onClose}
       footer={<PrimaryButton label="Save" busy={busy} onPress={save} />}
     >
@@ -93,7 +100,8 @@ export default function WorkDoneSheet({ visible, service, by, onClose, onSave }:
       <DateField label="When" value={when} onChangeValue={setWhen} />
       <FieldBox label={service ? 'Who did it' : 'Who did it (optional)'} value={who} onChange={setWho} maxLength={120} />
       <FieldBox label="Cost (optional)" value={cost} onChange={setCost} keyboardType="decimal-pad" />
-      {service ? <DateField label="Next service" value={next ?? suggested} onChangeValue={setNext} /> : null}
+      {service ? <DateField label={words.next} value={next ?? suggested} onChangeValue={setNext} /> : null}
+      {service && onChangeDate ? <LinkButton label="Change the date instead" onPress={onChangeDate} /> : null}
     </Sheet>
   );
 }

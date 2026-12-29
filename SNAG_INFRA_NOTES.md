@@ -676,6 +676,20 @@ missing or refused`.
 The sender must be on a verified domain. `onboarding@resend.dev` delivers only to the Resend
 account's own address and rejects everything else with a 403 that nothing surfaces.
 
+### Emailed documents (Snag Home)
+
+The same domain, webhook and secrets as bills, so there is nothing to set up at Resend or the DNS host.
+Three steps turn it on, in this order:
+
+1. Apply `20261230090000_documents_by_email.sql`, then `notify pgrst, 'reload schema'`.
+2. Deploy `inbound-bill` (`--no-verify-jwt`) and `read-document`. `inbound-bill` asks for a home's address
+   only once no project has it, so bills carry on as they were. Deploying `read-document` also teaches the
+   reader warrants, registrations, number plates and hull numbers.
+3. Set `EXPO_PUBLIC_DOCUMENT_EMAIL = "on"` in `apps/home/netlify.toml` and deploy. Until then the row is not shown.
+
+Check it by forwarding one receipt from the address you sign in with. If it does not appear under *To sort*,
+the function's log says why.
+
 ## Deploys
 
 Five Netlify sites once *Three apps* below is done, each linked to `mturnernz/snag-app` with its own base directory:

@@ -14,6 +14,7 @@ const mock_getDocuments = jest.fn();
 jest.mock('@snag/app-core/lib/supabase', () => ({
   getThings: (...a: unknown[]) => mock_getThings(...a),
   getDocuments: (...a: unknown[]) => mock_getDocuments(...a),
+  getSnags: (...a: unknown[]) => mock_getSnags(...a),
   getFileUrls: jest.fn().mockResolvedValue({}),
 }));
 const mock_render = jest.fn((..._a: unknown[]) => new Uint8Array([1]));
@@ -25,6 +26,11 @@ jest.mock('@snag/app-core/lib/share', () => ({
   canShareFiles: () => true, shareFile: (...a: unknown[]) => mock_share(...a),
 }));
 jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
+const mock_attach = jest.fn(async (bytes: Uint8Array, ..._a: unknown[]) => ({ bytes, missed: [] as string[] }));
+jest.mock('../lib/attachPapers', () => ({ attachPapers: (...a: unknown[]) => (mock_attach as any)(...a) }));
+const mock_vehicles: any = { vehicles: [], vehicle: null, show: jest.fn(), reload: jest.fn() };
+jest.mock('../hooks/useVehicles', () => ({ useVehicles: () => mock_vehicles }));
+const mock_getSnags = jest.fn();
 const mock_place = { id: 'p', householdId: 'h', name: 'Home' };
 const mock_home = { household: { id: 'h', name: 'Home' }, activeProperty: mock_place, properties: [mock_place], locations: [] };
 jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => mock_home }));
@@ -34,7 +40,7 @@ const by = (r: RenderResult, label: string) => r.root.findAll((n) => typeof n.ty
 const act = (fn: () => unknown) => TestRenderer.act(async () => { await fn(); });
 const later = () => act(async () => { jest.advanceTimersByTime(600); });
 
-beforeEach(() => { jest.clearAllMocks(); jest.useFakeTimers(); });
+beforeEach(() => { jest.clearAllMocks(); mock_vehicles.vehicle = null; mock_getSnags.mockResolvedValue([]); jest.useFakeTimers(); });
 afterEach(() => { cleanup(); jest.useRealTimers(); });
 
 it('sends only what was chosen, each row with its own documents and work', async () => {
@@ -66,6 +72,49 @@ it('sends only what was chosen, each row with its own documents and work', async
   expect(row('AC1')).toContain('Pump replaced, 12 March 2026');
   expect(table.rows.join()).not.toContain('Washer');
 
+  // The two chosen items' papers, and never the washer's or the note that has no pages.
+  const names = () => (mock_attach.mock.calls.at(-1)![1] as { name: string }[]).map((p) => p.name);
+  expect(names()).toEqual(['Oven receipt', 'Air con manual']);
+  await act(() => by(r, 'Attach the documents').props.onPress());
+  await later();
+  expect(names()).toEqual([]);
+
   await act(() => by(r, 'Share').props.onPress());
   expect(mock_share).toHaveBeenCalledTimes(1);
+});
+
+it('names a document that could not be attached', async () => {
+  mock_getThings.mockResolvedValue([item()]);
+  mock_getDocuments.mockResolvedValue([document({ things: [{ id: 'oven', name: 'Oven' }] as any })]);
+  mock_attach.mockResolvedValueOnce({ bytes: new Uint8Array([1]), missed: ['Oven receipt'] });
+  let r!: RenderResult;
+  await act(() => { r = render(<ShareRecordsScreen />); });
+  await act(() => by(r, 'Oven').props.onPress());
+  await later();
+  r.getByText('Not attached, because the file could not be opened: Oven receipt.');
+});
+
+it('for a boat, chooses between the parts of its page', async () => {
+  const boat = item({ id: 'b', kind: 'fabric', name: 'Boat', make: null, model: null, room: null, serial: 'NZ1', spec: { role: 'vehicle', type: 'boat' }, createdAt: '1' } as any);
+  mock_vehicles.vehicle = boat;
+  mock_getThings.mockResolvedValue([item(), boat]);
+  mock_getDocuments.mockResolvedValue([
+    document({ name: 'Prop receipt', things: [{ id: 'b', name: 'Boat' }] as any }),
+    document({ id: 'o', things: [{ id: 'oven', name: 'Oven' }] as any }),
+  ]);
+  let r!: RenderResult;
+  await act(() => { r = render(<ShareRecordsScreen />); });
+  expect(by(r, 'Oven')).toBeUndefined();
+  // Nothing is offered that holds nothing.
+  expect(by(r, 'Facts')).toBeUndefined();
+  await act(() => by(r, 'Work done').props.onPress());
+  await later();
+  const table = () => (mock_render.mock.calls.at(-1)![0] as { rows: string[][] }).rows.join('\n');
+  expect(table()).toContain('Prop receipt');
+  expect(table()).toContain('Recorded so far');
+  expect(table()).not.toContain('NZ1');
+  expect((mock_attach.mock.calls.at(-1)![1] as unknown[])).toEqual([]);
+  await act(() => by(r, 'Documents').props.onPress());
+  await later();
+  expect((mock_attach.mock.calls.at(-1)![1] as { name: string }[]).map((p) => p.name)).toEqual(['Prop receipt']);
 });

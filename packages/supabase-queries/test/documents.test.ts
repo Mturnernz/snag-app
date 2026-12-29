@@ -9,6 +9,8 @@ import { join } from 'path';
 import {
   DOCUMENT_KINDS as READER_KINDS, DOCUMENT_SCHEMA, documentRequest, householdOf, MAX_PAGES,
 } from '../../../supabase/functions/read-document/document';
+import { askDocument } from '../../../supabase/functions/read-document/ask';
+import { emailedDocument, subjectWords } from '../../../supabase/functions/inbound-bill/documents';
 
 const thing = (over: Partial<Thing>): Thing => ({
   id: 't', householdId: 'h', propertyId: 'p', kind: 'appliance', name: null, room: null, photoPaths: [],
@@ -158,5 +160,54 @@ describe('how long an item is covered', () => {
     ];
     expect(coveredUntil(oven, papers)!.document!.id).toBe('2');
     expect(coveredUntil(oven, [])).toBeNull();
+  });
+});
+
+describe('a document that was emailed in', () => {
+  const email = { fileName: 'Invoice_2291.pdf', subject: 'Fwd: FW: Your oven receipt', text: 'Thanks for your order', attached: true };
+
+  it('is what the reader said, each field checked', () => {
+    expect(emailedDocument(said({ endsOn: '2026-02-30', dated: '2026-08-01' }), email)).toEqual({
+      name: 'Dishwasher receipt', kind: 'receipt', fromName: 'Noel Leeming', dated: '2026-08-01', amount: 1299, endsOn: null, notes: null,
+    });
+    expect(emailedDocument(said({ kind: 'note', amount: -4, endsOn: '2020-01-01' }), email)).toMatchObject({ kind: 'other', amount: null, endsOn: null });
+  });
+
+  it('is kept unread, named by its file or the subject', () => {
+    expect(emailedDocument(null, email)).toMatchObject({ name: 'Invoice 2291', kind: 'other', dated: null });
+    expect(emailedDocument({ ...said(), legible: false }, { ...email, fileName: 'IMG_2044.jpg' })).toMatchObject({ name: 'Your oven receipt', amount: null });
+    expect(emailedDocument(null, { ...email, fileName: null, subject: ' ' }).name).toBe('Emailed document');
+    expect(subjectWords('Re: receipt')).toBe('receipt');
+  });
+
+  it('with nothing attached keeps the words of the email', () => {
+    expect(emailedDocument(said(), { ...email, fileName: null, attached: false }).notes).toBe('Thanks for your order');
+    const [part] = documentRequest([], 'Total $20').contents[0].parts as { text: string }[];
+    expect(part.text).toContain('The document is this email:');
+  });
+});
+
+describe('asking the models about a document', () => {
+  const real = global.fetch;
+  afterEach(() => { global.fetch = real; jest.restoreAllMocks(); });
+  const good = { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(said()) }] } }] };
+  const run = async (...replies: { status: number; body: unknown }[]) => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const asked: string[] = [];
+    global.fetch = (async (url: string) => {
+      const { status, body } = replies[asked.push(url) - 1];
+      return { ok: status === 200, status, json: async () => body, text: async () => JSON.stringify(body) };
+    }) as any;
+    return { answer: await askDocument('k', {}, { budgetMs: 48_000, models: ['one', 'two'], log: 't' }), asked: asked.length };
+  };
+
+  it('goes on to the next model when one is busy or says nothing usable', async () => {
+    expect(await run({ status: 200, body: {} }, { status: 200, body: good })).toEqual({ answer: { ok: true, reading: said() }, asked: 2 });
+    expect((await run({ status: 503, body: {} }, { status: 200, body: good })).answer.ok).toBe(true);
+  });
+
+  it('stops at once for a refusal no other model would answer', async () => {
+    expect(await run({ status: 402, body: {} })).toEqual({ answer: { ok: false, why: 'unavailable' }, asked: 1 });
+    expect(await run({ status: 400, body: {} })).toEqual({ answer: { ok: false, why: 'refused' }, asked: 1 });
   });
 });

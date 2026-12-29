@@ -11,10 +11,12 @@ import type { Thing } from '../types';
 import FieldBox from './FieldBox';
 import { LinkButton } from './RecordParts';
 
-/** One fact about the house: a name and its detail. */
-export default function FactSheet({ visible, propertyId, fact, onClose, onSaved }: {
+/** One fact about the house, or about a boat, car or caravan: a name and its detail. */
+export default function FactSheet({ visible, propertyId, vehicleId, fact, onClose, onSaved }: {
   visible: boolean;
   propertyId: string;
+  /** The vehicle it is about; absent for the house. */
+  vehicleId?: string;
   /** The one being changed. */
   fact: Thing | null;
   onClose: () => void;
@@ -51,7 +53,7 @@ export default function FactSheet({ visible, propertyId, fact, onClose, onSaved 
     if (!a || !b) return setProblem(a ? 'Enter the detail.' : 'Enter a name.');
     return write(() => (fact
       ? updateThing(fact.id, { name: a, notes: b })
-      : createThing({ propertyId, kind: 'fabric', name: a, notes: b, room: null, spec: { role: 'fact' } })), 'Saved');
+      : createThing({ propertyId, kind: 'fabric', name: a, notes: b, room: null, spec: { role: 'fact', ...(vehicleId ? { vehicle: vehicleId } : {}) } })), 'Saved');
   }
 
   return (

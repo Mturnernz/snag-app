@@ -184,10 +184,13 @@ describe('the rooms', () => {
     mock_getThings.mockResolvedValue([thing({ room: 'Deck' })]);
     const r = await open();
     for (const [label, to] of [['Whole house', ['HouseRoom', { room: null }]], ['Service dates', ['Upkeep']],
-      ['Share records', ['ShareRecords']], ['Add another home', ['Household']], ['Account', ['Profile']]] as const) {
+      ['Share records', ['ShareRecords']], ['Account', ['Profile']]] as const) {
       await press(r, label);
       expect(mock_navigate).toHaveBeenLastCalledWith(...to);
     }
+    await press(r, 'Add another record');
+    await press(r, 'Holiday home');
+    expect(mock_navigate).toHaveBeenLastCalledWith('Household');
   });
 
   it('chooses between homes only when there are two', async () => {

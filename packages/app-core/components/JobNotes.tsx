@@ -5,7 +5,7 @@ import Card from './Card';
 import { SectionTitle } from './Grouped';
 import LinkedText from './LinkedText';
 import { Text, TextInput } from './Text';
-import { Colors, MIN_TOUCH_TARGET, Radius, Spacing, Typography } from '../constants/theme';
+import { Colors, MIN_TOUCH_TARGET, Radius, ROW_INSET, Spacing, Typography } from '../constants/theme';
 import { useToast } from '../hooks/useToast';
 import { showAlert } from '../lib/alert';
 import { readNoteDraft, writeNoteDraft } from '../lib/noteDrafts';
@@ -272,7 +272,8 @@ const styles = StyleSheet.create({
   // A section: the V2 title on the plaster, then its white card. The gap
   // between sections is the V2 screens' 28 (20 here plus the content's 8).
   block: { marginTop: Spacing.xl, gap: Spacing.sm + 2 },
-  card: { gap: Spacing.sm },
+  // Where a page has no cards (`ROW_INSET` is 0 there), the notes sit at its edge.
+  card: { gap: Spacing.sm, ...(ROW_INSET === 0 ? { padding: 0 } : null) },
   comment: {
     paddingVertical: Spacing.sm,
     borderTopWidth: 1,

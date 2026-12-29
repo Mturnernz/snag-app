@@ -8,8 +8,8 @@ import type { DrawingName } from '../drawings/art';
 import type { HouseDocument, Snag, Thing } from '../types';
 
 /**
- * Three things a home keeps that are not items: where to turn something off, a
- * fact about the house, and a photo of a room.
+ * What a home keeps that is not an item: where to turn something off, a fact
+ * about the house, a photo of a room, and a boat, car or caravan.
  *
  * They are rows in `home.things` of kind `fabric` (the kind for the building
  * itself, which the walkthrough never offers), told apart by `spec.role`. So
@@ -17,18 +17,32 @@ import type { HouseDocument, Snag, Thing } from '../types';
  * that already exist. **Every list of items takes `itemsOf`**, or the water
  * shut-off would be offered as something a receipt is for.
  */
-export type RecordRole = 'shutoff' | 'fact' | 'room';
+export type RecordRole = 'shutoff' | 'fact' | 'room' | 'vehicle';
 
 export function roleOf(thing: Thing): RecordRole | null {
   if (thing.kind !== 'fabric') return null;
   const role = thing.spec?.role;
-  return role === 'shutoff' || role === 'fact' || role === 'room' ? role : null;
+  return role === 'shutoff' || role === 'fact' || role === 'room' || role === 'vehicle' ? role : null;
 }
 
-export const itemsOf = (things: Thing[]) => things.filter((thing) => roleOf(thing) === null);
+/**
+ * The boat, car or caravan a part or a fact belongs to (`spec.vehicle`), when it
+ * is still recorded. One whose vehicle has gone is the home's again, never lost.
+ */
+export const ownerOf = (thing: Thing, things: Thing[]): Thing | null => (thing.spec?.vehicle
+  ? things.find((one) => one.id === thing.spec.vehicle && roleOf(one) === 'vehicle') ?? null
+  : null);
+
+/** The home's own items: nothing with a role, and no part of a vehicle. */
+export const itemsOf = (things: Thing[]) => things
+  .filter((thing) => roleOf(thing) === null && !ownerOf(thing, things));
+
+/** Everything a document can be for: the home's items, its vehicles and their parts. */
+export const subjectsOf = (things: Thing[]) => things
+  .filter((thing) => roleOf(thing) === null || roleOf(thing) === 'vehicle');
 
 export const factsOf = (things: Thing[]) => things
-  .filter((thing) => roleOf(thing) === 'fact')
+  .filter((thing) => roleOf(thing) === 'fact' && !ownerOf(thing, things))
   .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
 const SHUT_ORDER = ['Water', 'Power', 'Gas'];
@@ -110,7 +124,16 @@ const KIND_ICONS: Record<Thing['kind'], IconName> = {
   consumable: 'basket',
 };
 
+const VEHICLE_DRAWINGS: Record<string, DrawingName> = { boat: 'boat', car: 'car', caravan: 'caravan' };
+
 export function itemPicture(thing: Pick<Thing, 'kind' | 'name' | 'spec' | 'photoPaths'>): Picture {
+  if (thing.spec?.role === 'vehicle') {
+    const type = VEHICLE_DRAWINGS[thing.spec.type];
+    return {
+      path: thing.photoPaths[0] ?? null, drawing: type ? { name: type } : null,
+      colour: null, colourName: null, icon: 'thing',
+    };
+  }
   const colour = thing.kind === 'finish' ? swatchColour(thing.spec) : null;
   const found = thing.kind === 'finish' || thing.kind === 'consumable'
     ? undefined
@@ -170,7 +193,7 @@ export const countItems = (n: number) => (n === 0 ? 'No items recorded' : n === 
 export function itemLine(thing: Thing, inRoom = false): string {
   const areas = thing.kind === 'finish' || thing.kind === 'tile' ? paintAreas(thing.notes).join(', ') : '';
   const facts = [areas, thingDetailLine(thing)].filter(Boolean).join(', ');
-  return facts || (inRoom ? '' : thing.room ?? 'Whole house');
+  return facts || (inRoom || thing.spec?.vehicle || thing.spec?.role === 'vehicle' ? '' : thing.room ?? 'Whole house');
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',

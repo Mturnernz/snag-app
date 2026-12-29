@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 
 import {
-  documentFileName, documentName, matchDocument, type DocumentMatch, type NewDocument,
+  dayKey, documentFileName, documentName, formatDayFirst, matchDocument, parseLooseDate, type DocumentMatch, type NewDocument,
 } from '@snag/supabase-queries';
 import { Group, Pill, PrimaryButton, Row } from '@snag/app-core/components/Grouped';
 import Icon from '@snag/app-core/components/Icon';
@@ -14,13 +14,17 @@ import { failureReason } from '@snag/app-core/lib/deadline';
 import {
   compressAndUpload, PHOTO_PICK_LIMIT, photoFileName, pickPhotos, takePhoto,
 } from '@snag/app-core/lib/photoUpload';
-import { createDocument, deleteStoredFiles, readDocument, uploadFile } from '@snag/app-core/lib/supabase';
+import { showAlert } from '@snag/app-core/lib/alert';
+import { createDocument, deleteStoredFiles, getSnags, readDocument, uploadFile } from '@snag/app-core/lib/supabase';
 
 import {
   applyReading, detailsFrom, EMPTY_DRAFT, type DocumentDraft, type DocumentFor,
 } from '../lib/documentForm';
+import { setVehicleDate } from '../lib/dates';
 import { labelReadingEnabled } from '../lib/labelReading';
-import type { Location, Thing } from '../types';
+import { ownerOf } from '../lib/record';
+import { dateSetBy, datesOf, isVehicle } from '../lib/vehicles';
+import type { Location, Snag, Thing } from '../types';
 import { DocumentFields, DocumentForField } from './DocumentFields';
 import { iconPicture, RecordRow } from './RecordParts';
 
@@ -77,6 +81,8 @@ export default function AddDocumentSheet({
   const [readWords, setReadWords] = useState('');
   const [busy, setBusy] = useState<'' | 'uploading' | 'saving'>('');
   const [problem, setProblem] = useState<string | null>(null);
+  /** The home's dates, for a paper that sets one of a vehicle's. Null when they could not be read. */
+  const [jobs, setJobs] = useState<Snag[] | null>(null);
 
   // One opening at a time: an upload or a reading from the last one is not this one's.
   const run = useRef(0);
@@ -105,6 +111,12 @@ export default function AddDocumentSheet({
     setBusy('');
     setProblem(null);
     if (file) void read([file.path], stem(file.path));
+    setJobs(null);
+    if (things.some(isVehicle)) {
+      const mine = run.current;
+      getSnags({ propertyId, kind: 'upkeep', status: ['open', 'doing'] })
+        .then((rows) => { if (mine === run.current) setJobs(rows); }, () => {});
+    }
     return () => {
       run.current += 1;
       if (!keep.current && stored.current.length > 0) void deleteStoredFiles(stored.current);
@@ -230,6 +242,16 @@ export default function AddDocumentSheet({
     if (left.length === 0) setStep('choose');
   }
 
+  // A new warrant moves the warrant's date. It is said before *Save*, and only
+  // for one vehicle: a paper for two says nothing certain about either.
+  const chosen = things.filter((t) => target.thingIds.includes(t.id));
+  const its = chosen.map((t) => (isVehicle(t) ? t : ownerOf(t, things)));
+  const vehicle = its[0] && its.every((one) => one?.id === its[0]!.id) ? its[0] : null;
+  const endsOn = parseLooseDate(draft.endsOn) ?? null;
+  const date = vehicle && jobs && !target.wholeHouse
+    ? dateSetBy({ kind: draft.kind, name: draft.name, endsOn }, datesOf(vehicle, things, jobs), dayKey(new Date()))
+    : null;
+
   async function save() {
     const result = detailsFrom(draft, things.filter((t) => target.thingIds.includes(t.id)));
     if ('problem' in result) {
@@ -249,6 +271,12 @@ export default function AddDocumentSheet({
     try {
       keep.current = true;
       const id = await createDocument(input);
+      if (date && vehicle && endsOn) {
+        // The document is saved whatever happens here, so a refusal is said and never thrown.
+        await setVehicleDate(vehicle, date, endsOn, date.job?.repeatDays ?? date.days).catch(() => {
+          showAlert('Partly saved', `The document is saved. The ${date.name.toLowerCase()} date is not: set it on the ${vehicle.name} page.`);
+        });
+      }
       onAdded(id);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "Couldn't save that. Try again.");
@@ -369,6 +397,11 @@ export default function AddDocumentSheet({
             note={matched ? MATCH_WORDS[matched] : null}
           />
           <DocumentFields draft={draft} onChange={setDraft} focusNote={note} />
+          {date && vehicle ? (
+            <Text style={styles.hint}>
+              {`Saving this also changes the ${date.name.toLowerCase()} date for ${vehicle.name} to ${formatDayFirst(endsOn)}.`}
+            </Text>
+          ) : null}
         </>
       ) : null}
     </Sheet>

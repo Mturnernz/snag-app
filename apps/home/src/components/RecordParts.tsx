@@ -7,6 +7,7 @@ import { Colors, MIN_TOUCH_TARGET, Spacing, Typography } from '@snag/app-core/co
 import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 
+import { useVehicles } from '../hooks/useVehicles';
 import type { Picture } from '../lib/record';
 import PictureView from './PictureView';
 
@@ -148,32 +149,47 @@ export function AddPill({ onPress, accessibilityLabel }: { onPress: () => void; 
   );
 }
 
-/** Your homes, along the top. Absent while there is only one. */
-export function HomeChips({ flush = false }: { flush?: boolean }) {
+/**
+ * Your homes along the top, then your boats, cars and caravans. Absent while
+ * there is only one. `homesOnly` on a page that is about a home's own dates.
+ */
+export function HomeChips({ flush = false, homesOnly = false }: { flush?: boolean; homesOnly?: boolean }) {
   const { properties, activeProperty, setActiveProperty } = useHousehold();
-  if (properties.length < 2) return null;
+  const { vehicles, vehicle, show } = useVehicles();
+  const chips = [
+    ...properties.map((home) => ({
+      id: home.id,
+      name: home.name,
+      on: home.id === activeProperty?.id && (homesOnly || !vehicle),
+      press: () => {
+        if (!homesOnly) show(null);
+        if (home.id !== activeProperty?.id) setActiveProperty(home.id);
+      },
+    })),
+    ...(homesOnly ? [] : vehicles.map((one) => ({
+      id: one.id, name: one.name ?? '', on: one.id === vehicle?.id, press: () => show(one),
+    }))),
+  ];
+  if (chips.length < 2) return null;
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
       style={styles.chips}
       contentContainerStyle={[styles.chipsRow, flush && styles.chipsFlush]}
-      accessibilityLabel="Your homes"
+      accessibilityLabel="Your records"
     >
-      {properties.map((home) => {
-        const on = home.id === activeProperty?.id;
-        return (
-          <Pressable
-            key={home.id}
-            onPress={() => { if (!on) setActiveProperty(home.id); }}
-            style={[styles.chip, on && styles.chipOn]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: on }}
-          >
-            <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>{home.name}</Text>
-          </Pressable>
-        );
-      })}
+      {chips.map(({ id, name, on, press }) => (
+        <Pressable
+          key={id}
+          onPress={() => { if (!on) press(); }}
+          style={[styles.chip, on && styles.chipOn]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: on }}
+        >
+          <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>{name}</Text>
+        </Pressable>
+      ))}
     </ScrollView>
   );
 }

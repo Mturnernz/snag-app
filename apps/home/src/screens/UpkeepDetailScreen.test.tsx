@@ -50,8 +50,8 @@ afterEach(cleanup);
 
 it('says how often and when, and offers no shopping list', async () => {
   const r = await open({ dueAt: '2026-11-08T00:00:00+13:00' });
-  r.getByText('every 6 months');
-  r.getByText('Next due 08/11/2026');
+  r.getByText('Every 6 months');
+  r.getByText('8 Nov 2026');
   expect(r.queryByText('Items and shopping')).toBeNull();
 });
 

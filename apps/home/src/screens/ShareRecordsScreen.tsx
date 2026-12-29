@@ -3,10 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import {
-  documentName, exportDateStamp, exportFileName, thingExportPhotos, thingExportTable, thingHeadline, WHOLE_HOUSE,
-  type ExportTable,
-} from '@snag/supabase-queries';
+import { exportDateStamp, exportFileName, thingExportPhotos, thingHeadline, WHOLE_HOUSE } from '@snag/supabase-queries';
 import ScreenHeader from '@snag/app-core/components/ScreenHeader';
 import { Text } from '@snag/app-core/components/Text';
 import { Colors } from '@snag/app-core/constants/theme';
@@ -14,56 +11,57 @@ import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { loadExportImages, renderPdf, writeExport } from '@snag/app-core/lib/exportFile';
 import { canShareFiles, shareFile } from '@snag/app-core/lib/share';
-import { getFileUrls } from '@snag/app-core/lib/supabase';
+import { getFileUrls, getSnags } from '@snag/app-core/lib/supabase';
 
 import { Foot, iconPicture, LinkButton, RecordRow, SolidButton } from '../components/RecordParts';
 import { usePlace } from '../hooks/usePlace';
-import { dateWords, historyOf, isWorkDone, itemLine, itemPicture, itemsOf, roleOf } from '../lib/record';
-import type { HouseDocument, RootStackParamList, Thing } from '../types';
+import { useVehicles } from '../hooks/useVehicles';
+import { attachPapers } from '../lib/attachPapers';
+import { itemLine, itemPicture, itemsOf, roleOf } from '../lib/record';
+import { HOUSE, papersFor, recordTable, vehicleParts, vehicleTable, type VehiclePart } from '../lib/shareRecords';
+import type { RootStackParamList, Snag } from '../types';
 
-const HOUSE = 'house';
+const size = (bytes: number) => (bytes < 1_000_000
+  ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
 
-/** The chosen records as a table: every item's details, its work done and its documents by name. */
-function recordTable(
-  things: Thing[], documents: HouseDocument[], house: boolean, place: string, household: string,
-): ExportTable {
-  const table = thingExportTable(things, { household, place, scope: 'Chosen records', stamp: exportDateStamp() });
-  const papers = (thing: Thing) => [
-    ...documents.filter((d) => !isWorkDone(d) && d.things.some((t) => t.id === thing.id)).map((d) => d.name),
-    ...thing.documentPaths.map(documentName),
-  ].join('; ');
-  const work = (thing: Thing) => historyOf(thing, documents, null)
-    .map((one) => [one.title, dateWords(one.when), one.by].filter(Boolean).join(', ')).join('; ');
-  // The count of documents gives way to their names.
-  const rows = table.rows.map((row, i) => [...row.slice(0, -1), papers(things[i]), work(things[i])]);
-  if (house) {
-    for (const paper of documents.filter((d) => d.wholeHouse)) {
-      const blank = table.columns.map(() => '');
-      blank[0] = WHOLE_HOUSE;
-      blank[1] = 'Document';
-      blank[2] = paper.name;
-      rows.push([...blank, '']);
-    }
-  }
-  return { ...table, name: `${place} records`, columns: [...table.columns, 'Work done'], rows };
-}
-
-/** Choose records, and send them as one PDF. */
+/**
+ * Choose records, and send them as one PDF with the documents themselves at the
+ * end. For a boat, car or caravan the choice is which parts of its page.
+ */
 export default function ShareRecordsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { household } = useHousehold();
   const { showToast } = useToast();
+  const { vehicle } = useVehicles();
   const { place, things, documents, urls } = usePlace(navigation, { papers: true });
+  const [jobs, setJobs] = useState<Snag[]>([]);
+  const [attach, setAttach] = useState(true);
+  const placeId = place?.id;
+  useEffect(() => {
+    if (!vehicle || !placeId) return;
+    // Its dates are left out if they cannot be read, never the whole page.
+    getSnags({ propertyId: placeId, kind: 'upkeep', status: ['open', 'doing'] }).then(setJobs, () => {});
+  }, [vehicle, placeId]);
   const items = useMemo(() => itemsOf(things ?? []), [things]);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
-  const [pdf, setPdf] = useState<{ bytes: Uint8Array; name: string } | 'making' | 'failed' | null>(null);
+  const [pdf, setPdf] = useState<{ bytes: Uint8Array; name: string; missed: string[] } | 'making' | 'failed' | null>(null);
 
-  const chosen = useMemo(() => [
+  const holds = useMemo(
+    () => (vehicle ? vehicleParts(vehicle, things ?? [], documents, jobs) : null),
+    [vehicle, things, documents, jobs],
+  );
+  const chosen = useMemo(() => (vehicle ? (picked.has('details') ? [vehicle] : []) : [
     ...items.filter((t) => picked.has(t.id)),
     ...(picked.has(HOUSE) ? (things ?? []).filter((t) => roleOf(t) === 'fact' || roleOf(t) === 'shutoff') : []),
-  ], [items, things, picked]);
+  ]), [vehicle, items, things, picked]);
+  const papers = useMemo(() => {
+    if (holds) return picked.has('documents') ? holds.papers : [];
+    return papersFor(chosen, documents, picked.has(HOUSE));
+  }, [holds, chosen, documents, picked]);
   const count = picked.size;
-  const table = () => recordTable(chosen, documents, picked.has(HOUSE), place?.name ?? '', household.name);
+  const table = () => (vehicle && holds
+    ? vehicleTable(vehicle, holds, (part: VehiclePart) => picked.has(part))
+    : recordTable(chosen, documents, picked.has(HOUSE), place?.name ?? '', household.name));
 
   // A browser shares a file only inside a press, so it is made before the press.
   const run = useRef(0);
@@ -78,23 +76,25 @@ export default function ShareRecordsScreen() {
       try {
         const made = table();
         const images = await loadExportImages(thingExportPhotos(chosen), getFileUrls);
-        const bytes = renderPdf(made, images);
-        if (mine === run.current) setPdf({ bytes, name: exportFileName(made.name, exportDateStamp(), 'pdf') });
-      } catch {
+        const { bytes, missed } = await attachPapers(renderPdf(made, images), attach || vehicle ? papers : [], getFileUrls);
+        if (mine === run.current) setPdf({ bytes, missed, name: exportFileName(made.name, exportDateStamp(), 'pdf') });
+      } catch (err) {
+        console.error('Could not make the PDF:', err);
         if (mine === run.current) setPdf('failed');
       }
     }, 500);
     return () => clearTimeout(timer);
     // `table` is read from what is already listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen, count, documents]);
+  }, [chosen, count, papers, picked, attach, vehicle]);
 
   const toggle = (id: string) => setPicked((now) => {
     const next = new Set(now);
     if (!next.delete(id)) next.add(id);
     return next;
   });
-  const every = picked.size === items.length + 1;
+  const all = holds ? holds.rows.map((r) => r.id as string) : [HOUSE, ...items.map((t) => t.id)];
+  const every = all.every((id) => picked.has(id));
   const verb = canShareFiles() ? 'Share' : 'Download';
   const said = (outcome: string) => {
     if (outcome === 'shared') showToast('Shared');
@@ -107,15 +107,15 @@ export default function ShareRecordsScreen() {
       <ScreenHeader title="Share records" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.words}>
-          Choose what to send. It is one PDF with each item’s details, photos and work done. Documents are listed by
-          name; send the documents themselves from their own pages.
+          {vehicle ? `Choose what to send about ${vehicle.name}. ` : 'Choose what to send. '}
+          It is one PDF, with the documents at the end.
         </Text>
         {things === null ? <ActivityIndicator color={Colors.primary} style={styles.waiting} /> : (
           <>
             <View style={styles.links}>
               <LinkButton
                 label={every ? 'Clear all' : 'Choose everything'}
-                onPress={() => setPicked(every ? new Set() : new Set([HOUSE, ...items.map((t) => t.id)]))}
+                onPress={() => setPicked(every ? new Set() : new Set(all))}
               />
               {count > 0 ? (
                 <LinkButton
@@ -124,30 +124,56 @@ export default function ShareRecordsScreen() {
                 />
               ) : null}
             </View>
-            <RecordRow
-              picture={iconPicture('house')}
-              title={WHOLE_HOUSE}
-              detail="Facts, shut-offs and documents"
-              selected={picked.has(HOUSE)}
-              onPress={() => toggle(HOUSE)}
-            />
-            {items.map((thing) => (
+            {typeof pdf === 'object' && pdf?.missed.length ? (
+              <Text style={styles.words} accessibilityRole="alert">
+                {`Not attached, because the file could not be opened: ${pdf.missed.join(', ')}.`}
+              </Text>
+            ) : null}
+            {papers.length > 0 && !vehicle ? (
               <RecordRow
-                key={thing.id}
-                picture={itemPicture(thing)}
-                url={urls[thing.photoPaths[0] ?? '']}
-                title={thingHeadline(thing)}
-                detail={itemLine(thing)}
-                selected={picked.has(thing.id)}
-                onPress={() => toggle(thing.id)}
+                picture={iconPicture('document')}
+                title="Attach the documents"
+                detail={`${papers.length} document${papers.length === 1 ? '' : 's'}`}
+                selected={attach}
+                onPress={() => setAttach(!attach)}
               />
-            ))}
+            ) : null}
+            {holds ? holds.rows.map((row) => (
+              <RecordRow
+                key={row.id}
+                title={row.title}
+                detail={row.detail}
+                selected={picked.has(row.id)}
+                onPress={() => toggle(row.id)}
+              />
+            )) : (
+              <>
+                <RecordRow
+                  picture={iconPicture('house')}
+                  title={WHOLE_HOUSE}
+                  detail="Facts, shut-offs and documents"
+                  selected={picked.has(HOUSE)}
+                  onPress={() => toggle(HOUSE)}
+                />
+                {items.map((thing) => (
+                  <RecordRow
+                    key={thing.id}
+                    picture={itemPicture(thing)}
+                    url={urls[thing.photoPaths[0] ?? '']}
+                    title={thingHeadline(thing)}
+                    detail={itemLine(thing)}
+                    selected={picked.has(thing.id)}
+                    onPress={() => toggle(thing.id)}
+                  />
+                ))}
+              </>
+            )}
           </>
         )}
       </ScrollView>
       <Foot
         hint={count === 0 ? 'Nothing chosen' : pdf === 'making' ? 'Making the PDF'
-          : pdf === 'failed' ? "Couldn't make the PDF" : `${count} chosen`}
+          : pdf === 'failed' ? "Couldn't make the PDF" : typeof pdf === 'object' && pdf ? `${count} chosen, ${size(pdf.bytes.length)}` : `${count} chosen`}
       >
         <SolidButton
           label={pdf === 'failed' ? 'Try again' : verb}
@@ -155,7 +181,7 @@ export default function ShareRecordsScreen() {
           onPress={() => {
             if (pdf === 'failed') setPicked((now) => new Set(now));
             else if (pdf && pdf !== 'making') {
-              void shareFile(pdf.bytes, pdf.name, 'application/pdf', `${place?.name ?? 'Home'} records`).then(said);
+              void shareFile(pdf.bytes, pdf.name, 'application/pdf', `${vehicle?.name ?? place?.name ?? 'Home'} records`).then(said);
             }
           }}
         />

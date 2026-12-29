@@ -25,18 +25,22 @@ import { useDockClearance } from '@snag/app-core/navigation/Dock';
 import AddDocumentSheet from '../components/AddDocumentSheet';
 import AddThingSheet from '../components/AddThingSheet';
 import AddUpkeepSheet from '../components/AddUpkeepSheet';
+import { VehicleForm } from '../components/VehicleSheets';
+import VehicleView, { type VehicleSheet } from '../components/VehicleView';
 import { DocumentRecordRow } from '../components/DocumentRow';
 import PictureView from '../components/PictureView';
 import {
   AddPill, GUTTER, HomeChips, iconPicture, LinkButton, RecordRow, Section,
 } from '../components/RecordParts';
 import { useAddThing } from '../hooks/useAddThing';
+import { useVehicles } from '../hooks/useVehicles';
 import { documentsAt } from '../lib/documentsAt';
 import { labelsToCheck } from '../lib/labelChecks';
 import {
-  countItems, itemLine, itemPicture, itemsOf, roleOf, roomPicture, SHUT_OFFS, OTHER_SHUT_OFF,
+  countItems, itemLine, itemPicture, itemsOf, ownerOf, roleOf, roomPicture, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
 } from '../lib/record';
 import { dueNow } from '../lib/upkeep';
+import { vehicleJobTitle, vehicleLine, VEHICLES, VEHICLE_TYPES, type VehicleType } from '../lib/vehicles';
 import type { HouseDocument, RootStackParamList, Snag, Thing } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -49,6 +53,8 @@ interface Found { id: string; name: string; things: Thing[]; documents: HouseDoc
  * Everything recorded is one tap into a room or one word into the search, and
  * nothing here counts how much is left to do. One line appears when a service
  * date is within a week or past; nothing is sent to anybody's phone.
+ *
+ * A boat, car or caravan chosen along the top has its one page here instead.
  */
 export default function HouseScreen() {
   const clearance = useDockClearance();
@@ -57,19 +63,22 @@ export default function HouseScreen() {
   const { properties, activeProperty, setActiveProperty, locations } = useHousehold();
   const createRoom = useCreateRoom();
   const { showToast } = useToast();
+  const { vehicles, vehicle: shown, show, reload: reloadVehicles } = useVehicles();
   const placeId = activeProperty?.id ?? null;
 
   const [query, setQuery] = useState('');
   const [typing, setTyping] = useState(false);
   const [things, setThings] = useState<Thing[]>([]);
   const [documents, setDocuments] = useState<HouseDocument[]>([]);
-  const [due, setDue] = useState<Snag[]>([]);
+  const [jobs, setJobs] = useState<Snag[]>([]);
   const [labels, setLabels] = useState<string[]>([]);
   const [others, setOthers] = useState<Found[] | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [refreshing, setRefreshing] = useState(false);
-  const [open, setOpen] = useState<'add' | 'document' | 'date' | 'room' | 'due' | null>(null);
+  const [open, setOpen] = useState<'add' | 'document' | 'date' | 'room' | 'due' | 'record' | 'vehicle' | null>(null);
+  const [sheet, setSheet] = useState<VehicleSheet>(null);
+  const [type, setType] = useState<VehicleType>('car');
 
   // An older read landing late must not put back another home's rooms.
   const seq = useRef(0);
@@ -78,7 +87,7 @@ export default function HouseScreen() {
     if (!placeId) return;
     const mine = ++seq.current;
     try {
-      const [rows, papers, checks, jobs] = await Promise.all([
+      const [rows, papers, checks, open] = await Promise.all([
         getThings(placeId),
         documentsAt(placeId),
         labelsToCheck(placeId),
@@ -89,7 +98,7 @@ export default function HouseScreen() {
       setThings(rows);
       setDocuments(papers);
       setLabels(checks);
-      setDue(jobs.filter((job) => dueNow(job)).sort((a, b) => a.dueAt!.localeCompare(b.dueAt!)));
+      setJobs(open);
       setState('ready');
       // The rooms are drawn before their photos are signed, never after.
       const paths = [...new Set(rows.map((t) => t.photoPaths[0]).filter(Boolean))] as string[];
@@ -140,6 +149,13 @@ export default function HouseScreen() {
     })();
   }, [searching, others, properties, placeId]);
 
+  const names = [...properties, ...vehicles].map((one) => one.name ?? '');
+  const due = useMemo(
+    () => jobs.filter((job) => dueNow(job)).sort((a, b) => a.dueAt!.localeCompare(b.dueAt!)),
+    [jobs],
+  );
+  // Its row as this page last read it, once the home it is kept with has landed.
+  const vehicle = shown ? things.find((one) => one.id === shown.id) ?? shown : null;
   const items = useMemo(() => itemsOf(things), [things]);
   /** Rooms in the order of what they hold; whole house has a row of its own. */
   const rooms = useMemo(() => {
@@ -173,9 +189,12 @@ export default function HouseScreen() {
   function openDue(job: Snag) {
     setOpen(null);
     const about = job.linkedThings[0];
-    if (about) navigation.navigate('ThingDetail', { thingId: about.id });
+    const its = vehicles.find((one) => job.linkedThings.some((t) => t.id === one.id));
+    if (its) show(its);
+    else if (about) navigation.navigate('ThingDetail', { thingId: about.id });
     else navigation.navigate('UpkeepDetail', { snagId: job.id });
   }
+  const dueTitle = (job: Snag) => vehicleJobTitle(job, vehicles) ?? snagHeadline(job);
   const placeOf = (job: Snag) => (properties.length > 1
     ? properties.find((home) => home.id === job.propertyId)?.name ?? null
     : null);
@@ -261,6 +280,23 @@ export default function HouseScreen() {
                       />
                     );
                   }
+                  const owner = ownerOf(thing, home.things);
+                  if (role === 'vehicle' || (role === 'fact' && owner)) {
+                    const its = role === 'vehicle' ? thing : owner!;
+                    return (
+                      <RecordRow
+                        key={thing.id}
+                        picture={itemPicture(its)}
+                        url={urls[its.photoPaths[0] ?? '']}
+                        title={role === 'vehicle' ? thing.name ?? '' : `${thing.name}, ${thing.notes}`}
+                        detail={role === 'vehicle' ? [vehicleLine(its), its.serial].filter(Boolean).join(', ') : its.name}
+                        onPress={() => {
+                          setQuery('');
+                          show(its);
+                        }}
+                      />
+                    );
+                  }
                   if (role === 'fact') {
                     return (
                       <RecordRow
@@ -270,6 +306,7 @@ export default function HouseScreen() {
                         detail={thing.notes}
                         onPress={() => {
                           // Whole house is the home being shown, so that has to be this one.
+                          show(null);
                           setActiveProperty(home.id);
                           navigation.navigate('HouseRoom', { room: null });
                         }}
@@ -282,7 +319,7 @@ export default function HouseScreen() {
                       picture={itemPicture(thing)}
                       url={urls[thing.photoPaths[0] ?? '']}
                       title={thing.name || itemLine(thing)}
-                      detail={itemLine(thing)}
+                      detail={itemLine(thing) || owner?.name}
                       onPress={() => navigation.navigate('ThingDetail', { thingId: thing.id })}
                     />
                   );
@@ -309,7 +346,7 @@ export default function HouseScreen() {
               <Quiet
                 late
                 words={due.length === 1
-                  ? `${snagHeadline(due[0])}, ${(describeDue(due[0]) ?? '').replace(/^D/, 'd')}`
+                  ? `${dueTitle(due[0])}, ${(describeDue(due[0]) ?? '').replace(/^D/, 'd')}`
                   : `${due.length} things are due`}
                 onPress={() => (due.length === 1 ? openDue(due[0]) : setOpen('due'))}
               />
@@ -321,7 +358,28 @@ export default function HouseScreen() {
               />
             ) : null}
 
-            <View style={styles.rooms}>
+            {vehicle && activeProperty ? (
+              <VehicleView
+                key={vehicle.id}
+                vehicle={vehicle}
+                home={activeProperty}
+                things={things}
+                documents={documents}
+                jobs={jobs}
+                urls={urls}
+                names={names}
+                open={sheet}
+                setOpen={setSheet}
+                onChanged={async () => { await Promise.all([load(), reloadVehicles()]); }}
+                onDeleted={() => {
+                  show(null);
+                  void reloadVehicles();
+                  void load();
+                }}
+                onAddDocument={() => setOpen('document')}
+                onAllDocuments={() => navigation.navigate('Main', { screen: 'Documents' })}
+              />
+            ) : <View style={styles.rooms}>
               {wide ? <RoomTile room={rooms[0]} wide /> : null}
               {pairs.map((pair) => (
                 <View key={pair[0].name} style={styles.pair}>
@@ -329,10 +387,10 @@ export default function HouseScreen() {
                   {pair.length === 1 ? <View style={styles.tile} /> : null}
                 </View>
               ))}
-            </View>
+            </View>}
 
             <View style={styles.more}>
-              <RecordRow
+              {vehicle ? null : <><RecordRow
                 picture={iconPicture('house')}
                 title="Whole house"
                 detail="Insurance, council papers and facts"
@@ -343,8 +401,8 @@ export default function HouseScreen() {
                 title="Service dates"
                 detail="What is due next, and how often"
                 onPress={() => navigation.navigate('Upkeep')}
-              />
-              {items.length > 0 ? (
+              /></>}
+              {items.length > 0 || vehicle ? (
                 <RecordRow
                   picture={iconPicture('share')}
                   title="Share records"
@@ -354,9 +412,9 @@ export default function HouseScreen() {
               ) : null}
               <RecordRow
                 picture={iconPicture('add')}
-                title="Add another home"
-                detail="Such as a holiday home"
-                onPress={() => navigation.navigate('Household')}
+                title="Add another record"
+                detail="A holiday home, boat, car or caravan"
+                onPress={() => setOpen('record')}
               />
               <RecordRow
                 picture={iconPicture('person')}
@@ -364,13 +422,81 @@ export default function HouseScreen() {
                 detail="Your name, your household and signing out"
                 onPress={() => navigation.navigate('Profile')}
               />
-              <LinkButton label="Add a room" onPress={() => setOpen('room')} />
+              {vehicle ? null : <LinkButton label="Add a room" onPress={() => setOpen('room')} />}
             </View>
           </>
         )}
       </ScrollView>
 
-      <Sheet visible={open === 'add'} title="Add" onClose={() => setOpen(null)}>
+      <Sheet visible={open === 'add' && !!vehicle} title={`Add to ${vehicle?.name}`} onClose={() => setOpen(null)}>
+        <View>
+          <RecordRow
+            picture={iconPicture('document')}
+            title="A document"
+            detail="Such as a receipt, a warrant or insurance"
+            onPress={() => setOpen('document')}
+          />
+          {([
+            ['wrench', 'Work done', 'Such as a service or repair', 'work'],
+            ['thing', 'A part', 'Such as tyres, a battery or an engine', 'part'],
+            ['camera', 'A photo', null, 'photo'],
+          ] as const).map(([icon, title, detail, next]) => (
+            <RecordRow
+              key={next}
+              picture={iconPicture(icon)}
+              title={title}
+              detail={detail}
+              onPress={() => {
+                setOpen(null);
+                setSheet(next);
+              }}
+            />
+          ))}
+        </View>
+      </Sheet>
+      <Sheet visible={open === 'record'} title="What do you want to add?" onClose={() => setOpen(null)}>
+        <View>
+          <RecordRow
+            picture={{ ...iconPicture('house'), drawing: { name: 'outside' } }}
+            title="Holiday home"
+            detail="With its own rooms and shut-offs"
+            onPress={() => {
+              setOpen(null);
+              navigation.navigate('Household');
+            }}
+          />
+          {VEHICLE_TYPES.map((one) => (
+            <RecordRow
+              key={one}
+              picture={itemPicture({ kind: 'fabric', name: null, spec: { role: 'vehicle', type: one }, photoPaths: [] })}
+              title={VEHICLES[one].label}
+              detail={VEHICLES[one].detail}
+              onPress={() => {
+                setType(one);
+                setOpen('vehicle');
+              }}
+            />
+          ))}
+        </View>
+      </Sheet>
+      {activeProperty ? (
+        <VehicleForm
+          visible={open === 'vehicle'}
+          type={type}
+          vehicle={null}
+          home={activeProperty}
+          taken={names}
+          suggested={type === 'other' || vehicles.some((one) => one.name === VEHICLES[type].label) ? '' : VEHICLES[type].label}
+          onClose={() => setOpen(null)}
+          onSaved={async (saved) => {
+            setOpen(null);
+            show(saved);
+            showToast(`${saved.name} added`);
+            await Promise.all([load(), reloadVehicles()]);
+          }}
+        />
+      ) : null}
+      <Sheet visible={open === 'add' && !vehicle} title="Add" onClose={() => setOpen(null)}>
         <View>
           <RecordRow
             picture={iconPicture('camera')}
@@ -400,7 +526,7 @@ export default function HouseScreen() {
           {due.map((job) => (
             <RecordRow
               key={job.id}
-              title={snagHeadline(job)}
+              title={dueTitle(job)}
               detail={[describeDue(job), placeOf(job)].filter(Boolean).join(', ')}
               onPress={() => openDue(job)}
             />
@@ -414,7 +540,8 @@ export default function HouseScreen() {
           visible={open === 'document'}
           householdId={activeProperty.householdId}
           propertyId={activeProperty.id}
-          things={items}
+          things={subjectsOf(things)}
+          about={vehicle}
           locations={locations}
           onClose={() => setOpen(null)}
           onAdded={(documentId) => {

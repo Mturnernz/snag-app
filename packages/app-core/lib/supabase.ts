@@ -389,6 +389,7 @@ export const renameLocation = (locationId: string, name: string) =>
 // ─── The house record ─────────────────────────────────────────────────────────
 
 export const getThings = (propertyId: string) => queries.getThings(supabase, propertyId);
+export const getThingsByRole = (role: string) => queries.getThingsByRole(supabase, role);
 
 export const getThing = (thingId: string) => queries.getThing(supabase, thingId);
 
@@ -653,6 +654,8 @@ export const updateDocument = (documentId: string, details: queries.DocumentDeta
 export const setDocumentFor = (documentId: string, wholeHouse: boolean, thingIds: string[]) =>
   queries.setDocumentFor(supabase, documentId, wholeHouse, thingIds);
 export const deleteDocument = (documentId: string) => queries.deleteDocument(supabase, documentId);
+export const getDocumentInboxAddress = (propertyId: string) => queries.getDocumentInboxAddress(supabase, propertyId);
+export const rotateDocumentInbox = (propertyId: string) => queries.rotateDocumentInbox(supabase, propertyId);
 export const readDocument = (paths: string[]) => queries.readDocument(supabase, paths);
 
 export const markThingAbsent = (propertyId: string, room: string, name: string) =>

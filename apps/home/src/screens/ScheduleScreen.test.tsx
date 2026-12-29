@@ -114,24 +114,21 @@ describe('ScheduleScreen', () => {
       activeProperty: bay,
     };
     const one = await open([]);
-    expect(texts(one)).toContain('Martins Bay');
+    expect(texts(one)).toContain('Calendar');
     expect(texts(one)).not.toContain('32 Le Roy');
     one.unmount();
 
-    // Two homes: the one being shown, never "Everywhere", and the picker the
-    // other tabs have.
+    // Two homes: both along the top, the one being shown lit.
     places(2);
     const two = await open([]);
-    expect(texts(two)).toContain('Home');
-    expect(texts(two)).not.toContain('Everywhere');
-    const title = two.root.findAll(
+    expect(byLabel(two, 'The month after')).toBeTruthy();
+    const chip = (name: string) => two.root.findAll(
       (n: any) => typeof n.type !== 'string' && n.props?.accessibilityRole === 'button' && !!n.props?.onPress
-        && textOf(n).startsWith('Home'),
-      { deep: true },
+        && textOf(n) === name, { deep: true },
     )[0];
-    await TestRenderer.act(async () => title.props.onPress());
-    expect(texts(two)).toContain('Which home');
-    expect(texts(two)).toContain('The bach');
+    expect(chip('Home').props.accessibilityState).toEqual({ selected: true });
+    await TestRenderer.act(async () => chip('The bach').props.onPress());
+    expect((global as any).__household.setActiveProperty).toHaveBeenCalled();
   });
 
   it('reads the home being shown, and every status', async () => {
@@ -177,9 +174,7 @@ describe('ScheduleScreen', () => {
     // Filed today, so it lists under Today without having to page anywhere.
     places(2);
     const r = await open([snag({ id: 'b1', propertyName: 'Home', room: 'Roof', createdAt: '2026-09-13T21:00:00Z' })]);
-    const meta = texts(r).filter((t) => t.includes(' · '));
-    expect(meta.some((t) => t.includes('Roof'))).toBe(true);
-    expect(meta.some((t) => t.includes('Home'))).toBe(false);
+    expect(texts(r)).toContain('Added, Roof');
   });
 
   it('draws a real due date filled and a projected one hollow', async () => {
@@ -208,9 +203,9 @@ describe('ScheduleScreen', () => {
 
     // The meta line on the row, not the legend — which of course names every
     // kind, including the one this snag hasn't got a real date for.
-    const meta = texts(result).filter((t) => t.includes(' · '));
-    expect(meta.some((t) => t.includes('· Comes round ·'))).toBe(true);
-    expect(meta.some((t) => t.includes('· Due ·'))).toBe(false);
+    const meta = texts(result).filter((t) => t.includes(', '));
+    expect(meta.some((t) => t.includes(', Comes round,'))).toBe(true);
+    expect(meta.some((t) => t.includes(', Due,'))).toBe(false);
   });
 
   it('gives an overdue date the one colour a household list has earned', async () => {

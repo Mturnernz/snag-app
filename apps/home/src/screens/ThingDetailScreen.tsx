@@ -46,9 +46,12 @@ import PicturePage from '../components/PicturePage';
 import { Foot, iconPicture, RecordRow, Section, SolidButton } from '../components/RecordParts';
 import WorkDoneSheet, { type WorkDone } from '../components/WorkDoneSheet';
 import {
-  dayWords, historyOf, isWorkDone, itemPicture, itemsOf, roomPicture, roomTone,
+  dayWords, historyOf, isWorkDone, itemPicture, itemsOf, ownerOf, roomPicture, roomTone, subjectsOf,
 } from '../lib/record';
 import { dueNow } from '../lib/upkeep';
+import { finishJob } from '../lib/dates';
+import { isVehicle } from '../lib/vehicles';
+import { useVehicles } from '../hooks/useVehicles';
 import Sheet from '@snag/app-core/components/Sheet';
 import { documentsAt } from '../lib/documentsAt';
 import { openFile } from '../lib/openFile';
@@ -243,6 +246,7 @@ export default function ThingDetailScreen() {
   const { thingId } = useRoute<Route>().params;
   const { locations, properties } = useHousehold();
   const { showToast } = useToast();
+  const { show } = useVehicles();
   const keyboard = useKeyboardInset();
   const edge = useEdgeInsets();
 
@@ -358,6 +362,12 @@ export default function ThingDetailScreen() {
   const load = useCallback(async () => {
     try {
       const found = await getThing(thingId);
+      // A boat, car or caravan has its own page, on Records.
+      if (isVehicle(found)) {
+        show(found);
+        navigation.navigate('Main', { screen: 'House' });
+        return;
+      }
       setThing(found);
       setDraft(draftFrom(found));
       setPhotoUrls(await getFileUrls(found.photoPaths));
@@ -389,7 +399,7 @@ export default function ThingDetailScreen() {
     } catch (err: any) {
       showAlert("Couldn't load that", err?.message ?? 'Please try again.');
     }
-  }, [thingId]);
+  }, [thingId, navigation, show]);
 
   useEffect(() => {
     load();
@@ -1060,14 +1070,8 @@ export default function ThingDetailScreen() {
     if (!thing) return;
     let trouble: string | null = null;
     if (workSheet === 'service' && serviceJob) {
-      let job = await setSnagStatus(serviceJob.id, 'done');
-      try {
-        if (done.next && (!job.dueAt || dayKey(job.dueAt) !== done.next)) {
-          job = await updateSnag(job.id, { dueAt: new Date(`${done.next}T00:00:00`).toISOString() });
-          // Setting a date starts a job; this one is only waiting for its day.
-          if (job.status === 'doing') job = await setSnagStatus(job.id, 'open');
-        }
-      } catch {
+      const { job, unset } = await finishJob(serviceJob, done.next);
+      if (unset) {
         trouble = 'The service is saved. Its next date is not: set it under Change the service dates.';
       }
       setServiceJob(job);
@@ -1152,6 +1156,8 @@ export default function ThingDetailScreen() {
   const cover = coveredUntil(thing, documents);
   const picture = itemPicture(thing);
   const tone = roomTone(thing.room);
+  /** The boat, car or caravan it is a part of, which stands where a room would. */
+  const owner = ownerOf(thing, placeThings);
   // Work somebody typed in is the item's history, not its paperwork.
   const papers = documents.filter((d) => !isWorkDone(d));
   const pills = offered.length > 0 ? (
@@ -1301,13 +1307,19 @@ export default function ThingDetailScreen() {
           <ItemView
             thing={thing}
             things={placeThings}
-            roomUrl={roomUrl}
+            vehicle={owner}
+            roomUrl={owner ? null : roomUrl}
             service={serviceJob}
             cover={cover}
             history={historyOf(thing, documents, serviceJob)}
             labelFacts={facts}
             onCopy={copy}
-            onRoom={() => navigation.navigate('HouseRoom', { room: thing.room })}
+            onRoom={() => {
+              if (owner) {
+                show(owner);
+                navigation.navigate('Main', { screen: 'House' });
+              } else navigation.navigate('HouseRoom', { room: thing.room });
+            }}
             onDocument={(documentId) => navigation.navigate('DocumentDetail', { documentId })}
             onCart={shopping ? addToShoppingList : undefined}
           />
@@ -1621,8 +1633,8 @@ export default function ThingDetailScreen() {
             often than it is edited — and eleven of them are wrong. So: the room
             it is in, and a Change beside it for the once in its life somebody
             moves the dryer. */}
-        <Text style={styles.sectionLabel}>Room</Text>
-        {roomOpen ? (
+        {thing.spec.vehicle ? null : <Text style={styles.sectionLabel}>Room</Text>}
+        {thing.spec.vehicle ? null : roomOpen ? (
           <View style={styles.chips}>
             {locations.map((location) => {
               const on = thing.room === location.name;
@@ -1849,7 +1861,7 @@ export default function ThingDetailScreen() {
         visible={documentSheet !== null}
         householdId={thing.householdId}
         propertyId={thing.propertyId}
-        things={placeThings.length > 0 ? itemsOf(placeThings) : [thing]}
+        things={placeThings.length > 0 ? subjectsOf(placeThings) : [thing]}
         locations={locations}
         about={thing}
         file={documentSheet?.path ? { path: documentSheet.path, thing } : null}

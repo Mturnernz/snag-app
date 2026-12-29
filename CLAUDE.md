@@ -68,12 +68,42 @@ kept Bone & Glass and must not change by a pixel.
   after: a note that fails is said, and the service is never offered for ticking twice.
 - **Ghosts are gone from the rooms.** An empty room says *No items recorded*; the add walkthrough still
   suggests what a room usually has. No screen reads or writes `absent_things` any more.
-- **Share records** makes one PDF of what was chosen. Documents are named in it, not attached.
+- **Share records** makes one PDF of what was chosen, with the documents themselves at the end
+  (`attachPapers`, `pdf-lib` fetched only then). One that will not open is named, never fatal.
 - **It is quiet**: nothing is sent to a phone, and the due line is the only prompt.
 
 `record.test.ts` pins what is an item and the history; `ShutOffsSheet.test.tsx`,
-`ShareRecordsScreen.test.tsx` and the screens' own specs the rest. Boats, cars, caravans and emailing a
-document in are agreed and not built.
+`ShareRecordsScreen.test.tsx` and the screens' own specs the rest.
+
+#### Boats, cars and caravans
+
+**Each is a `home.things` row with the home it was added to** (`kind: fabric`, `spec.role` = `vehicle`,
+`spec.type`), so there was no migration and everyone on that home has it. A household each was rejected: the
+other apps would have shown a boat as a house with a kitchen. `lib/vehicles.ts` is what one is.
+
+- **What is about it points at it.** Its parts and facts carry `spec.vehicle`; `itemsOf`, `factsOf` and
+  `homeDocuments` leave them out of the home, and give them back if the vehicle has gone. `subjectsOf` is
+  what a document may be for. Its plate or hull number is `serial`, which is what a document matches on.
+- **It is chosen from the chips along the top, after the homes** (`useVehicles`). Choosing one also shows the
+  home it is kept with; changing home leaves it. The first page becomes `VehicleView`, Documents shows only
+  what is for it, and the Shut-offs button goes.
+- **Its dates are ordinary `upkeep` jobs linked to it**, matched to a row by their words (`datesOf`), so there
+  is still one way to schedule anything. `vehicleJobTitle` says whose one is anywhere else. `finishJob` never
+  throws once a date is ticked.
+- **A new warrant, registration or policy moves its date** (`dateSetBy`): said before *Save*, never from a
+  receipt or a warranty, and never back to an earlier day.
+- **Work done** is its work notes and its dated receipts and certificates, one of a pair at the same amount
+  within a month. What it cost to buy is not in the total.
+- **Deleting one** deletes its dates, parts and facts, and keeps its documents under *To sort*.
+
+#### Documents by email
+
+A home has an address too (`home.document_inboxes`, `20261230090000`), on the domain bills use.
+`inbound-bill` looks a token no project has up there. The sender must be on that home; each attachment is
+read alone and saved under *To sort*; an email with nothing attached is kept as its words; fifty a
+household a day, checked before anything is read. **The row is hidden until `EXPO_PUBLIC_DOCUMENT_EMAIL` is
+`on`**, which needs the migration applied and `inbound-bill` deployed first. `documents_by_email.sql` replays
+it. `read-document/ask.ts` is the one loop that asks the models about a document.
 
 ### Which app a job belongs to
 
@@ -118,8 +148,7 @@ so **Schedule left the tab bar** and opens from the calendar in Upkeep's header.
 - The kinds are in three places that a test holds together: the type, the check constraint, and
   `read-document/document.ts` (all but `note`, which is written rather than read).
 
-`supabase/tests/documents.sql` replays the writes, the refusals and the policies. Emailing a document in is
-not built.
+`supabase/tests/documents.sql` replays the writes, the refusals and the policies.
 
 ### The seams
 

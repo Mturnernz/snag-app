@@ -14,10 +14,9 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { encodeBase64 } from 'jsr:@std/encoding/base64';
-import {
-  GEMINI_ENDPOINT, isBusy, isOutOfCredit, modelsToTry, quotaRefusal, readingFromGemini,
-} from '../read-label/gemini.ts';
+import { modelsToTry } from '../read-label/gemini.ts';
 import { sniffPaper } from '../inbound-bill/bill.ts';
+import { askDocument } from './ask.ts';
 import { documentRequest, householdOf } from './document.ts';
 
 const BUCKET = 'home-photos';
@@ -25,9 +24,6 @@ const BUCKET = 'home-photos';
 const MAX_BYTES = 14 * 1024 * 1024;
 // Under the app's own 55s leash (`DOCUMENT_TIMEOUT_MS`).
 const BUDGET_MS = 48_000;
-const EARLY_ATTEMPT_MS = 25_000;
-const MIN_ATTEMPT_MS = 8_000;
-const BUSY_PAUSE_MS = 1_000;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -88,44 +84,12 @@ Deno.serve(async (req) => {
   if (claimError) return answer(403, { error: FAILED });
   if (!allowed) return answer(429, { error: USED_UP });
 
-  const body = JSON.stringify(documentRequest(pages));
-  const models = modelsToTry(Deno.env.get('GEMINI_MODEL'), Deno.env.get('GEMINI_FALLBACK_MODEL'));
-  const deadline = Date.now() + BUDGET_MS;
-  let words = FAILED;
-
-  for (const [index, model] of models.entries()) {
-    const left = deadline - Date.now();
-    if (left < MIN_ATTEMPT_MS) break;
-    const last = index === models.length - 1;
-    try {
-      const reply = await fetch(`${GEMINI_ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body,
-        signal: AbortSignal.timeout(last ? left : Math.min(left, EARLY_ATTEMPT_MS)),
-      });
-      if (reply.ok) {
-        const outcome = readingFromGemini(await reply.json().catch(() => null));
-        if (outcome.ok) return answer(200, outcome.reading);
-        // Blocked, cut off or empty is per reply: the next model may answer.
-        console.error(`read-document: ${model} no reading —`, outcome.reason);
-        words = FAILED;
-        continue;
-      }
-      const detail = await reply.text().catch(() => '');
-      const quota = quotaRefusal(reply.status, detail);
-      console.error(`read-document: ${model} ${reply.status}:`, quota ? `quota — ${quota.detail}` : detail.slice(0, 300));
-      // Billing is per project, and a refused key is refused on every model.
-      if (isOutOfCredit(reply.status) || reply.status === 401 || reply.status === 403 || /API key/i.test(detail)) {
-        return answer(503, { error: NOT_AVAILABLE });
-      }
-      if (!isBusy(reply.status)) return answer(502, { error: FAILED });
-      words = quota && !quota.perMinute ? NOT_AVAILABLE : BUSY;
-      if (!last) await new Promise((resolve) => setTimeout(resolve, BUSY_PAUSE_MS));
-    } catch (err) {
-      console.error(`read-document: ${model} unreachable or too slow:`, err);
-      words = BUSY;
-    }
-  }
-  return answer(503, { error: words });
+  const read = await askDocument(apiKey, documentRequest(pages), {
+    budgetMs: BUDGET_MS,
+    models: modelsToTry(Deno.env.get('GEMINI_MODEL'), Deno.env.get('GEMINI_FALLBACK_MODEL')),
+    log: 'read-document',
+  });
+  if (read.ok) return answer(200, read.reading);
+  if (read.why === 'refused') return answer(502, { error: FAILED });
+  return answer(503, { error: { unavailable: NOT_AVAILABLE, busy: BUSY, failed: FAILED }[read.why] });
 });

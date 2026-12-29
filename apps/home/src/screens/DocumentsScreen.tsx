@@ -16,10 +16,14 @@ import { useDockClearance } from '@snag/app-core/navigation/Dock';
 
 import AddDocumentSheet from '../components/AddDocumentSheet';
 import { DocumentRecordRow, LooseFileRow } from '../components/DocumentRow';
-import { AddPill, GUTTER, HomeChips, LinkButton, OutlineButton, RecordRow, Section } from '../components/RecordParts';
+import { AddPill, GUTTER, HomeChips, iconPicture, LinkButton, OutlineButton, RecordRow, Section } from '../components/RecordParts';
+import EmailDocumentsSheet from '../components/EmailDocumentsSheet';
+import { documentEmailEnabled } from '../lib/documentEmail';
 import { useDocuments } from '../hooks/useDocuments';
+import { useVehicles } from '../hooks/useVehicles';
 import { openFile } from '../lib/openFile';
-import { isWorkDone, itemsOf } from '../lib/record';
+import { isWorkDone, itemsOf, subjectsOf } from '../lib/record';
+import { homeDocuments, partsOf, vehicleDocuments } from '../lib/vehicles';
 import {
   DOCUMENT_KIND_PLURALS, DOCUMENT_KINDS, type DocumentKind, type RootStackParamList,
 } from '../types';
@@ -30,6 +34,8 @@ import {
  *
  * Work somebody typed in is a note about an item and is on that item's page; it
  * has no pages of its own, so it is not listed as a document.
+ *
+ * With a boat, car or caravan chosen along the top, only what is for it.
  */
 export default function DocumentsScreen() {
   const clearance = useDockClearance();
@@ -37,6 +43,7 @@ export default function DocumentsScreen() {
   const insets = useEdgeInsets();
   const { activeProperty, locations } = useHousehold();
   const { showToast } = useToast();
+  const { vehicle } = useVehicles();
   const { documents, things, failed, load } = useDocuments(activeProperty?.id ?? null, navigation);
 
   const [query, setQuery] = useState('');
@@ -44,17 +51,21 @@ export default function DocumentsScreen() {
   const [kind, setKind] = useState<DocumentKind | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const [detailing, setDetailing] = useState<LooseFile | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const all = useMemo(() => (documents ?? []).filter((d) => !isWorkDone(d)), [documents]);
+  const all = useMemo(() => {
+    const here = documents ?? [];
+    return (vehicle ? vehicleDocuments(vehicle, things, here) : homeDocuments(things, here)).filter((d) => !isWorkDone(d));
+  }, [documents, things, vehicle]);
   const kinds = useMemo(() => DOCUMENT_KINDS.filter((one) => all.some((d) => d.kind === one)), [all]);
   // The last document of a kind may have gone while it was the filter.
   const only = kind && kinds.includes(kind) ? kind : null;
   const found = searchDocuments(all, query);
   const toSort = found.filter(isToSort);
   const sorted = found.filter((d) => !isToSort(d) && (!only || d.kind === only));
-  const loose = looseFiles(things);
+  const loose = looseFiles(vehicle ? partsOf(vehicle, things) : itemsOf(things));
   const looseFound = only ? [] : searchLooseFiles(loose, query);
   const total = all.length + loose.length;
 
@@ -101,7 +112,9 @@ export default function DocumentsScreen() {
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>No documents yet</Text>
             <Text style={styles.words}>
-              Keep receipts, warranties, manuals and insurance here, with the item each one is for.
+              {vehicle
+                ? 'Keep its receipts, warrants, registration and insurance here.'
+                : 'Keep receipts, warranties, manuals and insurance here, with the item each one is for.'}
             </Text>
           </View>
         ) : (
@@ -169,7 +182,20 @@ export default function DocumentsScreen() {
             ) : null}
           </>
         )}
+        {documents !== null && !vehicle && !query && documentEmailEnabled() ? (
+          <View style={styles.email}>
+            <RecordRow
+              picture={iconPicture('mail')}
+              title="Add documents by email"
+              detail="Forward receipts and manuals"
+              onPress={() => setEmailing(true)}
+            />
+          </View>
+        ) : null}
       </ScrollView>
+      {activeProperty ? (
+        <EmailDocumentsSheet visible={emailing} home={activeProperty} onClose={() => setEmailing(false)} />
+      ) : null}
 
       <Sheet visible={choosing} title="Choose a type" onClose={() => setChoosing(false)}>
         <View>
@@ -191,7 +217,8 @@ export default function DocumentsScreen() {
           visible={adding || !!detailing}
           householdId={activeProperty.householdId}
           propertyId={activeProperty.id}
-          things={itemsOf(things)}
+          things={subjectsOf(things)}
+          about={vehicle}
           locations={locations}
           file={detailing}
           onClose={() => {
@@ -220,6 +247,7 @@ const styles = StyleSheet.create({
   },
   homes: { marginHorizontal: -GUTTER },
   waiting: { marginTop: 48 },
+  email: { marginTop: 24 },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4, paddingLeft: 14, borderRadius: 28,
     borderWidth: 1, borderColor: Colors.hairline,

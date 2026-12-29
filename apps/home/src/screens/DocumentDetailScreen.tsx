@@ -32,7 +32,8 @@ import {
   detailsFrom, draftOf, EMPTY_DRAFT, type DocumentDraft, type DocumentFor,
 } from '../lib/documentForm';
 import { openFile } from '../lib/openFile';
-import { itemPicture, itemsOf } from '../lib/record';
+import { itemPicture, subjectsOf } from '../lib/record';
+import { isVehicle, vehicleLine } from '../lib/vehicles';
 import { DOCUMENT_KIND_LABELS, type HouseDocument, type RootStackParamList, type Thing } from '../types';
 
 /** One document: its pages, what it says, and what it is for. */
@@ -236,7 +237,9 @@ export default function DocumentDetailScreen() {
                   picture={itemPicture(whole ?? { ...thing, spec: {}, photoPaths: [] })}
                   url={itemUrls[whole?.photoPaths[0] ?? '']}
                   title={thingHeadline(thing as Thing)}
-                  detail={[thingDetailLine(thing as Thing), thing.room].filter(Boolean).join(', ')}
+                  detail={whole && isVehicle(whole)
+                    ? vehicleLine(whole)
+                    : [thingDetailLine(thing as Thing), thing.room].filter(Boolean).join(', ')}
                   onPress={() => navigation.navigate('ThingDetail', { thingId: thing.id })}
                 />
               );
@@ -304,7 +307,7 @@ export default function DocumentDetailScreen() {
       >
         {problem ? <Text style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
         {editing === 'for' ? (
-          <DocumentForField value={target} onChange={setTarget} things={itemsOf(things)} locations={locations} />
+          <DocumentForField value={target} onChange={setTarget} things={subjectsOf(things)} locations={locations} />
         ) : (
           <DocumentFields draft={draft} onChange={setDraft} />
         )}

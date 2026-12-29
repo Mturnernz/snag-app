@@ -1657,6 +1657,23 @@ export async function getThings(client: SupabaseClient, propertyId: string): Pro
   return (data ?? []).map(mapThing);
 }
 
+/**
+ * Every row with this `spec.role` at every home this person is on. Snag Home's
+ * boats, cars and caravans are listed beside the homes themselves, so they are
+ * read before any one home is.
+ */
+export async function getThingsByRole(client: SupabaseClient, role: string): Promise<Thing[]> {
+  const { data, error } = await client
+    .from('things_with_details')
+    .select('*')
+    .eq('kind', 'fabric')
+    .eq('spec->>role', role)
+    .order('created_at');
+
+  if (error) throw asError(error, "Couldn't load your records");
+  return (data ?? []).map(mapThing);
+}
+
 export async function getThing(client: SupabaseClient, thingId: string): Promise<Thing> {
   const { data, error } = await client
     .from('things_with_details')

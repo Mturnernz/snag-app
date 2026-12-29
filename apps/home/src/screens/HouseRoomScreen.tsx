@@ -27,7 +27,8 @@ import { Foot, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '
 import { useAddThing } from '../hooks/useAddThing';
 import { usePlace } from '../hooks/usePlace';
 import {
-  countItems, factsOf, itemLine, itemPicture, itemsOf, roomPhotoOf, roomPicture, roomTone, type Picture,
+  countItems, factsOf, itemLine, itemPicture, itemsOf, roomPhotoOf, roomPicture, roomTone, subjectsOf,
+  type Picture,
 } from '../lib/record';
 import { removeRoomPhoto, setRoomPhoto } from '../lib/thingPhotos';
 import type { RootStackParamList, Thing } from '../types';
@@ -309,7 +310,7 @@ function Room({ room }: { room: string }) {
           visible={open === 'document'}
           householdId={place.householdId}
           propertyId={place.id}
-          things={itemsOf(things ?? [])}
+          things={subjectsOf(things ?? [])}
           locations={locations}
           onClose={() => setOpen(null)}
           onAdded={(documentId) => {

@@ -3,6 +3,7 @@ import TestRenderer from 'react-test-renderer';
 import { cleanup, render, type RenderResult } from '@snag/app-core/test/render';
 import DocumentsScreen from './DocumentsScreen';
 import { document, item } from '../test/documentFixture';
+import { vehicle } from '../test/vehicleFixture';
 
 const mock_nav = { navigate: jest.fn(), addListener: () => () => {}, isFocused: () => true };
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => mock_nav }));
@@ -16,11 +17,14 @@ const mock_getThings = jest.fn();
 jest.mock('@snag/app-core/lib/supabase', () => ({
   getDocuments: (...a: unknown[]) => mock_getDocuments(...a),
   getThings: (...a: unknown[]) => mock_getThings(...a),
+  getDocumentInboxAddress: async () => 'abc@bills.snaghq.co.nz',
   getFileUrl: jest.fn().mockResolvedValue('https://signed'),
 }));
 jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
 const mock_openUrl = jest.fn();
 jest.mock('@snag/app-core/lib/openUrl', () => ({ openUrl: (...a: unknown[]) => mock_openUrl(...a) }));
+const mock_vehicles: any = { vehicles: [], vehicle: null, show: jest.fn(), reload: jest.fn() };
+jest.mock('../hooks/useVehicles', () => ({ useVehicles: () => mock_vehicles }));
 const mock_home = {
   properties: [{ id: 'p', householdId: 'h', name: 'Home' }],
   activeProperty: { id: 'p', householdId: 'h', name: 'Home' },
@@ -100,4 +104,36 @@ it('leaves out work somebody recorded, which is on the item’s own page', async
   const r = await open([work, document({ id: 'a', things: [on] })]);
   expect(by(r, 'Pump replaced')).toBeUndefined();
   expect(by(r, 'Oven receipt')).toBeTruthy();
+});
+
+it('with a boat chosen shows only what is for it, and leaves that out of the home', async () => {
+  const boat = vehicle();
+  const papers = [
+    document({ id: 'a', things: [on] }), document({ id: 'b', name: 'Boat insurance', kind: 'insurance', things: [{ id: 'boat', name: 'Boat' } as any] }),
+    document({ id: 'c', name: 'Scan' }),
+  ];
+  mock_vehicles.vehicle = boat;
+  try {
+    const r = await open(papers, [oven, boat]);
+    expect(by(r, 'Boat insurance')).toBeTruthy();
+    expect(by(r, 'Oven receipt')).toBeUndefined();
+    expect(r.queryByText('To sort')).toBeNull();
+    expect(r.queryByText('No details yet')).toBeNull();
+    r.unmount();
+  } finally { mock_vehicles.vehicle = null; }
+  const home = await open(papers, [oven, boat]);
+  expect(by(home, 'Boat insurance')).toBeUndefined();
+  expect(by(home, 'Oven receipt')).toBeTruthy();
+  home.getByText('To sort');
+});
+
+it('offers the email address only once it is switched on', async () => {
+  expect(by(await open(), 'Add documents by email')).toBeUndefined();
+  cleanup();
+  process.env.EXPO_PUBLIC_DOCUMENT_EMAIL = 'on';
+  try {
+    const r = await open();
+    await act(() => by(r, 'Add documents by email').props.onPress());
+    r.getByText('abc@bills.snaghq.co.nz');
+  } finally { delete process.env.EXPO_PUBLIC_DOCUMENT_EMAIL; }
 });

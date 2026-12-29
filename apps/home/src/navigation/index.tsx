@@ -8,6 +8,7 @@ import { groupedStyles } from '@snag/app-core/components/Grouped';
 import { DockProvider } from '@snag/app-core/navigation/Dock';
 import AccountScreen from '@snag/app-core/screens/AccountScreen';
 import HouseholdScreen from '@snag/app-core/screens/HouseholdScreen';
+import { useVehicles, VehiclesProvider } from '../hooks/useVehicles';
 import ShutOffsSheet from '../components/ShutOffsSheet';
 import { MainTabParamList, RootStackParamList } from '../types';
 import DocumentDetailScreen from '../screens/DocumentDetailScreen';
@@ -36,10 +37,11 @@ function Account({ navigation }: NativeStackScreenProps<RootStackParamList, 'Pro
 
 function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Main'>) {
   const [shutOffs, setShutOffs] = useState(false);
+  const { vehicle } = useVehicles();
   return (
     <DockProvider>
       <Tab.Navigator
-        tabBar={(props) => <RecordBar {...props} onShutOffs={() => setShutOffs(true)} />}
+        tabBar={(props) => <RecordBar {...props} onShutOffs={vehicle ? undefined : () => setShutOffs(true)} />}
         initialRouteName="House"
         screenOptions={{ headerShown: false }}
       >
@@ -60,19 +62,21 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 
 export default function RootNavigator() {
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="Main" component={MainTabs} />
-      <Stack.Screen name="HouseRoom" component={HouseRoomScreen} />
-      <Stack.Screen name="ThingDetail" component={ThingDetailScreen} />
-      <Stack.Screen name="DocumentDetail" component={DocumentDetailScreen} />
-      <Stack.Screen name="ShutOff" component={ShutOffScreen} />
-      <Stack.Screen name="Upkeep" component={UpkeepScreen} />
-      <Stack.Screen name="UpkeepDetail" component={UpkeepDetailScreen} />
-      {/* Service dates by month, opened from Service dates. A read; it never writes. */}
-      <Stack.Screen name="Schedule" component={ScheduleScreen} />
-      <Stack.Screen name="ShareRecords" component={ShareRecordsScreen} />
-      <Stack.Screen name="Profile" component={Account} />
-      <Stack.Screen name="Household" component={HouseholdScreen} />
-    </Stack.Navigator>
+    <VehiclesProvider>
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Main" component={MainTabs} />
+        <Stack.Screen name="HouseRoom" component={HouseRoomScreen} />
+        <Stack.Screen name="ThingDetail" component={ThingDetailScreen} />
+        <Stack.Screen name="DocumentDetail" component={DocumentDetailScreen} />
+        <Stack.Screen name="ShutOff" component={ShutOffScreen} />
+        <Stack.Screen name="Upkeep" component={UpkeepScreen} />
+        <Stack.Screen name="UpkeepDetail" component={UpkeepDetailScreen} />
+        {/* Service dates by month, opened from Service dates. A read; it never writes. */}
+        <Stack.Screen name="Schedule" component={ScheduleScreen} />
+        <Stack.Screen name="ShareRecords" component={ShareRecordsScreen} />
+        <Stack.Screen name="Profile" component={Account} />
+        <Stack.Screen name="Household" component={HouseholdScreen} />
+      </Stack.Navigator>
+    </VehiclesProvider>
   );
 }

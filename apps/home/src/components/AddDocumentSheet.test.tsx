@@ -3,6 +3,7 @@ import TestRenderer from 'react-test-renderer';
 import { cleanup, render, type RenderResult } from '@snag/app-core/test/render';
 import AddDocumentSheet from './AddDocumentSheet';
 import { item } from '../test/documentFixture';
+import { vehicle } from '../test/vehicleFixture';
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -27,7 +28,13 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   deleteStoredFiles: (...a: unknown[]) => mock_delete(...a),
   readDocument: (...a: unknown[]) => mock_read(...a),
   uploadFile: (...a: unknown[]) => mock_uploadFile(...a),
+  getSnags: (...a: unknown[]) => mock_getSnags(...a),
 }));
+const mock_getSnags = jest.fn();
+const mock_setDate = jest.fn();
+jest.mock('../lib/dates', () => ({ setVehicleDate: (...a: unknown[]) => mock_setDate(...a) }));
+const mock_alert = jest.fn();
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: (...a: unknown[]) => mock_alert(...a) }));
 
 const oven = item();
 const washer = item({ id: 'washer', name: 'Washer', model: 'WM500' });
@@ -186,4 +193,43 @@ it('a note needs only its words', async () => {
   await press(r, 'Save');
   expect(mock_create.mock.calls[0][0]).toMatchObject({ kind: 'note', name: 'Note', photoPaths: [], documentPaths: [] });
   expect(mock_read).not.toHaveBeenCalled();
+});
+
+describe('a paper that sets a date for a car', () => {
+  const car = vehicle({ id: 'car', name: 'Car', serial: 'KTR456', spec: { role: 'vehicle', type: 'car' } });
+  const wof = { ...said, kind: 'certificate', name: 'Car warrant of fitness', amount: null, endsOn: '2099-12-14', models: [], serials: ['KTR 456'] };
+  const words = 'Saving this also changes the warrant of fitness date for Car to 14/12/2099.';
+  const read = async () => {
+    const r = await open({ things: [oven, car], about: car });
+    await photograph(r);
+    await press(r, 'Next');
+    return r;
+  };
+
+  it('says so before it is saved, and moves the date after', async () => {
+    mock_read.mockResolvedValue(wof);
+    mock_getSnags.mockResolvedValue([]);
+    const r = await read();
+    r.getByText(words);
+    expect(mock_setDate).not.toHaveBeenCalled();
+    await press(r, 'Save');
+    expect(mock_create.mock.calls[0][0].thingIds).toEqual(['car']);
+    expect(mock_setDate).toHaveBeenCalledWith(car, expect.objectContaining({ name: 'Warrant of fitness', job: null }), '2099-12-14', 365);
+  });
+
+  it('keeps the document when the date will not save, and says so', async () => {
+    mock_read.mockResolvedValue(wof);
+    mock_getSnags.mockResolvedValue([]);
+    mock_setDate.mockRejectedValueOnce(new Error('offline'));
+    const r = await read();
+    await press(r, 'Save');
+    expect(mock_alert).toHaveBeenCalledWith('Partly saved', expect.stringContaining('The document is saved.'));
+    expect(onAdded).toHaveBeenCalledWith('d9');
+  });
+
+  it('claims nothing when the dates there now could not be read', async () => {
+    mock_read.mockResolvedValue(wof);
+    mock_getSnags.mockRejectedValue(new Error('offline'));
+    expect((await read()).queryByText(words)).toBeNull();
+  });
 });

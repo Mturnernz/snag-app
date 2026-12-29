@@ -18,6 +18,8 @@ import { createSnag, getSnags, setSnagStatus } from '@snag/app-core/lib/supabase
 
 import AddUpkeepSheet, { type NewUpkeep } from '../components/AddUpkeepSheet';
 import { Foot, HomeChips, OutlineButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import { useVehicles } from '../hooks/useVehicles';
+import { vehicleJobTitle } from '../lib/vehicles';
 import { doneWords, howOften, upkeepSections } from '../lib/upkeep';
 import type { RootStackParamList, Snag } from '../types';
 
@@ -35,6 +37,8 @@ export default function UpkeepScreen() {
   const { activeProperty, locations } = useHousehold();
   const createRoom = useCreateRoom();
   const { showToast } = useToast();
+  const { vehicles } = useVehicles();
+  const titleOf = (job: Snag) => vehicleJobTitle(job, vehicles) ?? snagHeadline(job);
   const placeId = activeProperty?.id ?? null;
 
   const [jobs, setJobs] = useState<Snag[] | null>(null);
@@ -123,7 +127,7 @@ export default function UpkeepScreen() {
           />
         )}
       >
-        <HomeChips flush />
+        <HomeChips flush homesOnly />
         {jobs === null && failed ? (
           <EmptyState
             icon="repeat-outline"
@@ -148,7 +152,7 @@ export default function UpkeepScreen() {
               {section.data.map((job) => (
                 <RecordRow
                   key={job.id}
-                  title={snagHeadline(job)}
+                  title={titleOf(job)}
                   detail={[describeDue(job), job.room, howOften(job)].filter(Boolean).join(', ')}
                   onPress={() => navigation.navigate('UpkeepDetail', { snagId: job.id })}
                   // A sibling of the row's own tap, never inside it.
@@ -157,7 +161,7 @@ export default function UpkeepScreen() {
                       label="Done"
                       onPress={() => finish(job)}
                       disabled={ticking !== null}
-                      accessibilityLabel={`Mark ${snagHeadline(job)} done`}
+                      accessibilityLabel={`Mark ${titleOf(job)} done`}
                     />
                   )}
                 />

@@ -1,4 +1,5 @@
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import TestRenderer from 'react-test-renderer';
 import { render } from '@snag/app-core/test/render';
 import HouseScreen from './HouseScreen';
@@ -133,7 +134,7 @@ beforeEach(() => {
 });
 
 describe('the rooms', () => {
-  it('shows the rooms that hold something, the fullest first', async () => {
+  it('shows the rooms that hold something, in the usual order', async () => {
     mock_getThings.mockResolvedValue([
       thing({ id: 'a', room: 'Deck' }), thing({ id: 'b', room: 'Deck' }),
       // Not items: they are counted in no room.
@@ -142,7 +143,7 @@ describe('the rooms', () => {
     ]);
     const r = await open();
     // The Laundry has its own photo, so it is shown with no items in it.
-    expect(tiles(r)).toEqual(['Deck, 2 items', 'Laundry, no items recorded']);
+    expect(tiles(r)).toEqual(['Laundry, no items recorded', 'Deck, 2 items']);
     await press(r, 'Deck, 2 items');
     expect(mock_navigate).toHaveBeenCalledWith('HouseRoom', { room: 'Deck' });
   });
@@ -166,7 +167,20 @@ describe('the rooms', () => {
     await press(r, 'Add Laundry');
     expect(mock_createLocation).not.toHaveBeenCalled();
     expect(mock_showToast).toHaveBeenCalledWith('Laundry added');
-    expect(tiles(r)).toEqual(['Deck, 1 item', 'Laundry, no items recorded']);
+    expect(tiles(r)).toEqual(['Laundry, no items recorded', 'Deck, 1 item']);
+  });
+
+  it('keeps the order somebody puts them in, for this home, the next time it is opened', async () => {
+    const recorded = [thing({ id: 'a', room: 'Deck' }), thing({ id: 'b', room: 'Laundry' })];
+    mock_getThings.mockResolvedValue(recorded);
+    const r = await open();
+    expect(tiles(r)).toEqual(['Laundry, 1 item', 'Deck, 1 item']);
+    await TestRenderer.act(async () => {
+      pressable(r, 'Deck, 1 item').props.onAccessibilityAction({ nativeEvent: { actionName: 'earlier' } });
+    });
+    expect(tiles(r)).toEqual(['Deck, 1 item', 'Laundry, 1 item']);
+    expect(tiles(await open())).toEqual(['Deck, 1 item', 'Laundry, 1 item']);
+    await AsyncStorage.clear();
   });
 
   it('never offers a room it is already drawing, even one only its items name', async () => {

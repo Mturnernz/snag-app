@@ -29,6 +29,7 @@ import { VehicleForm } from '../components/VehicleSheets';
 import VehicleView, { type VehicleSheet } from '../components/VehicleView';
 import { DocumentRecordRow } from '../components/DocumentRow';
 import PictureView from '../components/PictureView';
+import RoomGrid from '../components/RoomGrid';
 import { NO_OUTLINE } from '../components/noOutline';
 import {
   AddPill, GUTTER, HomeChips, iconPicture, RecordRow, Section,
@@ -42,6 +43,7 @@ import { labelsToCheck } from '../lib/labelChecks';
 import {
   countItems, itemLine, itemPicture, itemsOf, ownerOf, roleOf, roomPicture, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
 } from '../lib/record';
+import { arrangeRooms, readRoomOrder, saveRoomOrder } from '../lib/roomOrder';
 import { dueNow } from '../lib/upkeep';
 import { vehicleJobTitle, vehicleLine, VEHICLES, VEHICLE_TYPES, type VehicleType } from '../lib/vehicles';
 import type { HouseDocument, RootStackParamList, Snag, Thing } from '../types';
@@ -124,6 +126,25 @@ export default function HouseScreen() {
     if (navigation.isFocused?.() ?? true) void load();
   }, RETURN_RELOAD_MS);
 
+  /** The order this device keeps for this home, once somebody has moved a room. */
+  const [order, setOrder] = useState<string[] | null>(null);
+  useEffect(() => {
+    let mine = true;
+    setOrder(null);
+    if (placeId) void readRoomOrder(placeId).then((keys) => { if (mine) setOrder(keys); });
+    return () => { mine = false; };
+  }, [placeId]);
+  const [moving, setMoving] = useState(false);
+  const page = useRef<ScrollView>(null);
+  const scroll = useRef({ y: 0, view: 0, content: 0 });
+  function scrollBy(dy: number): number {
+    const from = scroll.current.y;
+    const to = Math.max(0, Math.min(from + dy, scroll.current.content - scroll.current.view));
+    page.current?.scrollTo({ y: to, animated: false });
+    scroll.current.y = to;
+    return to - from;
+  }
+
   const adding = useAddThing(load);
 
   /** Rooms added here are drawn for the rest of the visit, so adding one shows. */
@@ -172,8 +193,9 @@ export default function HouseScreen() {
   const vehicle = shown ? things.find((one) => one.id === shown.id) ?? shown : null;
   const items = useMemo(() => itemsOf(things), [things]);
   /**
-   * Rooms in the order of what they hold; whole house has a row of its own. A
-   * room with nothing recorded is not drawn, unless it was added on this visit.
+   * Rooms in the order somebody put them in, or the usual one; whole house has a
+   * row of its own. A room with nothing recorded is not drawn, unless it was
+   * added on this visit.
    */
   const rooms = useMemo(() => {
     const names = locations.map((l) => l.name);
@@ -181,8 +203,11 @@ export default function HouseScreen() {
     // A photo of the room or a fact about it is something recorded there too.
     const noted = names.filter((name) => !used.some((room) => room.name === name)
       && (added.includes(name) || things.some((t) => t.room === name && !ownerOf(t, things))));
-    return [...used, ...noted.map((name) => ({ room: name, name, recorded: [], ghosts: [] } as HouseRoom))];
-  }, [locations, items, things, added]);
+    const drawn = [...used, ...noted.map((name) => ({ room: name, name, recorded: [], ghosts: [] } as HouseRoom))]
+      .map((room) => ({ ...room, key: locations.find((l) => l.name === room.name)?.id ?? room.name }));
+    const at = (name: string) => (names.includes(name) ? names.indexOf(name) : names.length);
+    return arrangeRooms(drawn.sort((a, b) => at(a.name) - at(b.name)), order);
+  }, [locations, items, things, added, order]);
   /**
    * What *Add a room* treats as already here. A room the home has but the page
    * is not drawing is offered again as a card, when the cards have it by that name.
@@ -197,14 +222,6 @@ export default function HouseScreen() {
     () => new Map(rooms.map((room) => [room.name, roomPicture(room.name, things)])),
     [rooms, things],
   );
-  const first = rooms[0] ? pictures.get(rooms[0].name) : null;
-  // The first room is drawn across the page when it has a picture to draw.
-  const wide = !!(first?.path || first?.drawing);
-  // Null is the *Add a room* tile, which is always the last.
-  const cells: (HouseRoom | null)[] = [...rooms.slice(wide ? 1 : 0), null];
-  const pairs: (HouseRoom | null)[][] = [];
-  for (let i = 0; i < cells.length; i += 2) pairs.push(cells.slice(i, i + 2));
-
   const homes: Found[] = searching && activeProperty
     ? [{ id: activeProperty.id, name: activeProperty.name, things, documents }, ...(others ?? [])]
     : [];
@@ -264,6 +281,12 @@ export default function HouseScreen() {
       </View>
 
       <ScrollView
+        ref={page}
+        scrollEnabled={!moving}
+        scrollEventThrottle={16}
+        onScroll={(e) => { scroll.current.y = e.nativeEvent.contentOffset.y; }}
+        onLayout={(e) => { scroll.current.view = e.nativeEvent.layout.height; }}
+        onContentSizeChange={(_w, h) => { scroll.current.content = h; }}
         contentContainerStyle={{ paddingBottom: Math.max(clearance, 64) + GUTTER, flexGrow: 1 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={(
@@ -411,15 +434,25 @@ export default function HouseScreen() {
                 onAllDocuments={() => navigation.navigate('Main', { screen: 'Documents' })}
               />
             ) : <View style={styles.rooms}>
-              {wide ? <RoomTile room={rooms[0]} wide /> : null}
-              {pairs.map((pair) => (
-                <View key={pair[0]?.name ?? 'add'} style={styles.pair}>
-                  {pair.map((room) => (room
-                    ? <RoomTile key={room.name} room={room} />
-                    : <AddRoomTile key="add" onPress={() => setOpen('room')} />))}
-                  {pair.length === 1 && rooms.length > 0 ? <View style={styles.tile} /> : null}
-                </View>
-              ))}
+              <RoomGrid
+                rooms={rooms}
+                renderRoom={roomTile}
+                labelOf={(room) => `${room.name}, ${countItems(room.recorded.length).toLowerCase()}`}
+                // The first room is drawn across the page when it has a picture to draw.
+                isWide={(room) => {
+                  const picture = pictures.get(room.name);
+                  return !!(picture?.path || picture?.drawing);
+                }}
+                wideExtra={WIDE_HEIGHT - PICTURE_HEIGHT}
+                onOpen={(room) => navigation.navigate('HouseRoom', { room: room.room })}
+                onReorder={(keys) => {
+                  setOrder(keys);
+                  if (placeId) void saveRoomOrder(placeId, keys);
+                }}
+                onDragChange={setMoving}
+                scrollBy={scrollBy}
+                last={<AddRoomTile onPress={() => setOpen('room')} />}
+              />
             </View>}
 
             <View style={styles.more}>
@@ -619,17 +652,12 @@ export default function HouseScreen() {
     </View>
   );
 
-  function RoomTile({ room, wide: across = false }: { room: HouseRoom; wide?: boolean }) {
+  function roomTile(room: HouseRoom, across: boolean) {
     const picture = pictures.get(room.name)!;
     const paints = [...new Set(room.recorded.map((t) => (t.kind === 'finish' ? swatchColour(t.spec) : null)))]
       .filter((hex): hex is string => !!hex).slice(0, 3);
     return (
-      <Pressable
-        onPress={() => navigation.navigate('HouseRoom', { room: room.room })}
-        style={across ? null : styles.tile}
-        accessibilityRole="button"
-        accessibilityLabel={`${room.name}, ${countItems(room.recorded.length).toLowerCase()}`}
-      >
+      <>
         <PictureView
           picture={picture}
           url={urls[picture.path ?? '']}
@@ -642,7 +670,7 @@ export default function HouseScreen() {
           {paints.map((hex) => <View key={hex} style={[styles.paint, { backgroundColor: hex }]} />)}
         </View>
         <Text style={styles.tileCount}>{countItems(room.recorded.length)}</Text>
-      </Pressable>
+      </>
     );
   }
 }
@@ -650,7 +678,7 @@ export default function HouseScreen() {
 /** The last tile: a room this page is not showing yet. */
 function AddRoomTile({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={styles.tile} accessibilityRole="button" accessibilityLabel="Add a room">
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Add a room">
       <View style={[styles.picture, styles.addRoom]}>
         <Icon name="add" size={28} color={Colors.primary} />
       </View>
@@ -669,6 +697,9 @@ function Quiet({ words, onPress, late = false }: { words: string; onPress: () =>
     </Pressable>
   );
 }
+
+const PICTURE_HEIGHT = 132;
+const WIDE_HEIGHT = 212;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
@@ -691,11 +722,9 @@ const styles = StyleSheet.create({
   },
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: Colors.danger },
   quietText: { flex: 1, minWidth: 0, fontSize: 16, lineHeight: 21, color: Colors.textPrimary },
-  rooms: { paddingHorizontal: 16, paddingTop: 18, gap: 20 },
-  pair: { flexDirection: 'row', gap: 12 },
-  tile: { flex: 1, minWidth: 0 },
-  picture: { height: 132, borderRadius: 18 },
-  pictureWide: { height: 212 },
+  rooms: { paddingHorizontal: 16, paddingTop: 18 },
+  picture: { height: PICTURE_HEIGHT, borderRadius: 18 },
+  pictureWide: { height: WIDE_HEIGHT },
   addRoom: {
     alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderStyle: 'dashed',
     borderColor: Colors.primary, backgroundColor: Colors.white,

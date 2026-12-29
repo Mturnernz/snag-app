@@ -51,7 +51,7 @@ kept Bone & Glass and must not change by a pixel.
   has the row, section, link and button every Snag Home page uses. A button's word is the word in the
   message that follows it.
 - **Records** (route `House`) is search and *Add*, one line when something is due this week, the rooms as
-  pictures (fullest first) with an *Add a room* tile last, then *Whole house*, *Service dates*, *Share records*, *Add another home* and
+  pictures with an *Add a room* tile last, then *Whole house*, *Service dates*, *Share records*, *Add another home* and
   *Account*. Upkeep, Schedule and Account are pages reached from there; their addresses still work.
   Search covers items, facts, shut-offs and documents, across every home.
 - **A picture is a photo, or a drawing** (`drawings/`, `lib/record.ts`): the room's own photo, else a
@@ -70,13 +70,19 @@ kept Bone & Glass and must not change by a pixel.
   a photo of the room shows it. *Add a room* offers a hidden one again as a card, and pressing it writes
   nothing: the room is already the home's, and its tile is drawn for the rest of the visit, as a new one's is.
   Every room is still offered wherever a room is chosen.
+- **The rooms run kitchen, laundry, bathrooms, bedrooms, garage, then the rest**, until somebody holds one and
+  moves it (both the owner's decisions; it was fullest first). `lib/roomOrder.ts` is the order, `RoomGrid` the
+  gesture. It is kept **per device and per home**, by room id so a rename keeps its place, and
+  `home.locations.sort_order` is untouched, because Snag groups its list by it. A room the saved order has never
+  seen goes where it usually would. No tile may move in the tree while one is held: a touch belongs to the
+  element it began on.
 - **Ghosts are gone from the rooms.** An empty room says *No items recorded*; the add walkthrough still
   suggests what a room usually has. No screen reads or writes `absent_things` any more.
 - **Share records** makes one PDF of what was chosen, with the documents themselves at the end
   (`attachPapers`, `pdf-lib` fetched only then). One that will not open is named, never fatal.
 - **It is quiet**: nothing is sent to a phone, and the due line is the only prompt.
 
-`record.test.ts` pins what is an item and the history; `ShutOffsSheet.test.tsx`,
+`record.test.ts` pins what is an item and the history; `roomOrder.test.ts` the order and where a tile lands; `ShutOffsSheet.test.tsx`,
 `ShareRecordsScreen.test.tsx` and the screens' own specs the rest.
 
 #### Finishes and fittings

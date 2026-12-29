@@ -783,13 +783,17 @@ Every repeating job reads `upkeep`; everything else reads `issue`.
   belongs to `snag-home` now. Set no `EXPO_PUBLIC_SEAM_*`: unset is off.
 - Custom domain `home.snaghq.co.nz` or `projects.snaghq.co.nz`. DNS is Netlify's already.
 
-**`snag-home-4srh` exists** (`eb847e12-ba33-4d66-bc33-34c634e07afc`, snag-home-4srh.netlify.app; plain
-`snag-home` was taken), created 28 December 2026 for trying Snag Home. It is **not linked to the
-repository**: the export was built from `claude/zen-hopper-mip6e2` and uploaded, so nothing here updates
-it. Still to do on it: link the repository, set the base directory and branches, add
-`home.snaghq.co.nz`, and set `EXPO_PUBLIC_GOOGLE_SIGN_IN` once step 3 is done (it is unset, so only
-email and password are offered). Until the domain exists, invite links made there do not open. The
-deploy workflow links to the name `snag-home`, so change it there.
+**Both exist, and neither is linked to the repository.** `snag-home-4srh`
+(`eb847e12-ba33-4d66-bc33-34c634e07afc`; plain `snag-home` was taken) and `snag-projects`
+(`ce6d4d15-f710-4eca-9b8c-19e1efcc0b40`), both built from `main` and uploaded on 30 December 2026, so a
+deploy does not update them. Still to do on each: its custom domain (invite links open nowhere until
+then), the repository link with its base directory and branches, and `EXPO_PUBLIC_GOOGLE_SIGN_IN=on` once
+step 3 is done. The deploy workflow links to the name `snag-home`, so change it there.
+
+**Uploading a build by hand: always `npx expo export --clear`.** Metro caches the values it inlined, so an
+export after one made for a test keeps the test's server address. That went live on Snag Home on
+30 December 2026, and everybody already signed in was asked their name. Look for
+`https://auth.snaghq.co.nz` in the bundle before uploading, and sign in on the site after.
 
 **3. Supabase → Auth → URL Configuration → Redirect URLs**, or confirmation and Google sign-in quietly
 send people to the Site URL, which is a different app:
@@ -802,6 +806,11 @@ send people to the Site URL, which is a different app:
 on `main`. **Stop at the commit "Add Snag Home and Snag Projects beside the app that holds both"**: at
 that commit the current app still has every tab. If both commits are merged together, name that one in
 the workflow's box.
+
+**Do not do step 5 until Google sign-in works on Snag Home.** Three people have only ever signed in with
+Google, and step 5 takes the House tab out of the app they use.
+
+**Both vehicle migrations below were applied on 30 December 2026**, and both cars moved. What the order was:
 
 **Before any build of Snag Home that has `create_vehicle` in it**, apply
 `20261231090000_a_vehicle_is_a_place_with_its_own_page`, then `notify pgrst, 'reload schema'`: until then its

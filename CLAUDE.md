@@ -101,8 +101,8 @@ other apps would have shown a boat as a house with a kitchen. `lib/vehicles.ts` 
 A home has an address too (`home.document_inboxes`, `20261230090000`), on the domain bills use.
 `inbound-bill` looks a token no project has up there. The sender must be on that home; each attachment is
 read alone and saved under *To sort*; an email with nothing attached is kept as its words; fifty a
-household a day, checked before anything is read. **The row is hidden until `EXPO_PUBLIC_DOCUMENT_EMAIL` is
-`on`**, which needs the migration applied and `inbound-bill` deployed first. `documents_by_email.sql` replays
+household a day, checked before anything is read. **On since 29 December 2026** (`EXPO_PUBLIC_DOCUMENT_EMAIL`,
+set in `apps/home/netlify.toml`): the migration is applied and `inbound-bill` deployed. `documents_by_email.sql` replays
 it. `read-document/ask.ts` is the one loop that asks the models about a document.
 
 ### Which app a job belongs to

@@ -679,7 +679,7 @@ account's own address and rejects everything else with a 403 that nothing surfac
 ### Emailed documents (Snag Home)
 
 The same domain, webhook and secrets as bills, so there is nothing to set up at Resend or the DNS host.
-Three steps turn it on, in this order:
+On since 29 December 2026. A new project would need three steps, in this order:
 
 1. Apply `20261230090000_documents_by_email.sql`, then `notify pgrst, 'reload schema'`.
 2. Deploy `inbound-bill` (`--no-verify-jwt`) and `read-document`. `inbound-bill` asks for a home's address

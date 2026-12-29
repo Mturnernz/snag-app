@@ -43,7 +43,7 @@ import { labelsToCheck } from '../lib/labelChecks';
 import {
   countItems, itemLine, itemPicture, itemsOf, ownerOf, roleOf, roomPicture, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
 } from '../lib/record';
-import { arrangeRooms, readRoomOrder, saveRoomOrder } from '../lib/roomOrder';
+import { arrangeRooms, readRoomOrder, readRoomOrderHere, saveRoomOrder } from '../lib/roomOrder';
 import { dueNow } from '../lib/upkeep';
 import { vehicleJobTitle, vehicleLine, VEHICLES, VEHICLE_TYPES, type VehicleType } from '../lib/vehicles';
 import type { HouseDocument, RootStackParamList, Snag, Thing } from '../types';
@@ -65,7 +65,7 @@ export default function HouseScreen() {
   const clearance = useDockClearance();
   const navigation = useNavigation<Nav>();
   const insets = useEdgeInsets();
-  const { properties, activeProperty, setActiveProperty, locations } = useHousehold();
+  const { profile, properties, activeProperty, setActiveProperty, locations } = useHousehold();
   const createRoom = useCreateRoom();
   const { showToast } = useToast();
   const { vehicles, vehicle: shown, show, reload: reloadVehicles } = useVehicles();
@@ -126,14 +126,24 @@ export default function HouseScreen() {
     if (navigation.isFocused?.() ?? true) void load();
   }, RETURN_RELOAD_MS);
 
-  /** The order this device keeps for this home, once somebody has moved a room. */
+  /** This person's own order for this home, once they have moved a room. */
   const [order, setOrder] = useState<string[] | null>(null);
+  // Counts reads and moves, so an answer from before a move cannot undo it.
+  const orderSeq = useRef(0);
+  const readOrder = useCallback(async () => {
+    if (!placeId) return;
+    const mine = ++orderSeq.current;
+    const keep = (keys: string[] | null) => { if (keys && orderSeq.current === mine) setOrder(keys); };
+    keep(await readRoomOrderHere(profile.id, placeId));
+    keep(await readRoomOrder(profile.id, placeId));
+  }, [placeId, profile.id]);
   useEffect(() => {
-    let mine = true;
     setOrder(null);
-    if (placeId) void readRoomOrder(placeId).then((keys) => { if (mine) setOrder(keys); });
-    return () => { mine = false; };
-  }, [placeId]);
+    void readOrder();
+    return () => { orderSeq.current += 1; };
+  }, [readOrder]);
+  // Moved on another device since.
+  useOnReturn(() => { void readOrder(); }, RETURN_RELOAD_MS);
   const [moving, setMoving] = useState(false);
   const page = useRef<ScrollView>(null);
   const scroll = useRef({ y: 0, view: 0, content: 0 });
@@ -446,8 +456,9 @@ export default function HouseScreen() {
                 wideExtra={WIDE_HEIGHT - PICTURE_HEIGHT}
                 onOpen={(room) => navigation.navigate('HouseRoom', { room: room.room })}
                 onReorder={(keys) => {
+                  orderSeq.current += 1;
                   setOrder(keys);
-                  if (placeId) void saveRoomOrder(placeId, keys);
+                  if (placeId) void saveRoomOrder(profile.id, placeId, keys);
                 }}
                 onDragChange={setMoving}
                 scrollBy={scrollBy}

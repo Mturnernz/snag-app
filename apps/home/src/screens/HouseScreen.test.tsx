@@ -37,6 +37,8 @@ jest.mock('../components/AddThingSheet', () => {
 });
 
 const mock_createLocation = jest.fn();
+/** What each person's account holds, as Auth merges it. */
+let mock_account: Record<string, unknown> = {};
 const mock_getThings = jest.fn();
 const mock_getSnags = jest.fn();
 const mock_getDocuments = jest.fn();
@@ -44,6 +46,15 @@ const mock_getFileUrls = jest.fn();
 const mock_getLabelReadingsToCheck = jest.fn();
 const mock_createThing = jest.fn();
 jest.mock('@snag/app-core/lib/supabase', () => ({
+  supabase: {
+    auth: {
+      getUser: async () => ({ data: { user: { user_metadata: mock_account } }, error: null }),
+      updateUser: async ({ data }: any) => {
+        mock_account = { ...mock_account, ...data };
+        return { data: {}, error: null };
+      },
+    },
+  },
   getLabelReadingsToCheck: (...a: unknown[]) => mock_getLabelReadingsToCheck(...a),
   getThings: (...a: unknown[]) => mock_getThings(...a),
   getSnags: (...a: unknown[]) => mock_getSnags(...a),
@@ -170,7 +181,7 @@ describe('the rooms', () => {
     expect(tiles(r)).toEqual(['Laundry, no items recorded', 'Deck, 1 item']);
   });
 
-  it('keeps the order somebody puts them in, for this home, the next time it is opened', async () => {
+  it('keeps the order somebody puts them in on their account, so another device has it and another person does not', async () => {
     const recorded = [thing({ id: 'a', room: 'Deck' }), thing({ id: 'b', room: 'Laundry' })];
     mock_getThings.mockResolvedValue(recorded);
     const r = await open();
@@ -179,7 +190,12 @@ describe('the rooms', () => {
       pressable(r, 'Deck, 1 item').props.onAccessibilityAction({ nativeEvent: { actionName: 'earlier' } });
     });
     expect(tiles(r)).toEqual(['Deck, 1 item', 'Laundry, 1 item']);
+    await AsyncStorage.clear();
     expect(tiles(await open())).toEqual(['Deck, 1 item', 'Laundry, 1 item']);
+    // Somebody else on the home, signed in on the same device.
+    mock_account = {};
+    (global as any).__household.profile = { id: 'her', displayName: 'Her' };
+    expect(tiles(await open())).toEqual(['Laundry, 1 item', 'Deck, 1 item']);
     await AsyncStorage.clear();
   });
 

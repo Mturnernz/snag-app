@@ -72,8 +72,10 @@ kept Bone & Glass and must not change by a pixel.
   Every room is still offered wherever a room is chosen.
 - **The rooms run kitchen, laundry, bathrooms, bedrooms, garage, then the rest**, until somebody holds one and
   moves it (both the owner's decisions; it was fullest first). `lib/roomOrder.ts` is the order, `RoomGrid` the
-  gesture. It is kept **per device and per home**, by room id so a rename keeps its place, and
-  `home.locations.sort_order` is untouched, because Snag groups its list by it. A room the saved order has never
+  gesture. A changed order is **that person's alone, for that home** (the owner's decision): it is on their
+  sign-in (`user_metadata`, a key per home), so it follows them between devices and nobody else on the home gets
+  it. The device keeps a copy, and one that could not be sent is sent at the next read. It is by room id, so a
+  rename keeps its place. `home.locations.sort_order` is untouched, because Snag groups its list by it. A room the saved order has never
   seen goes where it usually would. No tile may move in the tree while one is held: a touch belongs to the
   element it began on.
 - **Ghosts are gone from the rooms.** An empty room says *No items recorded*; the add walkthrough still

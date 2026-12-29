@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { supabase } from '@snag/app-core/lib/supabase';
 import { roomIcon } from '@snag/app-core/lib/roomIcon';
 import type { IconName } from '@snag/app-core/components/Icon';
 
@@ -75,30 +76,85 @@ export function slotAt(slots: Slot[], x: number, y: number): number {
 }
 
 /**
- * Kept on the device, one list per home. The order of `home.locations` is what
- * Snag groups its list by, so it is not what this changes. Every read and write
- * is guarded, and a failure is the usual order.
+ * One person's order for one home. It is theirs: it follows them to another
+ * device, and nobody else on the home is given it. So it is kept with their
+ * sign-in (`user_metadata`, which only they can read or write), not in
+ * `home.locations`, whose order everybody has and Snag groups its list by.
+ *
+ * Each home is a key of its own, because Auth merges the keys it is sent and
+ * replaces what is inside them. The device has a copy, to draw from at once and
+ * to hold a move made with no signal (`unsent`) until it can be sent. That copy
+ * is per person, since two people may use one device.
  */
-const keyFor = (placeId: string) => `snag.home.roomOrder.${placeId}`;
+const accountKey = (placeId: string) => `room_order_${placeId}`;
+const deviceKey = (personId: string, placeId: string) => `snag.home.roomOrder.${personId}.${placeId}`;
 
-export async function readRoomOrder(placeId: string): Promise<string[] | null> {
+interface Copy { keys: string[]; unsent: boolean }
+
+const isKeys = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((key) => typeof key === 'string');
+
+async function readCopy(personId: string, placeId: string): Promise<Copy | null> {
   try {
+    const key = deviceKey(personId, placeId);
     const raw = Platform.OS === 'web'
-      ? globalThis.localStorage?.getItem(keyFor(placeId)) ?? null
-      : await AsyncStorage.getItem(keyFor(placeId));
-    const keys = raw ? JSON.parse(raw) : null;
-    return Array.isArray(keys) && keys.every((key) => typeof key === 'string') ? keys : null;
+      ? globalThis.localStorage?.getItem(key) ?? null
+      : await AsyncStorage.getItem(key);
+    const copy = raw ? JSON.parse(raw) : null;
+    return isKeys(copy?.keys) ? { keys: copy.keys, unsent: copy.unsent === true } : null;
   } catch {
     return null;
   }
 }
 
-export async function saveRoomOrder(placeId: string, keys: string[]): Promise<void> {
+async function writeCopy(personId: string, placeId: string, copy: Copy): Promise<void> {
   try {
-    const raw = JSON.stringify(keys);
-    if (Platform.OS === 'web') globalThis.localStorage?.setItem(keyFor(placeId), raw);
-    else await AsyncStorage.setItem(keyFor(placeId), raw);
+    const key = deviceKey(personId, placeId);
+    const raw = JSON.stringify(copy);
+    if (Platform.OS === 'web') globalThis.localStorage?.setItem(key, raw);
+    else await AsyncStorage.setItem(key, raw);
   } catch {
-    // The order still holds until the app is closed.
+    // The account still has it.
   }
+}
+
+async function send(personId: string, placeId: string, keys: string[]): Promise<void> {
+  try {
+    const { error } = await supabase.auth.updateUser({ data: { [accountKey(placeId)]: keys } });
+    if (error) return;
+    // Moved again while this was on its way: the later one is still to go.
+    const copy = await readCopy(personId, placeId);
+    if (copy && copy.keys.join() !== keys.join()) return;
+    await writeCopy(personId, placeId, { keys, unsent: false });
+  } catch {
+    // Still marked unsent, so the next read sends it.
+  }
+}
+
+/** This device's copy, for drawing the page before the account has answered. */
+export async function readRoomOrderHere(personId: string, placeId: string): Promise<string[] | null> {
+  return (await readCopy(personId, placeId))?.keys ?? null;
+}
+
+/** The order on their account. Never fatal: without an answer it is this device's copy. */
+export async function readRoomOrder(personId: string, placeId: string): Promise<string[] | null> {
+  const copy = await readCopy(personId, placeId);
+  if (copy?.unsent) {
+    await send(personId, placeId, copy.keys);
+    return copy.keys;
+  }
+  try {
+    const { data, error } = await supabase.auth.getUser();
+    const keys = error ? null : data.user?.user_metadata?.[accountKey(placeId)];
+    if (!isKeys(keys)) return copy?.keys ?? null;
+    await writeCopy(personId, placeId, { keys, unsent: false });
+    return keys;
+  } catch {
+    return copy?.keys ?? null;
+  }
+}
+
+export async function saveRoomOrder(personId: string, placeId: string, keys: string[]): Promise<void> {
+  await writeCopy(personId, placeId, { keys, unsent: true });
+  await send(personId, placeId, keys);
 }

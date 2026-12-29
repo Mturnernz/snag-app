@@ -14,7 +14,7 @@ interface Props {
   visible: boolean;
   onClose: () => void;
   /** Hands the new one to App.tsx for its own setup run (`setUpNewHome`). */
-  onAdded: (householdId: string) => Promise<void>;
+  onAdded: (householdId: string, kind: PlaceKind) => Promise<void>;
   /** Opened from a door that already said which, so it is not asked again. */
   only?: PlaceKind;
 }
@@ -57,7 +57,7 @@ export default function AddPlaceSheet({ visible, onClose, onAdded, only }: Props
       const made = await createHousehold(called, called, kind);
       await rememberHousehold(made.id);
       onClose();
-      await onAdded(made.id);
+      await onAdded(made.id, kind);
     } catch (err: any) {
       showAlert(`Couldn't add that ${kind}`, err?.message ?? 'Please try again.');
     } finally {

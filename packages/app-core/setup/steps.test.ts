@@ -5,6 +5,7 @@ import {
   SETUP_BASELINE, setupSteps, expectedStepCount, flowMode, isPending, nextStep, pendingSteps,
   seenThisRun, type SetupContext, type SetupStep,
 } from './steps';
+import { appConfig, configureApp } from '../config';
 import type { Household, Profile } from '../types';
 
 // The registry is the whole of first-run setup, and these are the rules that
@@ -253,5 +254,25 @@ describe('the tour', () => {
   it('is not asked again for a home added later', () => {
     const added = ctx({ profile: profile(EVER_SHIPPED), household: HOUSE, memberCount: 1 });
     expect(ids(pendingSteps(added, seenThisRun(new Set(EVER_SHIPPED), true)))).not.toContain('tour');
+  });
+});
+
+describe('a boat or car added in an app that gives it one page', () => {
+  const shipped = appConfig();
+  afterEach(() => configureApp(shipped));
+  const added = (placeKind: 'home' | 'vehicle' | 'boat') => ids(pendingSteps(
+    ctx({ profile: profile(EVER_SHIPPED), household: HOUSE, memberCount: 1, placeKind }),
+    seenThisRun(new Set(EVER_SHIPPED), true),
+  ));
+
+  it('is not asked for its areas, and is still asked who else uses it', () => {
+    configureApp({ ...shipped, vehicleAllSet: { body: '', primary: { label: 'Open its page' } } });
+    expect(added('boat')).toEqual(['invite']);
+    expect(added('vehicle')).toEqual(['invite']);
+    expect(added('home')).toEqual(['rooms', 'invite']);
+  });
+
+  it('is asked for them in an app that files by area', () => {
+    expect(added('boat')).toEqual(['rooms', 'invite']);
   });
 });

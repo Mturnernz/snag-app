@@ -10,6 +10,7 @@ import PhotoViewer from '@snag/app-core/components/PhotoViewer';
 import Sheet from '@snag/app-core/components/Sheet';
 import { Text } from '@snag/app-core/components/Text';
 import { Colors, Fonts, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { addPhotos, type PhotoSource } from '@snag/app-core/lib/addPhotos';
 import { showAlert } from '@snag/app-core/lib/alert';
@@ -20,7 +21,7 @@ import { clearVehicleDate, deleteVehicle, finishJob, setVehicleDate } from '../l
 import { dayWords, isWorkDone, itemLine, itemPicture } from '../lib/record';
 import { dueNow } from '../lib/upkeep';
 import {
-  datesOf, partsOf, spent, typeOf, vehicleDocuments, vehicleFacts, vehicleHistory, vehicleLine, VEHICLES,
+  datesOf, hasOwnPlace, partsOf, spent, typeOf, vehicleDocuments, vehicleFacts, vehicleHistory, vehicleLine, VEHICLES,
   type VehicleDate,
 } from '../lib/vehicles';
 import type { HouseDocument, RootStackParamList, Snag, Thing } from '../types';
@@ -68,6 +69,11 @@ export default function VehicleView({
 }) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { showToast } = useToast();
+  const { members, profile, refresh, reloadAccount } = useHousehold();
+  const own = hasOwnPlace(vehicle);
+  // Its people, once they are read: nobody is said to be on it before then.
+  const others = members.filter((one) => one.profileId !== profile.id).map((one) => one.displayName);
+  const openPeople = () => navigation.navigate('Household', { householdId: home.householdId });
   const [date, setDate] = useState<VehicleDate | null>(null);
   /** The date is being ticked off rather than changed. */
   const [finishing, setFinishing] = useState(false);
@@ -278,12 +284,32 @@ export default function VehicleView({
         <LinkButton label="Add a fact" onPress={() => setFact('new')} />
       </Section>
 
+      {own ? (
+        <Section title="People">
+          {members.length > 0 ? (
+            <Text style={styles.words}>
+              {others.length > 0 ? `You and ${others.join(', ')}` : 'Only you can see it. Invite anybody else who uses it.'}
+            </Text>
+          ) : null}
+          <LinkButton label={others.length > 0 ? 'See people' : 'Invite someone'} onPress={openPeople} />
+        </Section>
+      ) : null}
+
       <Sheet visible={open === 'menu'} title={vehicle.name ?? ''} onClose={() => setOpen(null)}>
         <View>
           <RecordRow title="Change the details" onPress={() => setOpen('edit')} />
           <RecordRow title={vehicle.photoPaths.length > 0 ? 'Change the photo' : 'Add a photo'} onPress={() => setOpen('photo')} />
           {vehicle.photoPaths.length > 0 ? <RecordRow title="Remove the photo" onPress={removePhoto} /> : null}
-          <RecordRow title="Delete" onPress={() => setOpen('remove')} />
+          {own ? (
+            // Its place goes too, or is left to the others, which is that page's to do.
+            <RecordRow
+              title="Leave or delete"
+              onPress={() => {
+                setOpen(null);
+                openPeople();
+              }}
+            />
+          ) : <RecordRow title="Delete" onPress={() => setOpen('remove')} />}
         </View>
       </Sheet>
       <Sheet visible={open === 'photo'} title={`A photo of ${vehicle.name}`} onClose={() => setOpen(null)}>
@@ -296,10 +322,13 @@ export default function VehicleView({
         visible={open === 'edit'}
         type={typeOf(vehicle)}
         vehicle={vehicle}
-        home={home}
         taken={names}
         onClose={() => setOpen(null)}
-        onSaved={() => { void saved(); }}
+        onSaved={(now) => {
+          void saved();
+          // Its place and household took the new name too.
+          if (own && now.name !== vehicle.name) void refresh().then(reloadAccount);
+        }}
       />
       <PartSheet visible={open === 'part'} vehicle={vehicle} onClose={() => setOpen(null)} onSaved={() => { void saved(); }} />
       <FactSheet

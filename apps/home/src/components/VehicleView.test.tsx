@@ -18,6 +18,7 @@ jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 const mock = {
   getThings: jest.fn(), getThingsByRole: jest.fn(), getSnags: jest.fn(), getDocuments: jest.fn(),
   getFileUrls: jest.fn(), getLabelReadingsToCheck: jest.fn(), createThing: jest.fn(), updateThing: jest.fn(),
+  createVehicle: jest.fn(), renameProperty: jest.fn(),
   createDocument: jest.fn(), createSnag: jest.fn(), setSnagStatus: jest.fn(), updateSnag: jest.fn(),
   deleteThing: jest.fn(), deleteSnag: jest.fn(), deleteStoredFiles: jest.fn(), createLocation: jest.fn(),
 };
@@ -30,7 +31,11 @@ const mock_alert = jest.fn();
 jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: (...a: unknown[]) => mock_alert(...a) }));
 const mock_home = { id: 'p', householdId: 'h', name: 'Home' };
 const mock_setActive = jest.fn();
+const mock_setUp = jest.fn();
+const mock_remember = jest.fn();
+jest.mock('@snag/app-core/lib/currentHome', () => ({ rememberHousehold: async (id: string) => mock_remember(id) }));
 const mock_household = {
+  refresh: jest.fn(async () => {}), reloadAccount: jest.fn(async () => {}), setUpNewHome: (...a: unknown[]) => mock_setUp(...a),
   household: { id: 'h', name: 'Home' }, profile: { id: 'me' }, members: [], properties: [mock_home], activeProperty: mock_home, setActiveProperty: (id: string) => mock_setActive(id),
   locations: [{ id: 'l', propertyId: 'p', name: 'Kitchen', sortOrder: 1 }], reloadLocations: jest.fn(),
 };
@@ -117,18 +122,74 @@ it('adds a car from the first page, and shows it', async () => {
   r.getByText('Enter the year as four numbers, such as 2019.');
   await type(r, 'Year (optional)', '2019');
   expect(mock.createThing).not.toHaveBeenCalled();
-  const saved = vehicle({ id: 'car', name: 'Demio', serial: 'KTR456', spec: { role: 'vehicle', type: 'car' } });
-  mock.createThing.mockResolvedValue(saved);
-  mock.getThings.mockResolvedValue([item(), saved]);
-  mock.getThingsByRole.mockResolvedValue([saved]);
+  mock.createVehicle.mockResolvedValue(vehicle({ id: 'car', name: 'Demio', householdId: 'new' }));
   await press(r, 'Save');
-  expect(mock.createThing).toHaveBeenCalledWith({
-    propertyId: 'p', kind: 'fabric', room: null, name: 'Demio', serial: 'KTR456', make: null, model: null,
-    spec: { role: 'vehicle', type: 'car', manufactured: '2019' },
+  // On their account, never in the home being shown.
+  expect(mock.createThing).not.toHaveBeenCalled();
+  expect(mock.createVehicle).toHaveBeenCalledWith({
+    name: 'Demio', type: 'car', serial: 'KTR456', make: null, model: null, spec: { manufactured: '2019' },
   });
-  expect(mock_toast).toHaveBeenCalledWith('Demio added');
-  r.getByText('KTR456');
-  expect(by(r, 'Warrant of fitness, no date')).toBeTruthy();
+  // Remembered first, so the app opens on it after its setup has offered the invite.
+  expect(mock_remember).toHaveBeenCalledWith('new');
+  expect(mock_setUp).toHaveBeenCalledWith('new', 'vehicle');
+});
+
+describe('one with a place of its own', () => {
+  const own = vehicle({
+    propertyId: 'bp', householdId: 'bh', spec: { role: 'vehicle', type: 'car', own: 'yes' }, name: 'Subaru',
+  });
+  const place = { id: 'bp', householdId: 'bh', name: 'Subaru', kind: 'vehicle' };
+  beforeEach(() => {
+    mock_household.properties = [mock_home, place] as any;
+    mock_household.activeProperty = place as any;
+    mock_household.members = [{ profileId: 'me', displayName: 'Mike' }] as any;
+  });
+  afterEach(() => {
+    mock_household.properties = [mock_home];
+    mock_household.activeProperty = mock_home;
+    mock_household.members = [];
+  });
+
+  it('is one chip, opens on its page with no areas, and suggests somebody to share it with', async () => {
+    const r = await open({ things: [own] });
+    const chips = r.root.findAll((n) => typeof n.type !== 'string' && n.props?.accessibilityState?.selected !== undefined
+      && n.findAll((c: any) => c.children?.[0] === 'Subaru').length > 0 && n.props.onPress, { deep: false });
+    expect(chips).toHaveLength(1);
+    expect(chips[0].props.accessibilityState.selected).toBe(true);
+    expect(by(r, 'Warrant of fitness, no date')).toBeTruthy();
+    expect(by(r, 'Add a room')).toBeUndefined();
+    await press(r, 'Invite someone');
+    expect(mock_nav.navigate).toHaveBeenCalledWith('Household', { householdId: 'bh' });
+  });
+
+  it('names who else is on it', async () => {
+    mock_household.members = [{ profileId: 'me', displayName: 'Mike' }, { profileId: 'a', displayName: 'Alyssa' }] as any;
+    const r = await open({ things: [own] });
+    r.getByText('You and Alyssa');
+    expect(by(r, 'Invite someone')).toBeUndefined();
+  });
+
+  it('leaves deleting it to the page that knows its people', async () => {
+    const r = await open({ things: [own] });
+    await press(r, 'Edit Subaru');
+    expect(by(r, 'Delete')).toBeUndefined();
+    await press(r, 'Leave or delete');
+    expect(mock_nav.navigate).toHaveBeenCalledWith('Household', { householdId: 'bh' });
+    expect(mock.deleteThing).not.toHaveBeenCalled();
+  });
+
+  it('takes its place along with a new name, and a car can become a caravan but not a boat', async () => {
+    const r = await open({ things: [own] });
+    await press(r, 'Edit Subaru');
+    await press(r, 'Change the details');
+    expect(r.queryByText('Boat')).toBeNull();
+    await type(r, 'Name', 'Outback');
+    mock.updateThing.mockResolvedValue({ ...own, name: 'Outback' });
+    await press(r, 'Save');
+    expect(mock.updateThing).toHaveBeenCalledWith(own.id, expect.objectContaining({ name: 'Outback' }));
+    expect(mock.renameProperty).toHaveBeenCalledWith('bp', 'Outback');
+    expect(mock_household.refresh).toHaveBeenCalled();
+  });
 });
 
 it('sets a date, and offers to mark one done once it is due', async () => {

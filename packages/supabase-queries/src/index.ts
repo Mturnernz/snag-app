@@ -404,6 +404,22 @@ export async function createHousehold(
   return { id: row.id, name: row.name, createdAt: row.created_at };
 }
 
+/**
+ * A boat, car or caravan of its own on this person's account, with its record
+ * (`home.create_vehicle`). One call, so it is never left with only its name.
+ */
+export async function createVehicle(client: SupabaseClient, input: {
+  name: string; type: string; serial: string | null; make: string | null; model: string | null;
+  spec: Record<string, string>;
+}): Promise<Thing> {
+  const { data, error } = await client.rpc('create_vehicle', {
+    p_name: input.name, p_type: input.type, p_serial: input.serial, p_make: input.make, p_model: input.model,
+    p_spec: input.spec,
+  });
+  const row = unwrap<Row>(data, error, "Couldn't add that");
+  return getThing(client, row.id);
+}
+
 export async function getMembers(
   client: SupabaseClient,
   householdId: string

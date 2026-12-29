@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { markSetupSeen } from '../lib/supabase';
-import { Household, Profile } from '../types';
+import { Household, PlaceKind, Profile } from '../types';
 import {
-  expectedStepCount, flowMode, nextStep, pendingSteps, seenThisRun,
+  expectedStepCount, flowMode, isVehiclePage, nextStep, pendingSteps, seenThisRun,
   type SetupContext, type SetupStepId,
 } from './steps';
 import { appConfig } from '../config';
@@ -41,6 +41,8 @@ interface Props {
    * house. A run that begins with no house is for a new one anyway.
    */
   newHouse?: boolean;
+  /** What was just added, when it was added in the app. */
+  placeKind?: PlaceKind;
   /** A first name the sign-in already knows. */
   suggestedName?: string | null;
   /** Re-reads the account in App.tsx. */
@@ -79,12 +81,12 @@ type Screen = SetupStepId | 'intro' | 'all-set' | null;
  * once more next time, which is a smaller cost than a setup that stalls on it.
  */
 export default function SetupFlow({
-  profile, household, memberCount, newHouse, suggestedName, onReady, onStart, onJoinToken,
+  profile, household, memberCount, newHouse, placeKind, suggestedName, onReady, onStart, onJoinToken,
   onFinish,
 }: Props) {
   const ctx: SetupContext = useMemo(
-    () => ({ profile, household, memberCount }),
-    [profile, household, memberCount]
+    () => ({ profile, household, memberCount, placeKind }),
+    [profile, household, memberCount, placeKind]
   );
   // Decided once, like the mode below: the household step making a house half
   // way through is exactly the case this is for. See seenThisRun.
@@ -166,6 +168,7 @@ export default function SetupFlow({
     return (
       <AllSet
         name={profile?.displayName}
+        vehicle={isVehiclePage(ctx)}
         onFinish={(photo, action) => {
           if (finished.current) return;
           finished.current = true;

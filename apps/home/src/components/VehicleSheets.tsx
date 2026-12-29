@@ -7,9 +7,9 @@ import { PrimaryButton } from '@snag/app-core/components/Grouped';
 import Sheet from '@snag/app-core/components/Sheet';
 import { Text } from '@snag/app-core/components/Text';
 import { Colors, Typography } from '@snag/app-core/constants/theme';
-import { createThing, updateThing } from '@snag/app-core/lib/supabase';
+import { createThing, createVehicle, renameProperty, updateThing } from '@snag/app-core/lib/supabase';
 
-import { VEHICLES, type VehicleDate, type VehicleType, typeOf } from '../lib/vehicles';
+import { hasOwnPlace, VEHICLES, VEHICLE_TYPES, type VehicleDate, type VehicleType, typeOf } from '../lib/vehicles';
 import type { Thing } from '../types';
 import { Chip } from './DocumentFields';
 import FieldBox from './FieldBox';
@@ -40,19 +40,22 @@ export function useWrite(visible: boolean) {
     ? <Text style={styles.problem} accessibilityRole="alert">{problem}</Text> : null };
 }
 
-/** Adding a boat, car or caravan, or changing its details. */
-export function VehicleForm({ visible, type, vehicle, home, suggested = '', taken = [], onClose, onSaved }: {
+/**
+ * Adding a boat, car or caravan to this person's account, or changing its
+ * details. One with a place of its own shares its name with that place.
+ */
+export function VehicleForm({ visible, type: opened, vehicle, suggested = '', taken = [], onClose, onSaved }: {
   visible: boolean;
   type: VehicleType;
   /** The one being changed. */
   vehicle: Thing | null;
-  home: { id: string; name: string };
   suggested?: string;
   /** The names already along the top, which two records cannot share. */
   taken?: string[];
   onClose: () => void;
   onSaved: (saved: Thing) => void;
 }) {
+  const [type, setType] = useState(opened);
   const [name, setName] = useState('');
   const [plate, setPlate] = useState('');
   const [make, setMake] = useState('');
@@ -62,6 +65,7 @@ export function VehicleForm({ visible, type, vehicle, home, suggested = '', take
   const { busy, setProblem, write, said } = useWrite(visible);
   useEffect(() => {
     if (!visible) return;
+    setType(opened);
     setName(vehicle?.name ?? suggested);
     setPlate(vehicle?.serial ?? '');
     setMake(vehicle?.make ?? '');
@@ -73,6 +77,9 @@ export function VehicleForm({ visible, type, vehicle, home, suggested = '', take
   }, [visible]);
 
   const kind = VEHICLES[type];
+  // A boat's place is a boat's, so only what is on wheels can be corrected there.
+  const types = !vehicle ? [] : hasOwnPlace(vehicle)
+    ? opened === 'boat' ? [] : VEHICLE_TYPES.filter((one) => one !== 'boat') : VEHICLE_TYPES;
   function save() {
     const called = name.trim();
     if (!called) return setProblem('Enter a name.');
@@ -87,9 +94,15 @@ export function VehicleForm({ visible, type, vehicle, home, suggested = '', take
         ...(kind.length ? { length: length.trim() } : {}),
       },
     };
-    return write(async () => onSaved(vehicle
-      ? await updateThing(vehicle.id, fields)
-      : await createThing({ propertyId: home.id, kind: 'fabric', room: null, ...fields })));
+    return write(async () => {
+      if (!vehicle) {
+        const { role: _, type: __, ...spec } = fields.spec;
+        return onSaved(await createVehicle({ ...fields, type, spec }));
+      }
+      const saved = await updateThing(vehicle.id, fields);
+      if (hasOwnPlace(vehicle) && called !== vehicle.name) await renameProperty(vehicle.propertyId, called);
+      return onSaved(saved);
+    });
   }
 
   return (
@@ -100,13 +113,18 @@ export function VehicleForm({ visible, type, vehicle, home, suggested = '', take
       footer={<PrimaryButton label="Save" busy={busy} onPress={save} />}
     >
       {said}
+      {types.length > 0 ? (
+        <View style={styles.chips}>
+          {types.map((one) => <Chip key={one} label={VEHICLES[one].label} on={one === type} onPress={() => setType(one)} />)}
+        </View>
+      ) : null}
       <FieldBox label="Name" value={name} onChange={setName} maxLength={60} />
       <FieldBox label={`${kind.idLabel} (optional)`} value={plate} onChange={setPlate} maxLength={60} />
       <FieldBox label="Make (optional)" value={make} onChange={setMake} maxLength={60} />
       <FieldBox label="Model (optional)" value={model} onChange={setModel} maxLength={60} />
       <FieldBox label="Year (optional)" value={year} onChange={setYear} maxLength={4} />
       {kind.length ? <FieldBox label="Length (optional)" value={length} onChange={setLength} maxLength={40} /> : null}
-      {vehicle ? null : <Text style={styles.hint}>{`Everyone in ${home.name} will see it.`}</Text>}
+      {vehicle ? null : <Text style={styles.hint}>{'It goes on your account. Only you see it until you invite somebody.'}</Text>}
     </Sheet>
   );
 }

@@ -61,4 +61,8 @@ export const config: AppConfig = {
     primary: { label: 'Record an appliance', action: 'addThing' },
     secondary: 'Open my records',
   },
+  vehicleAllSet: {
+    body: 'Add its warrant, registration and service dates next.',
+    primary: { label: 'Open its page' },
+  },
 };

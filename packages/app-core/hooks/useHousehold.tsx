@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Household, HouseholdMember, Location, Profile, Property } from '../types';
+import { Household, HouseholdMember, Location, PlaceKind, Profile, Property } from '../types';
 import {
   getDefaultPropertyId, getLocations, getMembers, getMyProperties,
 } from '../lib/supabase';
@@ -53,7 +53,7 @@ interface HouseholdContextValue {
    * the invite, *You're all set* — before opening the app on it. The app
    * unmounts while it does.
    */
-  setUpNewHome: (householdId: string) => Promise<void>;
+  setUpNewHome: (householdId: string, kind?: PlaceKind) => Promise<void>;
 }
 
 const HouseholdContext = createContext<HouseholdContextValue | null>(null);
@@ -70,7 +70,7 @@ export function HouseholdProvider({
   profile: Profile;
   onReload: () => Promise<void>;
   /** See `setUpNewHome`. */
-  onHomeAdded: (householdId: string) => Promise<void>;
+  onHomeAdded: (householdId: string, kind?: PlaceKind) => Promise<void>;
   children: React.ReactNode;
 }) {
   const [members, setMembers] = useState<HouseholdMember[]>([]);

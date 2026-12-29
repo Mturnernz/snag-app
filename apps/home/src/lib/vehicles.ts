@@ -6,11 +6,14 @@ import { isWorkDone, ownerOf, roleOf, type HistoryEntry } from './record';
 /**
  * Boats, cars and caravans.
  *
- * **Each is a row in `home.things`** (`spec.role` = `vehicle`, `spec.type`), kept
- * with the home it was added to, so everyone in that home has it and no
- * database change was needed. What is about it points at it: its parts and facts
- * by `spec.vehicle`, its documents through `document_things`, its dates as
- * `upkeep` jobs linked to it. Its plate or hull number is `serial`, which is
+ * **Each is a place on somebody's account, with its own people**, holding one
+ * row in `home.things` (`spec.role` = `vehicle`, `spec.type`) that its page is
+ * drawn from. `spec.own` says so: whatever is filed there is about it.
+ *
+ * One added before that (20261231090000) may still be kept inside a home, where
+ * only what points at it is about it: its parts and facts by `spec.vehicle`,
+ * its documents through `document_things`, its dates as `upkeep` jobs linked
+ * to it. Both write those links, so either is read the same way. Its plate or hull number is `serial`, which is
  * what a document is matched on.
  */
 export type VehicleType = 'boat' | 'car' | 'caravan' | 'other';
@@ -77,6 +80,10 @@ export const VEHICLES: Record<VehicleType, VehicleKind> = {
 export const VEHICLE_TYPES = Object.keys(VEHICLES) as VehicleType[];
 
 export const isVehicle = (thing: Thing) => roleOf(thing) === 'vehicle';
+/** Whether it has a place of its own, rather than being kept inside a home. */
+export const hasOwnPlace = (vehicle: Thing) => vehicle.spec.own === 'yes';
+/** Filed at its own place and pointing at nothing, so about it all the same. */
+const filedWith = (vehicle: Thing, one: { propertyId: string }) => hasOwnPlace(vehicle) && one.propertyId === vehicle.propertyId;
 export const typeOf = (vehicle: Thing): VehicleType => (
   VEHICLE_TYPES.includes(vehicle.spec.type as VehicleType) ? vehicle.spec.type as VehicleType : 'other'
 );
@@ -84,9 +91,9 @@ export const typeOf = (vehicle: Thing): VehicleType => (
 const oldestFirst = (a: Thing, b: Thing) => a.createdAt.localeCompare(b.createdAt);
 export const vehiclesOf = (things: Thing[]) => things.filter(isVehicle).sort(oldestFirst);
 export const partsOf = (vehicle: Thing, things: Thing[]) => things
-  .filter((t) => t.spec?.vehicle === vehicle.id && roleOf(t) === null).sort(oldestFirst);
+  .filter((t) => (t.spec?.vehicle === vehicle.id || filedWith(vehicle, t)) && roleOf(t) === null).sort(oldestFirst);
 export const vehicleFacts = (vehicle: Thing, things: Thing[]) => things
-  .filter((t) => t.spec?.vehicle === vehicle.id && roleOf(t) === 'fact').sort(oldestFirst);
+  .filter((t) => (t.spec?.vehicle === vehicle.id || filedWith(vehicle, t)) && roleOf(t) === 'fact').sort(oldestFirst);
 
 /** *2019 Mazda Demio*, or what kind of thing it is when that is all there is. */
 export function vehicleLine(vehicle: Thing): string {
@@ -109,11 +116,12 @@ export interface VehicleDate {
 export function datesOf(vehicle: Thing, things: Thing[], jobs: Snag[]): VehicleDate[] {
   const about = new Set([vehicle.id, ...partsOf(vehicle, things).map((t) => t.id)]);
   const mine = jobs
-    .filter((job) => job.status !== 'done' && job.linkedThings.some((t) => about.has(t.id)))
+    .filter((job) => job.status !== 'done' && (filedWith(vehicle, job) || job.linkedThings.some((t) => about.has(t.id))))
     .sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'));
   const used = new Set<string>();
   const known = VEHICLES[typeOf(vehicle)].dates.map(({ name, days }) => {
-    const job = mine.find((one) => one.description?.trim() === name && one.linkedThings.some((t) => t.id === vehicle.id));
+    const job = mine.find((one) => one.description?.trim() === name && (one.linkedThings.some((t) => t.id === vehicle.id)
+      || (one.linkedThings.length === 0 && filedWith(vehicle, one))));
     if (job) used.add(job.id);
     return { name, days, job: job ?? null };
   });
@@ -166,7 +174,7 @@ export function dateSetBy(
 /** The documents for this vehicle or any part of it. */
 export function vehicleDocuments(vehicle: Thing, things: Thing[], documents: HouseDocument[]): HouseDocument[] {
   const about = new Set([vehicle.id, ...partsOf(vehicle, things).map((t) => t.id)]);
-  return documents.filter((d) => d.things.some((t) => about.has(t.id)));
+  return documents.filter((d) => filedWith(vehicle, d) || d.things.some((t) => about.has(t.id)));
 }
 
 /** The home's own documents: its house papers, its items', and any with nothing chosen yet. */

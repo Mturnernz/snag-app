@@ -8,6 +8,7 @@ import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 
 import { useVehicles } from '../hooks/useVehicles';
+import { hasOwnPlace } from '../lib/vehicles';
 import type { Picture } from '../lib/record';
 import PictureView from './PictureView';
 
@@ -165,13 +166,13 @@ export function HomeChips({ flush = false, homesOnly = false, onAdd }: {
     ...properties.map((home) => ({
       id: home.id,
       name: home.name,
-      on: home.id === activeProperty?.id && (homesOnly || !vehicle),
+      on: home.id === activeProperty?.id && (homesOnly || !vehicle || hasOwnPlace(vehicle)),
       press: () => {
         if (!homesOnly) show(null);
         if (home.id !== activeProperty?.id) setActiveProperty(home.id);
       },
     })),
-    ...(homesOnly ? [] : vehicles.map((one) => ({
+    ...(homesOnly ? [] : vehicles.filter((one) => !hasOwnPlace(one)).map((one) => ({
       id: one.id, name: one.name ?? '', on: one.id === vehicle?.id, press: () => show(one),
     }))),
   ];

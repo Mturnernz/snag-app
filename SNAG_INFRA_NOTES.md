@@ -803,6 +803,12 @@ on `main`. **Stop at the commit "Add Snag Home and Snag Projects beside the app 
 that commit the current app still has every tab. If both commits are merged together, name that one in
 the workflow's box.
 
+**Before any build of Snag Home that has `create_vehicle` in it**, apply
+`20261231090000_a_vehicle_is_a_place_with_its_own_page`, then `notify pgrst, 'reload schema'`: until then its
+plus cannot add a boat or car. Apply `20261231090100_vehicles_already_added_get_a_place` **as that build goes
+live and not before**, because the build before it draws a moved car twice. It says *left where it is* for
+any vehicle with a file.
+
 **5. Deploy the rest.** Snag becomes the issues list. Then tidy up any job whose repeat was turned off
 in the old app after step 1. The trigger never takes `upkeep` back, so such a job would show in Upkeep
 with no date and no repeat. Look first, then reset:

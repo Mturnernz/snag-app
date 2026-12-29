@@ -37,6 +37,10 @@ screen is in, this section wins**; the sections themselves still hold for the sc
   is no barrel, because one import through it would load `theme.ts` before the colour scheme settles.
 - **`packages/integrations` is the only place one app may know about another.** See below.
 
+**The one-app Snag is retired** (the owner's decision, 29 December 2026). It is what `main` and
+`production` held at `100b1a7`, with the House, Projects and Schedule tabs in one app. Nothing new is
+built on it: a change goes to the three apps, and a branch cut from the old shape is ported, not merged.
+
 ### Snag Home's own design (December 2026)
 
 The owner approved a design for Snag Home in a clickable preview, and `apps/home` was rebuilt to it.
@@ -126,15 +130,24 @@ the first page already read both; a result found only by its note now shows the 
 
 #### Boats, cars and caravans
 
-**Each is a `home.things` row with the home it was added to** (`kind: fabric`, `spec.role` = `vehicle`,
-`spec.type`), so there was no migration and everyone on that home has it. A household each was rejected: the
-other apps would have shown a boat as a house with a kitchen. `lib/vehicles.ts` is what one is.
+**Each is a place on somebody's account, with its own people** (the owner's decision, `20261231090000`), holding one
+`home.things` row (`kind: fabric`, `spec.role` = `vehicle`, `spec.type`) its page is drawn from. The plus on Records
+makes both in one call (`create_vehicle`), and `create_household` makes the row for one added from Account, so there
+is one way to keep a boat. `spec.own` = `yes` (`hasOwnPlace`) says the place is its own: everything filed there is
+about it, linked or not. `lib/vehicles.ts` is what one is.
 
+- **It was a row inside the home it was added to**, which gave it to everybody on that home. `20261231090100` moves
+  those to a place of their own **with the same people**. One holding a file, or sharing a date or a document, stays
+  inside the home and goes on working: a file's folder is its household's id, which SQL cannot move.
+- **Its setup offers the invite and skips the areas** (`vehicleAllSet` in the app's config), and its page ends in
+  *People*. *Leave or delete* opens its Household page, which is what knows who else is on it.
+- **One name**: `rename_property` renames the place, its household and the row.
+- **A car can be corrected to a caravan, never to a boat**: `properties.kind` was fixed when it was made.
 - **What is about it points at it.** Its parts and facts carry `spec.vehicle`; `itemsOf`, `factsOf` and
   `homeDocuments` leave them out of the home, and give them back if the vehicle has gone. `subjectsOf` is
   what a document may be for. Its plate or hull number is `serial`, which is what a document matches on.
-- **It is chosen from the chips along the top, after the homes** (`useVehicles`). Choosing one also shows the
-  home it is kept with; changing home leaves it. The first page becomes `VehicleView`, Documents shows only
+- **It is chosen from the chips along the top** (`useVehicles`): its place's chip, or for one still kept inside a
+  home, a chip after the places. The first page becomes `VehicleView`, Documents shows only
   what is for it, and the Shut-offs button goes.
 - **Its dates are ordinary `upkeep` jobs linked to it**, matched to a row by their words (`datesOf`), so there
   is still one way to schedule anything. `vehicleJobTitle` says whose one is anywhere else. `finishJob` never
@@ -143,7 +156,7 @@ other apps would have shown a boat as a house with a kitchen. `lib/vehicles.ts` 
   receipt or a warranty, and never back to an earlier day.
 - **Work done** is its work notes and its dated receipts and certificates, one of a pair at the same amount
   within a month. What it cost to buy is not in the total.
-- **Deleting one** deletes its dates, parts and facts, and keeps its documents under *To sort*.
+- **Deleting one kept inside a home** deletes its dates, parts and facts, and keeps its documents under *To sort*.
 
 #### Documents by email
 
@@ -5006,11 +5019,10 @@ but the only door was *Add another home* on the main home's own page, which read
   the job page's *No room*) is still a house's.
 - **Applied to the live database on 29 December 2026.** `getMyProperties` still asks again without `kind`
   on `42703`, which is what an older database answers; that can go now.
-- **The list is `AccountScreen`**, so all three apps have it. **Snag Home still has its own second way to keep
-  a boat or car**: the plus on Records makes it an item of the main home (*Boats, cars and caravans* above),
-  which is not this rule. Only its *House* goes to `AddPlaceSheet`. Which of the two stays is undecided.
+- **The list is `AccountScreen`**, so all three apps have it, and Snag Home's plus on Records makes the same thing
+  (*Boats, cars and caravans* above).
 
-`supabase/tests/place_kinds.sql`, `placeKinds.test.ts`, `ProfileScreen.test.tsx` and
+`supabase/tests/place_kinds.sql`, `vehicles_have_a_place.sql`, `placeKinds.test.ts`, `ProfileScreen.test.tsx` and
 `HouseholdScreen.test.tsx` pin it.
 
 ### A place has an owner (October 2026)

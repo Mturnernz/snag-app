@@ -44,6 +44,23 @@ describe('what is whose', () => {
   });
 });
 
+describe('one with a place of its own', () => {
+  const car = vehicle({ id: 'car', propertyId: 'cp', spec: { role: 'vehicle', type: 'car', own: 'yes' } });
+  const mat = item({ id: 'mat', propertyId: 'cp', room: 'Interior' });
+  const loose = document({ id: 'loose', propertyId: 'cp', things: [] });
+
+  it('has everything filed there, linked to it or not, and nothing from anywhere else', () => {
+    expect(partsOf(car, [car, mat, oven])).toEqual([mat]);
+    expect(vehicleDocuments(car, [car, mat], [loose, document({ id: 'other', things: [] })])).toEqual([loose]);
+    const job = upkeep({ id: 'wof', description: 'Warrant of fitness', propertyId: 'cp', linkedThings: [] });
+    expect(datesOf(car, [car], [job])[0]).toMatchObject({ name: 'Warrant of fitness', job });
+  });
+  it('does not claim what is only near one kept inside a home', () => {
+    expect(partsOf(boat, all)).toEqual([motor]);
+    expect(vehicleDocuments(boat, all, [document({ id: 'x', things: [] })])).toEqual([]);
+  });
+});
+
 describe('dates', () => {
   it('lists every date its kind has, set or not, then any other', () => {
     const jobs = [

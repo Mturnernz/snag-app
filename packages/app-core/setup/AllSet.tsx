@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 
 import SetupShell from './SetupShell';
 import { takePhoto } from '../lib/photoUpload';
-import { appConfig } from '../config';
+import { appConfig, type AppConfig } from '../config';
 import { firstName } from './types';
 
 interface Props {
   name: string | null | undefined;
+  /** The run was for a boat or car with a page of its own. */
+  vehicle?: boolean;
   /** Into the app, holding the photograph to file if one was taken. */
   onFinish: (firstPhoto: string | null, action?: string | null) => void;
 }
@@ -25,11 +27,11 @@ interface Props {
  * through the shutter's own path (`fileCapturedPhoto`), capture sheet and all.
  * A camera closed without a photo is simply the list.
  */
-export default function AllSet({ name, onFinish }: Props) {
+export default function AllSet({ name, vehicle, onFinish }: Props) {
   const [busy, setBusy] = useState(false);
   const first = firstName(name);
 
-  const { allSet } = appConfig();
+  const allSet: AppConfig['allSet'] = (vehicle && appConfig().vehicleAllSet) || appConfig().allSet;
 
   async function handlePrimary() {
     if (!allSet.primary.camera) {

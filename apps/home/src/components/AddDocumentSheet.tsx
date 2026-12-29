@@ -23,7 +23,7 @@ import {
 import { setVehicleDate } from '../lib/dates';
 import { labelReadingEnabled } from '../lib/labelReading';
 import { ownerOf } from '../lib/record';
-import { dateSetBy, datesOf, isVehicle } from '../lib/vehicles';
+import { dateSetBy, datesOf, hasOwnPlace, isVehicle } from '../lib/vehicles';
 import type { Location, Snag, Thing } from '../types';
 import { DocumentFields, DocumentForField } from './DocumentFields';
 import { iconPicture, RecordRow } from './RecordParts';
@@ -386,6 +386,7 @@ export default function AddDocumentSheet({
             <Text style={styles.hint}>{readWords}</Text>
           ) : null}
           <DocumentForField
+            wholeHouseOffered={!things.some((t) => isVehicle(t) && hasOwnPlace(t))}
             value={target}
             onChange={(next) => {
               answered.current = true;

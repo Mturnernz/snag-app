@@ -16,7 +16,7 @@ import { chooseGate } from './lib/gates';
 import { nameFromIdentity } from './lib/googleSignIn';
 import { pendingSteps } from './setup/steps';
 import { Colors } from './constants/theme';
-import { Household, Profile } from './types';
+import { Household, PlaceKind, Profile } from './types';
 import WelcomeFlow from './setup/WelcomeFlow';
 import SetupFlow from './setup/SetupFlow';
 import JoinScreen from './screens/JoinScreen';
@@ -100,6 +100,7 @@ function AppGates({ Navigator, linking }: Props) {
   // Only once the account re-read holds it, so the run is never handed the
   // wrong house in between.
   const [newHomeId, setNewHomeId] = useState<string | null>(null);
+  const [newHomeKind, setNewHomeKind] = useState<PlaceKind | undefined>();
   const newHome = newHomeId ? households.find((h) => h.id === newHomeId) ?? null : null;
   // The photograph from setup's *Snap your first job*, for the list to file.
   const [firstPhoto, setFirstPhoto] = useState<string | null>(null);
@@ -312,6 +313,7 @@ function AppGates({ Navigator, linking }: Props) {
             // A home made a moment ago has one person in it: whoever made it.
             memberCount={newHome ? 1 : memberCount}
             newHouse={!!newHome}
+            placeKind={newHome ? newHomeKind : undefined}
             suggestedName={nameFromIdentity(session?.user.user_metadata)}
             onReady={loadAccount}
             onStart={() => setSetupRunning(true)}
@@ -342,8 +344,9 @@ function AppGates({ Navigator, linking }: Props) {
         households={households}
         profile={profile}
         onReload={loadAccount}
-        onHomeAdded={async (id) => {
+        onHomeAdded={async (id, kind) => {
           setNewHomeId(id);
+          setNewHomeKind(kind);
           await loadAccount();
         }}
       >

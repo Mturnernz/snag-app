@@ -25,7 +25,7 @@
  * step with no screen is a compile error rather than a blank page.
  */
 import { appConfig, type TourStepId } from '../config';
-import type { Household, Profile } from '../types';
+import type { Household, PlaceKind, Profile } from '../types';
 
 export type SetupStepId = 'name' | 'household' | 'rooms' | 'invite' | TourStepId;
 
@@ -37,7 +37,14 @@ export interface SetupContext {
   household: Household | null;
   /** People in the household, this person included. 0 while there is no household. */
   memberCount: number;
+  /** What the place just added is. Absent for anything set up as a house. */
+  placeKind?: PlaceKind;
 }
+
+/** A boat or car, in an app where one has a page of its own and no areas. */
+export const isVehiclePage = (ctx: SetupContext) => (
+  !!appConfig().vehicleAllSet && !!ctx.placeKind && ctx.placeKind !== 'home'
+);
 
 export interface SetupStep {
   id: SetupStepId;
@@ -90,7 +97,7 @@ export const setupSteps = (): SetupStep[] => [
   {
     id: 'rooms',
     since: 1,
-    applies: (ctx) => !!ctx.household,
+    applies: (ctx) => !!ctx.household && !isVehiclePage(ctx),
     answered: () => false,
     skippable: true,
     needsHousehold: true,

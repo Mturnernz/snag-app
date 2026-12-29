@@ -76,6 +76,11 @@ export interface AppConfig {
     primary: { label: string; camera?: boolean; action?: string };
     secondary?: string;
   };
+  /**
+   * Set by an app that gives a boat or car one page rather than areas: its setup
+   * skips the areas, and ends on this instead of `allSet`.
+   */
+  vehicleAllSet?: { body: string; primary: { label: string } };
 }
 
 let current: AppConfig | null = null;

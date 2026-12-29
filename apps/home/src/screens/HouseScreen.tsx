@@ -19,6 +19,7 @@ import { useFirstCapture } from '@snag/app-core/hooks/useFirstCapture';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
 import { useToast } from '@snag/app-core/hooks/useToast';
+import { rememberHousehold } from '@snag/app-core/lib/currentHome';
 import { RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
 import { createSnag, getFileUrls, getSnags, getThings } from '@snag/app-core/lib/supabase';
 import { useDockClearance } from '@snag/app-core/navigation/Dock';
@@ -45,7 +46,7 @@ import {
 } from '../lib/record';
 import { arrangeRooms, readRoomOrder, readRoomOrderHere, saveRoomOrder } from '../lib/roomOrder';
 import { dueNow } from '../lib/upkeep';
-import { vehicleJobTitle, vehicleLine, VEHICLES, VEHICLE_TYPES, type VehicleType } from '../lib/vehicles';
+import { hasOwnPlace, isVehicle, vehicleJobTitle, vehicleLine, VEHICLES, VEHICLE_TYPES, type VehicleType } from '../lib/vehicles';
 import type { HouseDocument, RootStackParamList, Snag, Thing } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -201,7 +202,9 @@ export default function HouseScreen() {
     [jobs],
   );
   // Its row as this page last read it, once the home it is kept with has landed.
-  const vehicle = shown ? things.find((one) => one.id === shown.id) ?? shown : null;
+  const vehicle = shown ? things.find((one) => one.id === shown.id) ?? shown
+    // Its own place, before the read of every vehicle has landed.
+    : things.find((one) => isVehicle(one) && hasOwnPlace(one) && one.propertyId === placeId) ?? null;
   const items = useMemo(() => itemsOf(things), [things]);
   /**
    * Rooms in the order somebody put them in, or the usual one; whole house has a
@@ -254,7 +257,8 @@ export default function HouseScreen() {
     else navigation.navigate('UpkeepDetail', { snagId: job.id });
   }
   const dueTitle = (job: Snag) => vehicleJobTitle(job, vehicles) ?? snagHeadline(job);
-  const placeOf = (job: Snag) => (properties.length > 1
+  // A vehicle's date already says whose it is.
+  const placeOf = (job: Snag) => (properties.length > 1 && !vehicleJobTitle(job, vehicles)
     ? properties.find((home) => home.id === job.propertyId)?.name ?? null
     : null);
 
@@ -521,23 +525,21 @@ export default function HouseScreen() {
         </View>
       </Sheet>
       <AddPlaceSheet only="home" visible={open === 'place'} onClose={() => setOpen(null)} onAdded={setUpNewHome} />
-      {activeProperty ? (
-        <VehicleForm
-          visible={open === 'vehicle'}
-          type={type}
-          vehicle={null}
-          home={activeProperty}
-          taken={names}
-          suggested={type === 'other' || vehicles.some((one) => one.name === VEHICLES[type].label) ? '' : VEHICLES[type].label}
-          onClose={() => setOpen(null)}
-          onSaved={async (saved) => {
-            setOpen(null);
-            show(saved);
-            showToast(`${saved.name} added`);
-            await Promise.all([load(), reloadVehicles()]);
-          }}
-        />
-      ) : null}
+      <VehicleForm
+        visible={open === 'vehicle'}
+        type={type}
+        vehicle={null}
+        taken={names}
+        suggested={type === 'other' || names.includes(VEHICLES[type].label) ? '' : VEHICLES[type].label}
+        onClose={() => setOpen(null)}
+        onSaved={async (saved) => {
+          setOpen(null);
+          // As a house added here does: remembered, so the app opens on it once
+          // its own setup has offered to bring somebody in.
+          await rememberHousehold(saved.householdId);
+          await setUpNewHome(saved.householdId, type === 'boat' ? 'boat' : 'vehicle');
+        }}
+      />
       <Sheet visible={open === 'add' && !vehicle} title="Add" onClose={() => setOpen(null)}>
         <View>
           <RecordRow

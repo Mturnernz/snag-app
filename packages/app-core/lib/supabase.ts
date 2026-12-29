@@ -246,6 +246,8 @@ export const markSetupSeen = (steps: string[]) => queries.markSetupSeen(supabase
 
 export const getMyHouseholds = () => queries.getMyHouseholds(supabase);
 
+export const createVehicle = (input: Parameters<typeof queries.createVehicle>[1]) =>
+  queries.createVehicle(supabase, input);
 export const createHousehold = (name: string, propertyName?: string, kind?: PlaceKind) =>
   queries.createHousehold(supabase, name, propertyName, kind);
 

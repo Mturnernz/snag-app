@@ -368,7 +368,7 @@ describe('what is on the account', () => {
 
     expect(mock_createHousehold).toHaveBeenCalledWith('The ute', 'The ute', 'vehicle');
     const { setUpNewHome } = (global as any).__household;
-    expect(setUpNewHome).toHaveBeenCalledWith('ute');
+    expect(setUpNewHome).toHaveBeenCalledWith('ute', 'vehicle');
     // Remembered first, so the app opens on it at the end of its setup.
     expect(mock_rememberHousehold.mock.invocationCallOrder[0])
       .toBeLessThan(setUpNewHome.mock.invocationCallOrder[0]);

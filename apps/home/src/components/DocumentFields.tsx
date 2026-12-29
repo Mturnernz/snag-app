@@ -80,13 +80,15 @@ export function DocumentFields({ draft, onChange, focusNote = false }: {
  *
  * Whole house and items are one answer, so choosing one lets go of the other.
  */
-export function DocumentForField({ value, onChange, things, locations, note }: {
+export function DocumentForField({ value, onChange, things, locations, note, wholeHouseOffered = true }: {
   value: DocumentFor;
   onChange: (next: DocumentFor) => void;
   things: Thing[];
   locations: Location[];
   /** Why something is already chosen. */
   note?: string | null;
+  /** False at a boat's or a car's own place, which has no house. */
+  wholeHouseOffered?: boolean;
 }) {
   const [choosing, setChoosing] = useState(false);
   const chosen = things.filter((t) => value.thingIds.includes(t.id));
@@ -129,7 +131,7 @@ export function DocumentForField({ value, onChange, things, locations, note }: {
             onPress={() => setChoosing(true)}
           />
         ) : null}
-        {value.wholeHouse ? null : (
+        {value.wholeHouse || !wholeHouseOffered ? null : (
           <OutlineButton label="Whole house" onPress={() => onChange({ wholeHouse: true, thingIds: [] })} />
         )}
       </View>

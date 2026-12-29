@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import {
-  describeDue, houseRooms, searchDocuments, searchThings, snagHeadline, swatchColour, type HouseRoom,
+  describeDue, houseRooms, roomAlreadyHere, roomsToOffer, searchDocuments, searchThings, snagHeadline, swatchColour, type HouseRoom,
 } from '@snag/supabase-queries';
 import AddRoomSheet from '@snag/app-core/components/AddRoomSheet';
 import EmptyState from '@snag/app-core/components/EmptyState';
@@ -31,7 +31,7 @@ import { DocumentRecordRow } from '../components/DocumentRow';
 import PictureView from '../components/PictureView';
 import { NO_OUTLINE } from '../components/noOutline';
 import {
-  AddPill, GUTTER, HomeChips, iconPicture, LinkButton, RecordRow, Section,
+  AddPill, GUTTER, HomeChips, iconPicture, RecordRow, Section,
 } from '../components/RecordParts';
 import { useAddThing } from '../hooks/useAddThing';
 import { useVehicles } from '../hooks/useVehicles';
@@ -51,7 +51,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 interface Found { id: string; name: string; things: Thing[]; documents: HouseDocument[] }
 
 /**
- * The first page: search, what is due, and a picture of every room.
+ * The first page: search, what is due, and a picture of every room that holds something.
  *
  * Everything recorded is one tap into a room or one word into the search, and
  * nothing here counts how much is left to do. One line appears when a service
@@ -126,6 +126,17 @@ export default function HouseScreen() {
 
   const adding = useAddThing(load);
 
+  /** Rooms added here are drawn for the rest of the visit, so adding one shows. */
+  const [added, setAdded] = useState<string[]>([]);
+  useEffect(() => setAdded([]), [placeId]);
+  async function addRoom(name: string): Promise<boolean> {
+    const here = roomAlreadyHere(locations.map((l) => l.name), name);
+    if (here) showToast(`${here} added`);
+    else if (!(await adding.addRoom(name))) return false;
+    setAdded((now) => [...now, here ?? name]);
+    return true;
+  }
+
   // Set up's *Try it*, sent here because this is where each of them starts.
   const firstCapture = useFirstCapture();
   useEffect(() => {
@@ -160,13 +171,28 @@ export default function HouseScreen() {
   // Its row as this page last read it, once the home it is kept with has landed.
   const vehicle = shown ? things.find((one) => one.id === shown.id) ?? shown : null;
   const items = useMemo(() => itemsOf(things), [things]);
-  /** Rooms in the order of what they hold; whole house has a row of its own. */
+  /**
+   * Rooms in the order of what they hold; whole house has a row of its own. A
+   * room with nothing recorded is not drawn, unless it was added on this visit.
+   */
   const rooms = useMemo(() => {
     const names = locations.map((l) => l.name);
     const used = houseRooms(names, items, []).filter((room) => room.room !== null && room.recorded.length > 0);
-    const empty = names.filter((name) => !used.some((room) => room.name === name) && name !== 'Elsewhere');
-    return [...used, ...empty.map((name) => ({ room: name, name, recorded: [], ghosts: [] } as HouseRoom))];
-  }, [locations, items]);
+    // A photo of the room or a fact about it is something recorded there too.
+    const noted = names.filter((name) => !used.some((room) => room.name === name)
+      && (added.includes(name) || things.some((t) => t.room === name && !ownerOf(t, things))));
+    return [...used, ...noted.map((name) => ({ room: name, name, recorded: [], ghosts: [] } as HouseRoom))];
+  }, [locations, items, things, added]);
+  /**
+   * What *Add a room* treats as already here. A room the home has but the page
+   * is not drawing is offered again as a card, when the cards have it by that name.
+   */
+  const roomsHere = useMemo(() => {
+    const cards = roomsToOffer([]);
+    const drawn = rooms.map((room) => room.name);
+    const hidden = locations.map((l) => l.name).filter((name) => !drawn.includes(name));
+    return [...drawn, ...hidden.filter((name) => !roomAlreadyHere(cards, name))];
+  }, [locations, rooms]);
   const pictures = useMemo(
     () => new Map(rooms.map((room) => [room.name, roomPicture(room.name, things)])),
     [rooms, things],
@@ -174,8 +200,10 @@ export default function HouseScreen() {
   const first = rooms[0] ? pictures.get(rooms[0].name) : null;
   // The first room is drawn across the page when it has a picture to draw.
   const wide = !!(first?.path || first?.drawing);
-  const pairs: HouseRoom[][] = [];
-  for (let i = wide ? 1 : 0; i < rooms.length; i += 2) pairs.push(rooms.slice(i, i + 2));
+  // Null is the *Add a room* tile, which is always the last.
+  const cells: (HouseRoom | null)[] = [...rooms.slice(wide ? 1 : 0), null];
+  const pairs: (HouseRoom | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 2) pairs.push(cells.slice(i, i + 2));
 
   const homes: Found[] = searching && activeProperty
     ? [{ id: activeProperty.id, name: activeProperty.name, things, documents }, ...(others ?? [])]
@@ -385,9 +413,11 @@ export default function HouseScreen() {
             ) : <View style={styles.rooms}>
               {wide ? <RoomTile room={rooms[0]} wide /> : null}
               {pairs.map((pair) => (
-                <View key={pair[0].name} style={styles.pair}>
-                  {pair.map((room) => <RoomTile key={room.name} room={room} />)}
-                  {pair.length === 1 ? <View style={styles.tile} /> : null}
+                <View key={pair[0]?.name ?? 'add'} style={styles.pair}>
+                  {pair.map((room) => (room
+                    ? <RoomTile key={room.name} room={room} />
+                    : <AddRoomTile key="add" onPress={() => setOpen('room')} />))}
+                  {pair.length === 1 && rooms.length > 0 ? <View style={styles.tile} /> : null}
                 </View>
               ))}
             </View>}
@@ -433,7 +463,6 @@ export default function HouseScreen() {
                 detail="Your name, your household and signing out"
                 onPress={() => navigation.navigate('Profile')}
               />
-              {vehicle ? null : <LinkButton label="Add a room" onPress={() => setOpen('room')} />}
             </View>
           </>
         )}
@@ -579,8 +608,8 @@ export default function HouseScreen() {
       />
       <AddRoomSheet
         visible={open === 'room'}
-        existing={locations.map((l) => l.name)}
-        onAdd={adding.addRoom}
+        existing={roomsHere}
+        onAdd={addRoom}
         onOpen={(room) => {
           setOpen(null);
           navigation.navigate('HouseRoom', { room });
@@ -616,6 +645,18 @@ export default function HouseScreen() {
       </Pressable>
     );
   }
+}
+
+/** The last tile: a room this page is not showing yet. */
+function AddRoomTile({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.tile} accessibilityRole="button" accessibilityLabel="Add a room">
+      <View style={[styles.picture, styles.addRoom]}>
+        <Icon name="add" size={28} color={Colors.primary} />
+      </View>
+      <Text style={[styles.tileName, styles.addRoomName]} numberOfLines={1}>Add a room</Text>
+    </Pressable>
+  );
 }
 
 /** One line about something waiting. It is the only thing on this page that asks for anything. */
@@ -655,6 +696,11 @@ const styles = StyleSheet.create({
   tile: { flex: 1, minWidth: 0 },
   picture: { height: 132, borderRadius: 18 },
   pictureWide: { height: 212 },
+  addRoom: {
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderStyle: 'dashed',
+    borderColor: Colors.primary, backgroundColor: Colors.white,
+  },
+  addRoomName: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', marginTop: 9 },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 9 },
   tileName: {
     flex: 1, minWidth: 0, fontSize: 17, lineHeight: 22, fontWeight: Typography.semibold, color: Colors.textPrimary,

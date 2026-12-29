@@ -133,7 +133,7 @@ beforeEach(() => {
 });
 
 describe('the rooms', () => {
-  it('shows every room, the fullest first, and says plainly when one is empty', async () => {
+  it('shows the rooms that hold something, the fullest first', async () => {
     mock_getThings.mockResolvedValue([
       thing({ id: 'a', room: 'Deck' }), thing({ id: 'b', room: 'Deck' }),
       // Not items: they are counted in no room.
@@ -141,10 +141,39 @@ describe('the rooms', () => {
       thing({ id: 'd', kind: 'fabric', name: 'Water', spec: { role: 'shutoff', where: 'By the gate' } }),
     ]);
     const r = await open();
-    // Elsewhere is a place to file something, and is only shown once it holds one.
+    // The Laundry has its own photo, so it is shown with no items in it.
     expect(tiles(r)).toEqual(['Deck, 2 items', 'Laundry, no items recorded']);
     await press(r, 'Deck, 2 items');
     expect(mock_navigate).toHaveBeenCalledWith('HouseRoom', { room: 'Deck' });
+  });
+
+  it('leaves out a room with nothing recorded, and always ends with Add a room', async () => {
+    mock_getThings.mockResolvedValue([thing({ id: 'a', room: 'Deck' })]);
+    const r = await open();
+    expect(tiles(r)).toEqual(['Deck, 1 item']);
+    expect(pressable(r, 'Add a room')).toBeDefined();
+    mock_getThings.mockResolvedValue([]);
+    const empty = await open();
+    expect(tiles(empty)).toEqual([]);
+    expect(pressable(empty, 'Add a room')).toBeDefined();
+  });
+
+  it('offers a hidden room under Add a room, and shows it without making it twice', async () => {
+    mock_getThings.mockResolvedValue([thing({ id: 'a', room: 'Deck' })]);
+    const r = await open();
+    await press(r, 'Add a room');
+    expect(pressable(r, 'Add Deck')).toBeUndefined();
+    await press(r, 'Add Laundry');
+    expect(mock_createLocation).not.toHaveBeenCalled();
+    expect(mock_showToast).toHaveBeenCalledWith('Laundry added');
+    expect(tiles(r)).toEqual(['Deck, 1 item', 'Laundry, no items recorded']);
+  });
+
+  it('never offers a room it is already drawing, even one only its items name', async () => {
+    mock_getThings.mockResolvedValue([thing({ id: 'a', room: 'Hallway' })]);
+    const r = await open();
+    await press(r, 'Add a room');
+    expect(pressable(r, 'Add Hallway')).toBeUndefined();
   });
 
   it('draws them before their photos are signed', async () => {
@@ -173,10 +202,10 @@ describe('the rooms', () => {
     const r = await open();
     expect(texts(r)).toContain("Couldn't load your records");
     expect(tiles(r)).toEqual([]);
-    mock_getThings.mockResolvedValue([]);
+    mock_getThings.mockResolvedValue([thing({ room: 'Deck' })]);
     await press(r, 'Try again');
     await settle();
-    expect(tiles(r)).toHaveLength(2);
+    expect(tiles(r)).toHaveLength(1);
     quiet.mockRestore();
   });
 
@@ -228,7 +257,8 @@ describe('the line about something due', () => {
 
   it('never takes the page down', async () => {
     mock_getSnags.mockRejectedValue(new Error('offline'));
-    expect(tiles(await open())).toHaveLength(2);
+    mock_getThings.mockResolvedValue([thing({ room: 'Deck' })]);
+    expect(tiles(await open())).toHaveLength(1);
   });
 });
 
@@ -244,7 +274,8 @@ describe('labels waiting to be checked', () => {
 
   it('draws the record when the readings cannot be fetched', async () => {
     mock_getLabelReadingsToCheck.mockRejectedValue(new Error('offline'));
-    expect(tiles(await open())).toHaveLength(2);
+    mock_getThings.mockResolvedValue([thing({ room: 'Deck' })]);
+    expect(tiles(await open())).toHaveLength(1);
   });
 
   it('counts none with label reading off', async () => {
@@ -337,7 +368,7 @@ describe('adding', () => {
   it('opens a room the place already has, rather than refusing it', async () => {
     // Typing a room that is already here writes nothing and opens it.
     arrange(['Laundry', 'Garage', 'Deck']);
-    mock_getThings.mockResolvedValue([thing({ id: 'd', name: 'Dryer', room: 'Laundry' })]);
+    mock_getThings.mockResolvedValue([thing({ id: 'd', name: 'Mower', room: 'Garage' })]);
     const result = render(<HouseScreen />);
     await settle();
 
@@ -380,6 +411,7 @@ describe('adding', () => {
   });
 
   it("offers the rooms this place hasn't got as cards, most common first", async () => {
+    mock_getThings.mockResolvedValue([thing({ id: 'a', room: 'Deck' }), thing({ id: 'b', room: 'Laundry' })]);
     // The place has the Laundry and the Deck; the sheet leads with what nearly
     // every house has and this one hasn't, and a tap is the whole act.
     const result = render(<HouseScreen />);
@@ -406,7 +438,17 @@ describe('adding', () => {
     arrange(['Laundry', 'Conservatory']);
     const result = render(<HouseScreen />);
     await settle();
+    expect(tiles(result)).toEqual([]);
 
+    await press(result, 'Add a room');
+    const field = result.root.findAll(
+      (n: any) => typeof n.type === 'string' && n.props?.accessibilityLabel === 'Name the room', { deep: true },
+    )[0];
+    await TestRenderer.act(async () => field.props.onChangeText('Laundry'));
+    await press(result, 'Add the room');
+    expect(tiles(result)).toEqual(['Laundry, no items recorded']);
+    await TestRenderer.act(async () => field.props.onChangeText('Conservatory'));
+    await press(result, 'Add the room');
     expect(tiles(result)).toContain('Conservatory, no items recorded');
   });
 
@@ -422,7 +464,7 @@ describe('what the tour asked for', () => {
     await settle();
     const without = render(<HouseScreen />);
     await settle();
-    // The sheet's own title, beside the grid's *Add a room* row.
+    // The sheet's own title, beside the grid's *Add a room* tile.
     const count = (r: ReturnType<typeof render>) => texts(r).filter((t) => t === 'Add a room').length;
     expect(count(result)).toBeGreaterThan(count(without));
   });

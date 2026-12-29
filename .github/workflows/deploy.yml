@@ -5,7 +5,7 @@ name: Deploy to production
 # live sites change only when somebody presses "Run workflow" here.
 #
 # Why: a production deploy costs 15 Netlify credits, and a merge used to cost
-# three of them (app, www and staff all rebuilt, whatever changed). Deploy
+# one for every site, whatever changed. Deploy
 # Previews on a PR and the branch deploy of main cost nothing, so that is where
 # a change gets looked at; this is where it goes live, as many merges at once
 # as have piled up. scripts/netlify-ignore.sh then skips any site whose files
@@ -117,7 +117,7 @@ jobs:
               echo
               echo "| Site | |"
               echo "|---|---|"
-              for entry in "apps/mobile|app.snaghq.co.nz" "apps/web|www.snaghq.co.nz" "apps/staff|staff.snaghq.co.nz"; do
+              for entry in "apps/mobile|app.snaghq.co.nz" "apps/home|home.snaghq.co.nz" "apps/projects|projects.snaghq.co.nz" "apps/web|www.snaghq.co.nz" "apps/staff|staff.snaghq.co.nz"; do
                 dir="${entry%%|*}"; host="${entry#*|}"
                 # The same script Netlify runs, asked the same question.
                 if CONTEXT=production CACHED_COMMIT_REF="$prod" COMMIT_REF="$SHA" \
@@ -152,6 +152,8 @@ jobs:
             echo
             echo "Netlify is building now:"
             echo "[app](https://app.netlify.com/projects/snagv1/deploys) ·"
+            echo "[home](https://app.netlify.com/projects/snag-home/deploys) ·"
+            echo "[projects](https://app.netlify.com/projects/snag-projects/deploys) ·"
             echo "[www](https://app.netlify.com/projects/snag-app-website/deploys) ·"
             echo "[staff](https://app.netlify.com/projects/snag-staff/deploys)"
           } >> "$GITHUB_STEP_SUMMARY"

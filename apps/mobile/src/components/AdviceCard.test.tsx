@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { render } from '../test/render';
+import { render } from '@snag/app-core/test/render';
 import AdviceCard from './AdviceCard';
 import type { SnagAdvice } from '../types';
 

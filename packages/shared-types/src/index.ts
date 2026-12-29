@@ -278,6 +278,13 @@ export interface LinkedThing {
   servicedBy?: string | null;
 }
 
+/**
+ * Which app a job belongs to: `issue` is one-off and Snag's, `upkeep` comes
+ * round and is Snag Home's. Decided by the server from whether it has ever
+ * repeated (`20261222090000`), so a stopped repeat stays where it was.
+ */
+export type SnagKind = 'issue' | 'upkeep';
+
 export interface Snag {
   id: string;
   reference: string;
@@ -320,6 +327,7 @@ export interface Snag {
    * The column stays because rows still hold answers somebody gave, and
    * dropping it would rewrite what they said. Nothing reads it.
    */
+  kind: SnagKind;
   status: SnagStatus;
   /**
    * What it needs from the shop, in the words you'd read in the aisle.
@@ -465,6 +473,12 @@ export interface SnagFilter {
    * answer.
    */
   excludeProjectSnags?: boolean;
+  /**
+   * Which app's jobs: one-off issues, or upkeep that comes round. Asked of
+   * Postgres, for `excludeProjectSnags`' reason — every count, search and
+   * export has to agree about which jobs an app holds.
+   */
+  kind?: SnagKind;
 }
 
 export type SnagSort = 'newest' | 'oldest' | 'due';
@@ -855,7 +869,7 @@ export const COMMON_ROOMS: CommonRoom[] = [
 
 /**
  * What a place is. A home, or something else a person keeps on their account:
- * each is a household of its own (`20261229090000`), so a boat's people are not
+ * each is a household of its own (`20261230100000`), so a boat's people are not
  * the house's.
  */
 export type PlaceKind = 'home' | 'vehicle' | 'boat';
@@ -2323,90 +2337,90 @@ export const FILE_TAG_LABELS: Record<FileTag, string> = {
 /** Storage path to tag, for the files one screen can see. */
 export type FileTags = Record<string, FileTag>;
 
+// ---------------------------------------------------------------- documents
+
+/** What a document is. Held by a check in `home.documents`, so add to both. */
+export type DocumentKind =
+  | 'receipt' | 'warranty' | 'manual' | 'certificate' | 'insurance' | 'council' | 'ownership' | 'note' | 'other';
+
+export const DOCUMENT_KINDS: DocumentKind[] = [
+  'receipt', 'warranty', 'manual', 'certificate', 'insurance', 'council', 'ownership', 'note', 'other',
+];
+
+export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
+  receipt: 'Receipt',
+  warranty: 'Warranty',
+  manual: 'Manual',
+  certificate: 'Certificate',
+  insurance: 'Insurance',
+  council: 'Council',
+  ownership: 'Ownership',
+  note: 'Note',
+  other: 'Other',
+};
+
+/** The same words as a filter over the list. */
+export const DOCUMENT_KIND_PLURALS: Record<DocumentKind, string> = {
+  receipt: 'Receipts',
+  warranty: 'Warranties',
+  manual: 'Manuals',
+  certificate: 'Certificates',
+  insurance: 'Insurance',
+  council: 'Council',
+  ownership: 'Ownership',
+  note: 'Notes',
+  other: 'Other',
+};
+
+/** An item a document is for, as `documents_with_details` carries it. */
+export interface DocumentThing {
+  id: string;
+  name: string | null;
+  make: string | null;
+  model: string | null;
+  room: string | null;
+  kind: ThingKind;
+}
+
+/**
+ * A receipt, warranty, manual, policy or council paper (`home.documents`).
+ *
+ * For some items, for the whole house, or for neither yet, which the list
+ * calls *To sort*.
+ */
+export interface HouseDocument {
+  id: string;
+  householdId: string;
+  propertyId: string;
+  kind: DocumentKind;
+  name: string;
+  /** Who issued it: the shop, the insurer, the electrician. */
+  fromName: string | null;
+  dated: string | null;
+  /** What was paid, as printed. Nothing adds it up. */
+  amount: number | null;
+  /** The day a warranty ends, a policy renews or a certificate expires. */
+  endsOn: string | null;
+  notes: string | null;
+  photoPaths: string[];
+  documentPaths: string[];
+  wholeHouse: boolean;
+  things: DocumentThing[];
+  createdAt: string;
+}
+
 // ---------------------------------------------------------------- navigation
 
+/**
+ * The screens every app has, for the shared ones that navigate. Each app
+ * declares its own full list in its `src/types`: no app may name another's.
+ */
 export type RootStackParamList = {
   Main: undefined;
-  SnagDetail: { snagId: string };
   /**
    * One home, vehicle or boat: who is on it, and sharing it. Opened from the
-   * You tab for any of them, without changing which one the app is showing;
+   * account for any of them, without changing which one the app is showing;
    * with no id it is the one being shown.
    */
   Household: { householdId?: string } | undefined;
-  /** A thing's spec sheet. Presented as a sheet, like SnagDetail. */
-  ThingDetail: { thingId: string };
-  /**
-   * One room of the house record, opened from its tile on the House tab.
-   *
-   * `null` is Whole house — the things that belong to the place rather than a
-   * room in it. A push rather than a sheet, so a thing's spec sheet can open
-   * over it and come back to the room rather than to the grid.
-   */
-  HouseRoom: { room: string | null };
-  /**
-   * Everything finished, by month, searchable — past the seven days the list
-   * keeps. A push, like a room: a page somebody reads down, not a decision.
-   */
-  History: undefined;
-  /**
-   * One renovation: the money, the parts of it, the paperwork.
-   *
-   * A push rather than a sheet, unlike SnagDetail and ThingDetail. Those are a
-   * dozen small decisions each taken against a list still visible underneath. A
-   * project is a page you read — three figures, a set of elements that open,
-   * and a folder — and it is deep enough that a sheet would spend its height on
-   * the list it is covering.
-   */
-  ProjectDetail: { projectId: string };
-};
-
-export type MainTabParamList = {
-  /**
-   * The list, and the app's home.
-   *
-   * There is no Capture tab: adding something is a compose bar at the foot of
-   * this screen, not a place you navigate to. Opening on the list is how one
-   * person finds out what the other added — with no notifications anywhere in
-   * this product, it is the only channel there is.
-   *
-   * `newJob` is the dock's + pressed on a tab with no + of its own: a stamp,
-   * new each press, that opens the list's capture sheet.
-   */
-  Snags: { newJob?: number } | undefined;
-  /**
-   * The house record — what's *there*, beside the list of what's wrong.
-   *
-   * Named "House" rather than "My House" because the moment there is a bach,
-   * "my house" is the wrong name for half of what the tab holds. The property
-   * name goes in the screen header instead, through the same picker capture
-   * has.
-   */
-  House: undefined;
-  /**
-   * The same work, arranged by date rather than by room — and across every
-   * place you are linked to at once, because "is anything landing that
-   * weekend" does not stop at the house you happen to be looking at.
-   *
-   * A read of the list and never a second way to write to it: there is one
-   * scheduling mechanism in this app, and the moment there are two, neither is
-   * trustworthy. It still sends nobody a reminder.
-   */
-  Schedule: undefined;
-  /**
-   * What we're changing about the place — renovations, rebuilds, the heat pump
-   * going in — planned or already done.
-   *
-   * A fifth tab rather than a mode on the House tab. Both describe the fabric
-   * of the place, which is why it sits beside it, but a tab with two minds is
-   * how a tab becomes two tabs badly — see the `By room / By kind` rail this
-   * app already removed for that reason.
-   *
-   * **Five is the ceiling.** At 375pt each tab gets 75pt, and `Projects` and
-   * `Schedule` are both eight characters. If a sixth noun ever arrives, the
-   * answer is not a sixth tab; it is that two of these five were never really
-   * different.
-   */
-  Projects: undefined;
-  Profile: undefined;
 };

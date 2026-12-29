@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Netlify's `ignore` step for the three sites in this repo. Each site's
+# Netlify's `ignore` step for the five sites in this repo. Each site's
 # netlify.toml calls it with its own base directory:
 #
 #   ignore = "bash ../../scripts/netlify-ignore.sh apps/mobile"
 #
 # Exit 0 cancels the build, exit 1 lets it run. Netlify's default check only
 # diffs the base directory, which misses packages/ — and on these sites it was
-# not skipping anything: every merge to main built all three, at 15 credits a
+# not skipping anything: every merge to main built every site, at 15 credits a
 # production deploy, when nearly every merge only touched the app.
 #
 # Two rules, and each is chosen so a wrong guess costs credits rather than a
@@ -30,9 +30,11 @@ site="${1:-}"
 
 # What each site's build reads. apps/web imports nothing from packages/ (its
 # transpilePackages entry is a leftover), so a change there is not its change.
-# package-lock.json is shared by every workspace, so it counts for all three.
+# package-lock.json is shared by every workspace, so it counts for all of them.
 case "$site" in
   apps/mobile) paths=(apps/mobile packages package.json package-lock.json) ;;
+  apps/home) paths=(apps/home packages package.json package-lock.json) ;;
+  apps/projects) paths=(apps/projects packages package.json package-lock.json) ;;
   apps/staff) paths=(apps/staff packages package.json package-lock.json) ;;
   apps/web) paths=(apps/web package.json package-lock.json) ;;
   *)

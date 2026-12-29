@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { View, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { Text, TextInput } from './Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 
-import Sheet from './Sheet';
-import Icon from './Icon';
-import { Group, PrimaryButton, Row } from './Grouped';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import Sheet from '@snag/app-core/components/Sheet';
+import Icon from '@snag/app-core/components/Icon';
+import { Group, PrimaryButton, Row } from '@snag/app-core/components/Grouped';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 
 interface Props {
   visible: boolean;

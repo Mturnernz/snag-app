@@ -1,0 +1,5 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": { "strict": true, "allowImportingTsExtensions": true, "types": ["jest", "node"] },
+  "include": ["src/**/*.ts", "staff.ts", "test/**/*.ts"]
+}

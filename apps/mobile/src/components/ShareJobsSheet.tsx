@@ -1,10 +1,10 @@
 import React from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { Text } from './Text';
-import Sheet from './Sheet';
-import Button from './Button';
-import { Segmented } from './Grouped';
-import { Colors, Spacing, Typography } from '../constants/theme';
+import { Text } from '@snag/app-core/components/Text';
+import Sheet from '@snag/app-core/components/Sheet';
+import Button from '@snag/app-core/components/Button';
+import { Segmented } from '@snag/app-core/components/Grouped';
+import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
 
 export type ShareNotes = 'out' | 'in';
 

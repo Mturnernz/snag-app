@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "Snag Home",
+    "slug": "snag-home",
+    "scheme": "snaghome",
+    "owner": "mturnernz1",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF9F6"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.snag.home"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#35526E"
+      },
+      "package": "com.snag.home"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Snag Home needs your photos so you can add one to something you have recorded.",
+          "cameraPermission": "Snag Home needs your camera so you can photograph a label, or a job that comes round."
+        }
+      ],
+      "expo-asset",
+      [
+        "expo-navigation-bar",
+        {
+          "visibility": "hidden",
+          "behavior": "overlay-swipe"
+        }
+      ]
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "Snag Home",
+      "shortName": "Snag Home",
+      "description": "What your house has in it, and what comes round.",
+      "themeColor": "#FAF9F6",
+      "backgroundColor": "#FAF9F6",
+      "favicon": "./assets/icon.png"
+    },
+    "extra": {
+      "supabaseUrl": "",
+      "supabaseAnonKey": ""
+    }
+  }
+}

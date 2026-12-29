@@ -121,6 +121,7 @@ function mapSnag(row: Row): Snag {
       servicedBy: t.serviced_by ?? null,
     })),
     description: row.description ?? null,
+    kind: row.kind ?? (row.repeat_days != null ? 'upkeep' : 'issue'),
     status: row.status,
     parts: row.parts ?? [],
     bought: row.bought ?? [],
@@ -694,7 +695,7 @@ export async function getMyData(client: SupabaseClient): Promise<Record<string, 
 export async function getMyProperties(client: SupabaseClient): Promise<Property[]> {
   const read = (columns: string) => client.from('properties').select(columns).order('created_at');
   let { data, error } = await read('id, household_id, name, kind, suburb, town, property_members(count)');
-  // `kind` arrived in 20261229090000. Asking a database without it is a 42703
+  // `kind` arrived in 20261230100000. Asking a database without it is a 42703
   // on the whole request, and with no places every tab is empty — so ask again
   // without it, and everything reads as a home. Remove once it is applied.
   if (error && (error.code === '42703' || /\bkind\b/.test(error.message ?? ''))) {
@@ -970,6 +971,7 @@ export async function getSnags(
   // Projects off. Asked of Postgres rather than filtered afterwards, so the
   // header count, the shopping pill, the Schedule tab and both extracts cannot
   // disagree about how much there is to do.
+  if (filter.kind) query = query.eq('kind', filter.kind);
   if (filter.excludeProjectSnags) query = query.is('project_id', null);
   if (filter.needsParts !== undefined) query = query.eq('needs_parts', filter.needsParts);
   if (filter.dueOnly) query = query.not('due_at', 'is', null).lte('due_at', new Date().toISOString());
@@ -1663,6 +1665,23 @@ export async function getThings(client: SupabaseClient, propertyId: string): Pro
     .order('created_at', { ascending: false });
 
   if (error) throw asError(error, "Couldn't load the house record");
+  return (data ?? []).map(mapThing);
+}
+
+/**
+ * Every row with this `spec.role` at every home this person is on. Snag Home's
+ * boats, cars and caravans are listed beside the homes themselves, so they are
+ * read before any one home is.
+ */
+export async function getThingsByRole(client: SupabaseClient, role: string): Promise<Thing[]> {
+  const { data, error } = await client
+    .from('things_with_details')
+    .select('*')
+    .eq('kind', 'fabric')
+    .eq('spec->>role', role)
+    .order('created_at');
+
+  if (error) throw asError(error, "Couldn't load your records");
   return (data ?? []).map(mapThing);
 }
 
@@ -7370,3 +7389,4 @@ export * from './suppliers';
 export * from './projectDates';
 export * from './expectations';
 export * from './checks';
+export * from './documents';

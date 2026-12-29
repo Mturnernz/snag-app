@@ -1,8 +1,8 @@
 import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text } from './Text';
-import Icon from './Icon';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Text } from '@snag/app-core/components/Text';
+import Icon from '@snag/app-core/components/Icon';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 
 interface Props {
   /** True while any section is still open — decides both the word and the chevron. */

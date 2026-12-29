@@ -15,11 +15,229 @@ is commit `604a62c` on `main`, and the reasoning behind every decision below is 
 `SNAG_HOME_PIVOT_REVIEW.md`. When something here looks over-engineered for a household, check
 there before "simplifying" it — several things are deliberate.
 
+## Three apps (December 2026)
+
+By the owner's decision the one app became three. **Where anything below disagrees about which app a
+screen is in, this section wins**; the sections themselves still hold for the screens they describe.
+
+| App | Folder | Address | Tabs |
+|---|---|---|---|
+| **Snag** — one-off jobs and the shopping list | `apps/mobile` | app.snaghq.co.nz | List · You |
+| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | Records · Documents, and a Shut-offs button |
+| **Snag Projects** — renovations | `apps/projects` | projects.snaghq.co.nz | Projects · You |
+
+- **They share everything below the screens**: one Supabase project, the `home` schema, one login, one
+  household, one set of rooms. No data moved. So deleting an account, a household or a place, taking
+  somebody out, and renaming or removing a room act on all three, and those confirmations say so.
+- **`apps/mobile` kept its folder name** so its Netlify site, EAS project, scheme and bundle id carried
+  on. It is Snag, the issues list.
+- **`packages/app-core` is what the apps share**: the components, theme, auth, uploads, setup, the
+  account and household screens. It knows no app: what differs is an `AppConfig` each app hands
+  `configureApp` in `index.js`, before `Boot`. Import by path (`@snag/app-core/components/Text`); there
+  is no barrel, because one import through it would load `theme.ts` before the colour scheme settles.
+- **`packages/integrations` is the only place one app may know about another.** See below.
+
+### Snag Home's own design (December 2026)
+
+The owner approved a design for Snag Home in a clickable preview, and `apps/home` was rebuilt to it.
+**Where anything below disagrees about a Snag Home screen, this section wins**; Snag and Snag Projects
+kept Bone & Glass and must not change by a pixel.
+
+- **The look is `apps/home/src/look.ts`**, handed over in its `AppConfig` and read by `theme.ts` as the
+  stylesheets are built (`packages/app-core/lib/look.ts`): white page, one green, Figtree, outlined boxes.
+  Shared components follow it only through tokens (`ROW_INSET`, `FIELD_LINE`), which are null or the old
+  value without a look. The colour-scheme picker is hidden with one.
+- **No divider-boxed groups, no all-caps labels, no middle dots, no arrows on links.** `RecordParts.tsx`
+  has the row, section, link and button every Snag Home page uses. A button's word is the word in the
+  message that follows it.
+- **Records** (route `House`) is search and *Add*, one line when something is due this week, the rooms as
+  pictures with an *Add a room* tile last, and nothing after them.
+  **Whole house, Finishes, Service dates, Share records and Account are rows at the top of Documents**, above the
+  documents (the owner's decision; they were under the rooms). They give way to a search, and are drawn even when
+  the documents could not be read, because signing out is one of them.
+- **A room opens as a card over the page it was opened from, closed by an x at the top right** (the owner's
+  decision; it was a page with Back). `PicturePage`'s `modal`, on a `transparentModal` route, never an RN `Modal`:
+  an item opens over the room and comes back to it. Whole house is still a page.
+- A plus ends the top row, always in view, and is the one way to add a house, boat, car or caravan (the owner's
+  decision; it was a row near the foot). Upkeep, Schedule and Account are pages reached from Documents; their addresses still work.
+  Search covers items, facts, shut-offs and documents, across every home.
+- **A picture is a photo, or a drawing** (`drawings/`, `lib/record.ts`): the room's own photo, else a
+  drawing with its wall in the main wall colour. An item's photo never stands for its room.
+- **Three things a home keeps are not items**: where to turn something off, a fact about the house, and a
+  photo of a room. They are `home.things` rows of kind `fabric` with `spec.role` = `shutoff` | `fact` |
+  `room`, so there was no migration. **Every list of items takes `itemsOf()`**, or the water shut-off is
+  offered as something a receipt is for. A shut-off keeps where in `spec.where` and how in `notes`.
+- **An item opens to read**, always: the model with *Copy*, then only the parts that hold something. The
+  pencil opens the boxes, which stay mounted, so writing on blur and on leaving is unchanged. *Add* holds
+  photos, a document, work done and a part to rebuy.
+- **Work done is a dated `note` document about the item with no pages** (`isWorkDone`). It shows under
+  *History* and in no list of documents. **Mark as serviced** finishes the round first and writes the note
+  after: a note that fails is said, and the service is never offered for ticking twice.
+- **A room with nothing recorded is not drawn on the first page** (the owner's decision). An item, a fact or
+  a photo of the room shows it. *Add a room* offers a hidden one again as a card, and pressing it writes
+  nothing: the room is already the home's, and its tile is drawn for the rest of the visit, as a new one's is.
+  Every room is still offered wherever a room is chosen.
+- **The rooms run kitchen, laundry, bathrooms, bedrooms, garage, then the rest**, until somebody holds one and
+  moves it (both the owner's decisions; it was fullest first). `lib/roomOrder.ts` is the order, `RoomGrid` the
+  gesture. A changed order is **that person's alone, for that home** (the owner's decision): it is on their
+  sign-in (`user_metadata`, a key per home), so it follows them between devices and nobody else on the home gets
+  it. The device keeps a copy, and one that could not be sent is sent at the next read. It is by room id, so a
+  rename keeps its place. `home.locations.sort_order` is untouched, because Snag groups its list by it. A room the saved order has never
+  seen goes where it usually would. No tile may move in the tree while one is held: a touch belongs to the
+  element it began on.
+- **Ghosts are gone from the rooms.** An empty room says *No items recorded*; the add walkthrough still
+  suggests what a room usually has. No screen reads or writes `absent_things` any more.
+- **Share records** makes one PDF of what was chosen, with the documents themselves at the end
+  (`attachPapers`, `pdf-lib` fetched only then). One that will not open is named, never fatal.
+- **It is quiet**: nothing is sent to a phone, and the due line is the only prompt.
+
+`record.test.ts` pins what is an item and the history; `roomOrder.test.ts` the order and where a tile lands; `ShutOffsSheet.test.tsx`,
+`ShareRecordsScreen.test.tsx` and the screens' own specs the rest.
+
+#### Finishes and fittings
+
+By the owner's decision: paint, tiles, flooring and the like are kept apart from appliances, and so are taps,
+handles and lights. `lib/finishes.ts` is the rule; there was no migration.
+
+- **A room page has a heading for each sort it holds** (`RoomRecords`): *Appliances*, *Finishes*, *Fittings*,
+  *Consumables*, *Other items*. This replaced *In this room* over everything but paint.
+- **A finish is still one record per room**, because where it went and what is left differ. `finishesOf` reads
+  them as one: the same code (brand the same, or blank on one), else the same brand and name where one has no
+  code. Two codes are two finishes. **A generic name (*Paint*, *Wall Tile*) never matches by name.**
+- **Finishes** (a row on Documents, once there is one) lists each once with its rooms. One opens to its code, with
+  *Copy*, and every room it is in.
+- **Adding one offers those already recorded first**, and then asks only where it went (`AddFinishSheet`,
+  `addFinish`). The name, brand, code and colour are copied. The sheen, tint and what is left are not: nobody
+  has said it is the same tin. A room that already has it gets the surface added to that record.
+- **Paint is kind `finish`; every other sort is kind `tile` with `spec.finish`** (*Flooring*, *Benchtop*,
+  *Wallpaper*, *Stain*), so none of them is read as a room's wall colour and the app already installed lists
+  them under *Paint and finishes*. A new paint is asked its colour name, which is why some are called *Paint*.
+- **A fitting is kind `fitting`**, offered only by this app. `THING_KINDS` is shared, so it did not change.
+
+`finishes.test.ts` pins the matching; `FinishesScreen.test.tsx`, `HouseRoomScreen.test.tsx` and
+`AddThingSheet.test.tsx` the rest.
+
+#### A note on an item
+
+*Add*, then *Add a note*, on any item, always optional (`lib/notes.ts`, `NoteSheet`). It is `things.notes`,
+except on a paint or a tile, where that column is where it went and the note is `spec.note`. The search on
+the first page already read both; a result found only by its note now shows the part that matched
+(`noteFound`) in place of its room or model. Saved empty, a note is deleted. No migration.
+
+#### Boats, cars and caravans
+
+**Each is a `home.things` row with the home it was added to** (`kind: fabric`, `spec.role` = `vehicle`,
+`spec.type`), so there was no migration and everyone on that home has it. A household each was rejected: the
+other apps would have shown a boat as a house with a kitchen. `lib/vehicles.ts` is what one is.
+
+- **What is about it points at it.** Its parts and facts carry `spec.vehicle`; `itemsOf`, `factsOf` and
+  `homeDocuments` leave them out of the home, and give them back if the vehicle has gone. `subjectsOf` is
+  what a document may be for. Its plate or hull number is `serial`, which is what a document matches on.
+- **It is chosen from the chips along the top, after the homes** (`useVehicles`). Choosing one also shows the
+  home it is kept with; changing home leaves it. The first page becomes `VehicleView`, Documents shows only
+  what is for it, and the Shut-offs button goes.
+- **Its dates are ordinary `upkeep` jobs linked to it**, matched to a row by their words (`datesOf`), so there
+  is still one way to schedule anything. `vehicleJobTitle` says whose one is anywhere else. `finishJob` never
+  throws once a date is ticked.
+- **A new warrant, registration or policy moves its date** (`dateSetBy`): said before *Save*, never from a
+  receipt or a warranty, and never back to an earlier day.
+- **Work done** is its work notes and its dated receipts and certificates, one of a pair at the same amount
+  within a month. What it cost to buy is not in the total.
+- **Deleting one** deletes its dates, parts and facts, and keeps its documents under *To sort*.
+
+#### Documents by email
+
+A home has an address too (`home.document_inboxes`, `20261230090000`), on the domain bills use.
+`inbound-bill` looks a token no project has up there. The sender must be on that home; each attachment is
+read alone and saved under *To sort*; an email with nothing attached is kept as its words; fifty a
+household a day, checked before anything is read. **On since 29 December 2026** (`EXPO_PUBLIC_DOCUMENT_EMAIL`,
+set in `apps/home/netlify.toml`): the migration is applied and `inbound-bill` deployed. `documents_by_email.sql` replays
+it. `read-document/ask.ts` is the one loop that asks the models about a document.
+
+### Which app a job belongs to
+
+`home.snags.kind` (`20261222090000`): `issue` or `upkeep`. A trigger sets `upkeep` whenever a repeat is
+set **and never takes it back**, or stopping a repeat would drop the job into the issues list.
+`getSnags` takes `kind` and filters in Postgres, so the count, the cart, search and the exports agree.
+**Every call says which it wants**; `appSeparation.test.ts` fails one that does not.
+
+- **Snag has no repeat, no Schedule and no *Comes round again*.** A link to an upkeep job says *This is
+  in Snag Home now* and opens it there. Jobs filed against a project are on the list for everybody:
+  hidden, they would be in no app at all.
+- **Upkeep** (`UpkeepScreen`) is *Due now* (overdue or this week), *Coming up*, *No date yet*. Its +
+  asks what, which room and how often, and is **one `create_snag`** carrying the date and the repeat.
+  On its page *Never* is not offered in the repeat sheet. **Stop doing this** clears the repeat and then
+  finishes the job, in that order, or finishing would roll it forward. Changing how often puts an open
+  job back to open: rearranging is not starting.
+- **Snag Projects is for accounts with `projects_enabled`.** Anybody else who signs in reads *Projects
+  isn't open yet*. `/projects/*` on app.snaghq.co.nz redirects there.
+
+### Documents (Snag Home)
+
+A receipt, warranty, manual, policy or council paper is a row in `home.documents` (`20261229090000`),
+where it was only a storage key on `things.document_paths`. Four tabs is still the most the dock holds,
+so **Schedule left the tab bar** and opens from the calendar in Upkeep's header. `/schedule` still works.
+
+- **What it is for is a join table** (`document_things`), or `whole_house`, or neither. Neither is *To
+  sort*, at the top of the tab. Deleting an item leaves its documents; they go back under *To sort*.
+- **`things.document_paths` is left alone**, because the app already installed writes it. Those files are
+  listed under *No details yet*, and *Add details* **moves** the key into a document in one transaction
+  (`create_document(p_from_thing_id)`), so a file is never in both. Snag Home adds no new ones from the item
+  page; the add-an-item walkthrough still does.
+- **Pages are stored first, read together, and saved once.** `read-document` answers and writes nothing;
+  its reading fills only empty boxes, *Save* never waits for it, and it is behind
+  `EXPO_PUBLIC_LABEL_READING`. It shares the fifty daily label reads.
+- **Matching is ours, not the model's** (`matchDocument`): a serial number, then a model number, then the
+  item's everyday word if one item answers to it. It is ticked for somebody to check, and never replaces
+  an answer already given.
+- **Leaving without saving deletes the stored pages; once *Save* has been pressed they are kept**, because a
+  save that looked failed may have landed.
+- **`coveredUntil`** shows a warranty's or receipt's end date on the item. It is never copied to
+  `things.warranty_until`, and a date typed there wins.
+- The kinds are in three places that a test holds together: the type, the check constraint, and
+  `read-document/document.ts` (all but `note`, which is written rather than read).
+
+`supabase/tests/documents.sql` replays the writes, the refusals and the policies.
+
+### The seams
+
+The apps ship apart and are scaffolded to be joined. Each connection is a named switch in
+`seams.ts`, off unless its `EXPO_PUBLIC_SEAM_*` is exactly `on`, and a port in `ports.ts` wrapping RPCs
+that already exist. `seam('shopping')` answers null while off, so the control cannot draw.
+
+| Seam | App | What it shows |
+|---|---|---|
+| `jobItems` | Snag | Linked items, their parts and history on a job |
+| `reportProblem` | Home | *Report a problem* on an item |
+| `shopping` | Home | The cart and *Running low* |
+| `handover` | Home, Projects | *Installed during*; what a project left behind |
+| `punchList` | Projects | *To sort out* |
+| `calendar` | Home | Project dates in Schedule |
+
+- **An app never imports another, and never calls another's functions itself.** `appSeparation.test.ts`
+  holds both. Add to a port, or add a port.
+- **A port opens the other app; it never embeds its screens.** *Add to the house record* on a project
+  will open Home's walkthrough at an address, not carry it.
+- **`links.ts` holds every address one app may send somebody to**, and each app's `linking.test.ts`
+  holds it to its own. App configs import `@snag/integrations/links`, not the index: the index reaches
+  Supabase, and a config runs before `Boot`.
+- **Specs that pin a joined page turn the seam on; each has one that pins it off**, which is how it ships.
+
+### Changing the shared code
+
+A change in `packages/` rebuilds all three app sites and the portal. The specs for the deployed CSP, the
+manifest, the ignore script and the edge insets run over **every** folder in `apps/` with an `app.json`,
+so a fourth app is held to them the day it exists. A setup step's `since` is per app: `home-tour` and
+`projects-tour` are each app's own, and everything else in the baseline is shared.
+
+What is outside git — the two Netlify sites, the redirect allow-list, the order to deploy in — is in
+`SNAG_INFRA_NOTES.md` under *Three apps*.
+
 ## Tech Stack
 
 | Layer | Choice |
 |---|---|
-| Mobile framework | Expo SDK 54 (React Native 0.81, React 19), `apps/mobile` |
+| Mobile framework | Expo SDK 54 (React Native 0.81, React 19), `apps/mobile`, `apps/home`, `apps/projects` |
 | Web | Next.js: `apps/web` (password recovery) and `apps/staff` (the SnagHQ staff portal), see below |
 | Language | TypeScript (strict mode) |
 | Navigation | React Navigation v6 — bottom tabs + native stack |
@@ -35,20 +253,17 @@ apps or packages.
 ```
 snag/
 ├── apps/
-│   ├── mobile/                    # the app
-│   │   ├── App.tsx                # three gates: signed in? in a household? go.
-│   │   │                           #   (Setup answers a waiting invitation before asking.)
-│   │   │                           #   Before any of it: src/setup/ — hello, sign-in, the steps.
-│   │   └── src/
-│   │       ├── constants/theme.ts # ALL design tokens
-│   │       ├── lib/supabase.ts    # client (schema: home), auth, photo upload
-│   │       ├── hooks/useHousehold.tsx
-│   │       ├── screens/           # SnagList (home), SnagDetail, House, HouseRoom, ThingDetail,
-│   │       │                       #   Household, LocationTags, Profile, Join
-│   │       └── components/
+│   ├── mobile/                    # Snag: the issues list (SnagList, SnagDetail, History)
+│   ├── home/                      # Snag Home: House, HouseRoom, ThingDetail, Upkeep, Schedule
+│   ├── projects/                  # Snag Projects: Projects, ProjectDetail and its sheets
+│   │                               #   each: index.js (configureApp, then Boot), src/appConfig.ts,
+│   │                               #   src/navigation, src/screens, its own app.json and netlify.toml
 │   ├── web/                       # Next.js — the front page, /privacy, /terms, /forgot-password, /reset-password
 │   └── staff/                     # Next.js — the SnagHQ staff portal, staff.snaghq.co.nz
 ├── packages/
+│   ├── app-core/                  # what the three apps share: components, theme, auth, setup, account
+│   │                               #   AppShell.tsx has the gates: signed in? in a household? go.
+│   ├── integrations/              # the one place an app may know about another: links, seams, ports
 │   ├── shared-types/              # @snag/shared-types — enums, row types, labels, nav params
 │   └── supabase-queries/          # @snag/supabase-queries — every read and write, each taking a client
 │                                   #   (…/staff is the portal's own entry point; the app never imports it)
@@ -1637,14 +1852,12 @@ thirty-field form, a house has four hundred things in it, and the record ends up
 
 ### The photographed label is read, and nothing it says is saved unseen
 
-**Off for v1** (`lib/labelReading.ts`). The day before launch the Gemini key's prepaid credits ran
-out: every read answered `402`, which the app worded as a generic failure with a *Try again* that
-could not work and spent a daily read each press. So unless the build sets
-`EXPO_PUBLIC_LABEL_READING=on`, nothing calls `read-label` or `lookup-product`: the walkthrough keeps
-the plate photo and asks for the details by hand, the thing page shows neither *Read from the label*
-nor *What the maker says*, and the House tab counts no labels to check. To bring it back: credit and
-auto-reload on the key, one real plate read, then the variable and a redeploy. The specs below run
-with it on; each suite also pins the off state.
+**On** (`lib/labelReading.ts`), by the owner's decision in December 2026, from `apps/home/netlify.toml`.
+It was off for launch: the Gemini key's prepaid credits ran out the day before, and every read answered
+`402`. Unless the build sets `EXPO_PUBLIC_LABEL_READING` to exactly `on`, nothing calls `read-label` or
+`lookup-product`: the walkthrough keeps the plate photo and asks for the details by hand, the thing page
+shows neither *Read from the label* nor *What the maker says*, and the House tab counts no labels to
+check. Each suite pins that off state as well as the on one.
 
 **A key with no credit is said, not retried** (`20261005130000`). `isOutOfCredit` (402) ends the
 round at once in both functions, because billing is per project and no other model will answer; a
@@ -4785,15 +4998,17 @@ but the only door was *Add another home* on the main home's own page, which read
   is left or deleted the page goes back.
 - **An invitation to somebody already on Snag is a row on their You tab.** It was only on the
   Household page, a screen nobody opens to look for one.
-- **`properties.kind`** is `home | vehicle | boat` (`20261229090000`), set by `create_household`'s
+- **`properties.kind`** is `home | vehicle | boat` (`20261230100000`), set by `create_household`'s
   third argument. It decides the seeded areas (a boat: Engine, Cabin, Deck, Hull), what is offered
   and suggested (`PLACE_AREAS`), the icon, the tab's label and *room* or *area*. **It never decides who
   can see anything.** A vehicle's or boat's unknown area gets no Paint prompt, and is drawn even when
   empty; neither is asked for its suburb as a loose end. Vocabulary elsewhere (*the house record*,
   the job page's *No room*) is still a house's.
-- **Apply the migration before merging.** `getMyProperties` asks again without `kind` on `42703`, so
-  an older database reads every place as a home rather than as none; remove that once it is applied.
-  Until it is, adding a vehicle or boat is refused and adding a home works.
+- **Applied to the live database on 29 December 2026.** `getMyProperties` still asks again without `kind`
+  on `42703`, which is what an older database answers; that can go now.
+- **The list is `AccountScreen`**, so all three apps have it. **Snag Home still has its own second way to keep
+  a boat or car**: the plus on Records makes it an item of the main home (*Boats, cars and caravans* above),
+  which is not this rule. Only its *House* goes to `AddPlaceSheet`. Which of the two stays is undecided.
 
 `supabase/tests/place_kinds.sql`, `placeKinds.test.ts`, `ProfileScreen.test.tsx` and
 `HouseholdScreen.test.tsx` pin it.
@@ -5576,7 +5791,7 @@ authorises clearing them, and that a new member goes to the places that were pic
 
 ## Design System (DO NOT deviate)
 
-All tokens in `apps/mobile/src/constants/theme.ts`. Never hardcode colours, spacing or shadows.
+All tokens in `packages/app-core/constants/theme.ts`. Never hardcode colours, spacing or shadows.
 `apps/web/src/app/globals.css` and `apps/staff/src/app/globals.css` mirror the light values (the
 fern scheme) — change all three.
 
@@ -5938,7 +6153,9 @@ under *The staff portal*.
 
 | Host | What it serves |
 |---|---|
-| `app.snaghq.co.nz` | `apps/mobile`'s Expo web export — the app people install |
+| `app.snaghq.co.nz` | `apps/mobile` — Snag, the issues list |
+| `home.snaghq.co.nz` | `apps/home` — Snag Home |
+| `projects.snaghq.co.nz` | `apps/projects` — Snag Projects |
 | `www.snaghq.co.nz` | `apps/web` — the front page, the privacy statement, the terms and password recovery |
 | `staff.snaghq.co.nz` | `apps/staff` — the SnagHQ staff portal |
 | `snagv1.netlify.app` | 301 to `app.snaghq.co.nz`, path kept (`apps/mobile/netlify.toml`) |
@@ -6178,7 +6395,7 @@ still wins on its surface.
 
 ## Environment Setup
 
-1. Copy `apps/mobile/.env.example` → `apps/mobile/.env`, fill in `EXPO_PUBLIC_SUPABASE_URL` and
+1. Copy `apps/mobile/.env.example` → `.env` in each of `apps/mobile`, `apps/home` and `apps/projects`, fill in `EXPO_PUBLIC_SUPABASE_URL` and
    `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 2. Copy `apps/web/.env.example` → `apps/web/.env.local` (`NEXT_PUBLIC_SUPABASE_*`) — same project.
 3. Copy `apps/staff/.env.example` → `apps/staff/.env.local` — the same two, plus `RESEND_API_KEY` if
@@ -6188,20 +6405,22 @@ still wins on its surface.
 
 ```bash
 npm install          # repo root — installs every workspace
-npm run mobile       # Expo
+npm run mobile       # Snag, on :8081
+npm run home         # Snag Home, on :8082
+npm run projects     # Snag Projects, on :8083
 npm run web          # Next.js — recovery, on :3000
 npm run staff        # Next.js — the staff portal, on :3001
 npm run typecheck
-npm run test:mobile  # jest
+npm run test:mobile  # jest, every app and package
 ```
 
 ## Common Tasks
 
 ### Add a screen
-1. `apps/mobile/src/screens/NewScreen.tsx`
-2. Add the route to `packages/shared-types/src/index.ts` — `apps/mobile/src/types/index.ts` only
-   re-exports that package
-3. Register it in `apps/mobile/src/navigation/index.tsx`
+1. `src/screens/NewScreen.tsx` in the app it belongs to, or `packages/app-core/screens` if every app
+   has it
+2. Add the route to that app's `src/types/index.ts`. Param lists are each app's own
+3. Register it in that app's `src/navigation/index.tsx`
 
 ### Add a column or table
 1. New timestamped file in `supabase/migrations/` — never edit a past one
@@ -6246,7 +6465,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=
 It runs in one transaction and rolls back.
 
 ### Add a setup question
-Add a step to `SETUP_STEPS` in `apps/mobile/src/setup/steps.ts` with the next `since`, a
+Add a step to `setupSteps` in `packages/app-core/setup/steps.ts` with the next `since`, a
 `whatsNew` line and, if it can be put off, `changeLater`; add its id to the union and to
 `EVER_SHIPPED` in `steps.test.ts`; give it a screen in `SetupFlow.tsx`'s `SCREENS`, built on
 `SetupShell` and writing through the same function the settings screen uses. No migration: the
@@ -6255,7 +6474,7 @@ baseline backfill stays as it is, which is exactly how existing accounts come to
 
 ### Add a query
 `packages/supabase-queries/src/index.ts`. Each function takes a `SupabaseClient` so both apps can
-call it with their own; `apps/mobile/src/lib/supabase.ts` re-exports them bound to its client and
+call it with their own; `packages/app-core/lib/supabase.ts` re-exports them bound to its client and
 should contain no logic of its own.
 
 **Count the requests a screen will make, not just their cost.** PostgREST's pool on this project

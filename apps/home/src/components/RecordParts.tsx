@@ -1,0 +1,322 @@
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import Icon, { type IconName } from '@snag/app-core/components/Icon';
+import { Text } from '@snag/app-core/components/Text';
+import { Colors, MIN_TOUCH_TARGET, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
+import { useHousehold } from '@snag/app-core/hooks/useHousehold';
+
+import { useVehicles } from '../hooks/useVehicles';
+import type { Picture } from '../lib/record';
+import PictureView from './PictureView';
+
+/** The page's own gutter. */
+export const GUTTER = 20;
+
+/** Icon tile at the start of a row, the size a photo would be. */
+export const iconPicture = (icon: IconName): Picture => ({
+  path: null, drawing: null, colour: null, colourName: null, icon,
+});
+
+/** One line of a list: a picture, a name, a fact under it and a chevron. */
+export function RecordRow({
+  picture, url, title, detail, onPress, accessibilityLabel, accessory, selected,
+}: {
+  picture?: Picture | null;
+  url?: string | null;
+  title: string;
+  detail?: string | null;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+  /** A control after the words. A sibling of the row's own tap, never inside it. */
+  accessory?: React.ReactNode;
+  /** In a list somebody ticks: a round mark in place of the chevron. */
+  selected?: boolean;
+}) {
+  const body = (
+    <>
+      {picture ? <PictureView picture={picture} url={url} style={styles.thumb} /> : null}
+      <View style={styles.words}>
+        <Text style={styles.title} numberOfLines={2}>{title}</Text>
+        {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
+      </View>
+      {selected !== undefined ? (
+        <View style={[styles.mark, selected && styles.markOn]}>
+          {selected ? <Icon name="check" size={18} color={Colors.white} /> : null}
+        </View>
+      ) : onPress && !accessory ? <Icon name="chevron-right" size={18} color={Colors.textPrimary} /> : null}
+    </>
+  );
+  return (
+    <View style={styles.row}>
+      {onPress ? (
+        <Pressable
+          onPress={onPress}
+          style={styles.rowTap}
+          accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
+          accessibilityState={selected === undefined ? undefined : { checked: selected }}
+          accessibilityLabel={accessibilityLabel ?? title}
+        >
+          {body}
+        </Pressable>
+      ) : <View style={styles.rowTap}>{body}</View>}
+      {accessory}
+    </View>
+  );
+}
+
+/** A heading and what is under it, below a line. */
+export function Section({ title, action, first = false, children }: {
+  title: string; action?: React.ReactNode; first?: boolean; children?: React.ReactNode;
+}) {
+  return (
+    <View style={[styles.section, first && styles.sectionFirst]}>
+      <View style={styles.sectionHead}>
+        <Text style={styles.sectionTitle} accessibilityRole="header">{title}</Text>
+        {action}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** The green words that do something small: *Add a fact*, *Choose a type*. */
+export function LinkButton({ label, onPress, colour, accessibilityLabel }: {
+  label: string; onPress: () => void; colour?: string; accessibilityLabel?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={styles.link}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+    >
+      <Text style={[styles.linkText, colour ? { color: colour } : null]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function SolidButton({ label, onPress, colour, full, disabled, accessibilityLabel }: {
+  label: string; onPress: () => void; colour?: string; full?: boolean; disabled?: boolean;
+  accessibilityLabel?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[
+        styles.solid, { backgroundColor: colour ?? Colors.primary }, full && styles.full,
+        disabled && styles.solidOff,
+      ]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      accessibilityLabel={accessibilityLabel ?? label}
+    >
+      <Text style={[styles.solidText, disabled && styles.solidTextOff]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function OutlineButton({ label, onPress, disabled, accessibilityLabel }: {
+  label: string; onPress: () => void; disabled?: boolean; accessibilityLabel?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={styles.outline}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+    >
+      <Text style={styles.outlineText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** The green pill with a camera, at the top of each tab. */
+export function AddPill({ onPress, accessibilityLabel }: { onPress: () => void; accessibilityLabel: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={styles.addPill}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      <Icon name="camera" size={22} color={Colors.white} />
+      <Text style={styles.addPillText}>Add</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * Your homes along the top, then your boats, cars and caravans. Absent while
+ * there is only one, unless the page can add another. `homesOnly` on a page
+ * that is about a home's own dates.
+ */
+export function HomeChips({ flush = false, homesOnly = false, onAdd }: {
+  flush?: boolean; homesOnly?: boolean;
+  /** Draws a plus after the last one. It stays in view when the rest scroll. */
+  onAdd?: () => void;
+}) {
+  const { properties, activeProperty, setActiveProperty } = useHousehold();
+  const { vehicles, vehicle, show } = useVehicles();
+  const chips = [
+    ...properties.map((home) => ({
+      id: home.id,
+      name: home.name,
+      on: home.id === activeProperty?.id && (homesOnly || !vehicle),
+      press: () => {
+        if (!homesOnly) show(null);
+        if (home.id !== activeProperty?.id) setActiveProperty(home.id);
+      },
+    })),
+    ...(homesOnly ? [] : vehicles.map((one) => ({
+      id: one.id, name: one.name ?? '', on: one.id === vehicle?.id, press: () => show(one),
+    }))),
+  ];
+  if (chips.length < 2 && !onAdd) return null;
+  const row = (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.chips}
+      contentContainerStyle={[styles.chipsRow, flush && styles.chipsFlush, onAdd && styles.chipsBeforeAdd]}
+      accessibilityLabel="Your records"
+    >
+      {chips.map(({ id, name, on, press }) => (
+        <Pressable
+          key={id}
+          onPress={() => { if (!on) press(); }}
+          style={[styles.chip, on && styles.chipOn]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: on }}
+        >
+          <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>{name}</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+  if (!onAdd) return row;
+  return (
+    <View style={styles.chipsAndAdd}>
+      {row}
+      <Pressable
+        onPress={onAdd}
+        style={styles.chipAdd}
+        accessibilityRole="button"
+        accessibilityLabel="Add a house, boat, car or caravan"
+      >
+        <Icon name="add" size={22} color={Colors.textPrimary} />
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * A round white button over a picture. `second` stands one in from the side, and
+ * `inCard` is a picture that does not reach the top of the glass.
+ */
+export function CircleButton({ icon, onPress, side, second = false, inCard = false, accessibilityLabel }: {
+  icon: IconName; onPress: () => void; side: 'left' | 'right'; second?: boolean; inCard?: boolean;
+  accessibilityLabel: string;
+}) {
+  const edge = useEdgeInsets();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.circle, { top: (inCard ? 0 : edge.top) + 12 },
+        side === 'left' ? styles.circleLeft : second ? styles.circleSecond : styles.circleRight,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      <Icon name={icon} size={24} color={Colors.textPrimary} />
+    </Pressable>
+  );
+}
+
+/** The bar at the foot of a page: what can be added, and the one filled button. */
+export function Foot({ hint, children }: { hint?: string; children: React.ReactNode }) {
+  const edge = useEdgeInsets();
+  return (
+    <View style={[styles.foot, { paddingBottom: edge.bottom }]}>
+      <Text style={styles.footHint}>{hint ?? ''}</Text>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  rowTap: {
+    flex: 1, minWidth: 0, minHeight: 64, paddingVertical: 6,
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+  },
+  thumb: { width: 62, height: 52, borderRadius: 12 },
+  words: { flex: 1, minWidth: 0 },
+  title: { fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  detail: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
+  mark: {
+    width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#7C868A',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  markOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  section: { borderTopWidth: 1, borderTopColor: Colors.hairline, marginTop: GUTTER, paddingTop: GUTTER },
+  sectionFirst: { borderTopWidth: 0, marginTop: 0 },
+  sectionHead: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md, marginBottom: 6,
+  },
+  sectionTitle: { fontSize: 20, lineHeight: 26, fontWeight: Typography.bold, color: Colors.textPrimary },
+  link: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', alignSelf: 'flex-start' },
+  linkText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.primary },
+  solid: {
+    minHeight: 50, paddingHorizontal: 21, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+  },
+  full: { alignSelf: 'stretch' },
+  solidOff: { backgroundColor: '#E8ECEE' },
+  solidText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.white },
+  solidTextOff: { color: Colors.textMuted },
+  outline: {
+    minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 15, borderRadius: 12, borderWidth: 1, borderColor: '#6B7478',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  outlineText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  addPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, height: MIN_TOUCH_TARGET, paddingLeft: 13, paddingRight: 16,
+    borderRadius: MIN_TOUCH_TARGET / 2, backgroundColor: Colors.primary,
+  },
+  addPillText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.white },
+  chips: { flexGrow: 0, flexShrink: 1 },
+  chipsAndAdd: { flexDirection: 'row', alignItems: 'flex-start', paddingRight: 16 },
+  chipsBeforeAdd: { paddingRight: 0 },
+  chipAdd: {
+    marginLeft: 8,
+    width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, borderRadius: MIN_TOUCH_TARGET / 2,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border,
+  },
+  chipsRow: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
+  chipsFlush: { paddingHorizontal: GUTTER },
+  chip: {
+    minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 16, borderRadius: MIN_TOUCH_TARGET / 2,
+    backgroundColor: Colors.well, justifyContent: 'center', maxWidth: 240,
+  },
+  chipOn: { backgroundColor: Colors.selected },
+  chipText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  chipTextOn: { color: Colors.onSelected },
+  circle: {
+    position: 'absolute', width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, borderRadius: MIN_TOUCH_TARGET / 2,
+    backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center', zIndex: 3,
+    // It stays put while the page scrolls, so it needs an edge over white.
+    shadowColor: Colors.black, shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4,
+  },
+  circleLeft: { left: 16 },
+  circleRight: { right: 16 },
+  circleSecond: { right: 16 + MIN_TOUCH_TARGET + 10 },
+  foot: {
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: GUTTER, paddingTop: 12,
+    borderTopWidth: 1, borderTopColor: Colors.hairline, backgroundColor: Colors.background,
+  },
+  footHint: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 19, color: Colors.textMuted },
+});

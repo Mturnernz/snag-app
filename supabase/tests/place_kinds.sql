@@ -1,4 +1,4 @@
--- A home, a vehicle and a boat, each its own household (20261229090000).
+-- A home, a vehicle and a boat, each its own household (20261230100000).
 --
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 \
 --     -f supabase/tests/place_kinds.sql

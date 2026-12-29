@@ -1,9 +1,9 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { cleanup, render } from '../test/render';
+import { cleanup, render } from '@snag/app-core/test/render';
 import SnagListScreen from './SnagListScreen';
 import { readCollapsed, writeCollapsed } from '../lib/collapsed';
-import { FirstCaptureProvider } from '../hooks/useFirstCapture';
+import { FirstCaptureProvider } from '@snag/app-core/hooks/useFirstCapture';
 
 // The list is the app's home now, and two pieces of logic carry the concept:
 // what counts as "new", and grouping by room. With no notifications anywhere in
@@ -18,12 +18,12 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mock_navigate, addListener: () => () => {} }),
 }));
 const mock_takePhoto = jest.fn();
-jest.mock('../lib/photoUpload', () => ({
-  ...jest.requireActual('../lib/photoUpload'),
+jest.mock('@snag/app-core/lib/photoUpload', () => ({
+  ...jest.requireActual('@snag/app-core/lib/photoUpload'),
   takePhoto: () => mock_takePhoto(),
 }));
 const mock_fileCapturedPhoto = jest.fn().mockResolvedValue(undefined);
-jest.mock('../components/ComposeBar', () => {
+jest.mock('@snag/app-core/components/ComposeBar', () => {
   const React = require('react');
   const { Text } = require('react-native');
   return {
@@ -34,7 +34,7 @@ jest.mock('../components/ComposeBar', () => {
 });
 
 const mock_writeExport = jest.fn().mockResolvedValue({ fileName: 'list.csv', path: null });
-jest.mock('../lib/exportFile', () => ({
+jest.mock('@snag/app-core/lib/exportFile', () => ({
   writeExport: (...a: unknown[]) => mock_writeExport(...a),
   // Photographs ride in the PDF only. Fetching them is `exportFile`'s own
   // business and is pinned in `exportFile.test.ts` against the real library;
@@ -45,12 +45,12 @@ jest.mock('../lib/exportFile', () => ({
 const mock_renderPdf = jest.fn((..._a: unknown[]) => new Uint8Array([37, 80, 68, 70]));
 const mock_shareFile = jest.fn();
 let mock_canShareFiles = true;
-jest.mock('../lib/share', () => ({
+jest.mock('@snag/app-core/lib/share', () => ({
   shareFile: (...a: unknown[]) => mock_shareFile(...a),
   canShareFiles: () => mock_canShareFiles,
 }));
 const mock_saveFile = jest.fn().mockResolvedValue({ path: null });
-jest.mock('../lib/download', () => ({ saveFile: (...a: unknown[]) => mock_saveFile(...a) }));
+jest.mock('@snag/app-core/lib/download', () => ({ saveFile: (...a: unknown[]) => mock_saveFile(...a) }));
 const mock_getComments = jest.fn();
 
 const mock_getSnags = jest.fn();
@@ -59,7 +59,7 @@ const mock_setPartBought = jest.fn().mockResolvedValue(undefined);
 const mock_updateSnag = jest.fn();
 const mock_createSnag = jest.fn();
 const mock_setSnagStatus = jest.fn();
-jest.mock('../lib/supabase', () => ({
+jest.mock('@snag/app-core/lib/supabase', () => ({
   setSnagStatus: (...a: unknown[]) => mock_setSnagStatus(...a),
   getSnags: (...a: unknown[]) => mock_getSnags(...a),
   markListSeen: () => mock_markListSeen(),
@@ -75,8 +75,8 @@ const mock_getNotesSince = jest.fn().mockResolvedValue([]);
 // Coming back to the app is an event the test fires by hand: the listeners the
 // screen registers are kept here, and `returnAfter` calls them.
 const mock_returnListeners: ((awayMs: number) => void)[] = [];
-jest.mock('../lib/foreground', () => ({
-  ...jest.requireActual('../lib/foreground'),
+jest.mock('@snag/app-core/lib/foreground', () => ({
+  ...jest.requireActual('@snag/app-core/lib/foreground'),
   subscribeForeground: (fn: (awayMs: number) => void) => {
     mock_returnListeners.push(fn);
     return () => {
@@ -86,9 +86,9 @@ jest.mock('../lib/foreground', () => ({
   },
 }));
 const mock_showToast = jest.fn();
-jest.mock('../hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
-jest.mock('../lib/alert', () => ({ showAlert: jest.fn() }));
-jest.mock('../hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
+jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: mock_showToast }) }));
+jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: jest.fn() }));
+jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => (global as any).__household }));
 
 const ME = 'me';
 const THEM = 'sam';
@@ -168,7 +168,7 @@ describe('SnagListScreen', () => {
     // A colour-scheme reload once put the list behind a signing call that took
     // twenty seconds and came back 544: "0 to do" over nothing, read as every
     // job gone.
-    const { getFileUrls } = require('../lib/supabase');
+    const { getFileUrls } = require('@snag/app-core/lib/supabase');
     getFileUrls.mockReturnValueOnce(new Promise(() => {}));
     mock_getSnags.mockImplementation((filter: any) => Promise.resolve(
       filter.status?.includes('done')
@@ -552,78 +552,17 @@ describe('the shopping list', () => {
 
 // ─── a repeat that has been done ──────────────────────────────────────────────
 
-describe('a job that comes round again', () => {
-  const DAY = 86_400_000;
-  const at = (days: number) => new Date(Date.now() + days * DAY).toISOString();
-
-  const sectionTitles = (r: ReturnType<typeof render>) =>
-    r.root.findAll((n: any) => typeof n.type !== 'string'
-      && typeof n.props?.sections === 'object')[0]?.props.sections.map((x: any) => x.title);
-
-  const withParked = () => {
-    arrange();
-    const all = [
-      snag({ id: 'a', room: 'Kitchen', description: 'Cupboard door' }),
-      snag({
-        id: 'b', room: 'Outside', description: 'Heat pump filter',
-        repeatDays: 180, lastDoneAt: at(-1), dueAt: at(179),
-      }),
-    ];
-    mock_getSnags.mockImplementation(async (filter: any) =>
-      all.filter((s) => filter.status.includes(s.status)));
-  };
-
-  it('sinks past every room to the foot of the list', async () => {
-    // It cannot leave the way a finished snag does, so this is the only version
-    // of that reward available to it.
-    withParked();
-    const r = render(<SnagListScreen />);
+describe('whose jobs these are', () => {
+  // A job that comes round is Snag Home's: its row would open nothing here.
+  // Asked of Postgres, so the count, the cart and the export all agree.
+  it('asks only for issues, open and finished, project ones included', async () => {
+    render(<SnagListScreen />);
     await settle();
-
-    const titles = sectionTitles(r);
-    expect(titles[titles.length - 1]).toBe('Comes round again · 1');
-    expect(titles).toContain('Kitchen · 1');
-    expect(titles).not.toContain('Outside · 1');
-  });
-
-  it('is dimmed, and still opens', async () => {
-    withParked();
-    const r = render(<SnagListScreen />);
-    await settle();
-
-    const card = r.root.findAll((n: any) => typeof n.type !== 'string'
-      && n.props?.snag?.id === 'b')[0];
-    expect(card).toBeDefined();
-    expect(typeof card.props.onPress).toBe('function');
-    // The translucency is the card's own, the same one a finished snag gets.
-    const styles = card.findAll((n: any) => typeof n.type === 'string'
-      && Array.isArray(n.props?.style))[0]?.props.style.flat();
-    expect(JSON.stringify(styles)).toContain('0.62');
-  });
-
-  it('is not counted as something to do', async () => {
-    // "2 to do" over a list where one is dimmed and parked at the bottom is the
-    // screen contradicting itself.
-    withParked();
-    const r = render(<SnagListScreen />);
-    await settle();
-    expect(r.queryByText('1 to do')).not.toBeNull();
-  });
-
-  it('leaves an ordinary repeat exactly where it was', async () => {
-    // Due next month and never done: there is work to do, so it stays in its
-    // room with everything else.
-    arrange();
-    const all = [snag({
-      id: 'b', room: 'Outside', description: 'Gutters', repeatDays: 180, dueAt: at(30),
-    })];
-    mock_getSnags.mockImplementation(async (filter: any) =>
-      all.filter((s) => filter.status.includes(s.status)));
-    const r = render(<SnagListScreen />);
-    await settle();
-
-    expect(sectionTitles(r)).toContain('Outside · 1');
-    expect(r.queryByText('1 to do')).not.toBeNull();
+    expect(mock_getSnags.mock.calls.length).toBeGreaterThan(0);
+    for (const [filter] of mock_getSnags.mock.calls) {
+      expect(filter.kind).toBe('issue');
+      expect(filter.excludeProjectSnags).toBeUndefined();
+    }
   });
 });
 
@@ -663,17 +602,6 @@ describe('what is due soon', () => {
     expect(titles).not.toContain('Garage · 1');
     const words = texts(r);
     expect(words.indexOf('Filter')).toBeLessThan(words.indexOf('Tap'));
-  });
-
-  it('leaves a repeat that is parked until next time out of it', async () => {
-    const all = [snag({
-      id: 'a', room: 'Kitchen', description: 'Filter', repeatDays: 7, dueAt: at(5), lastDoneAt: ago(2),
-    })];
-    mock_getSnags.mockImplementation(async (filter: any) =>
-      all.filter((s) => filter.status.includes(s.status)));
-    const r = render(<SnagListScreen />);
-    await settle();
-    expect(sectionTitles(r).some((t) => t.startsWith('Due soon'))).toBe(false);
   });
 
   it('has no Show me button any more — the cart is the only lens', async () => {
@@ -1146,15 +1074,6 @@ describe('what the tour asked for', () => {
     expect(mock_navigate).not.toHaveBeenCalled();
   });
 
-  it('sends the rooms and an appliance to the House tab', async () => {
-    render(
-      <FirstCaptureProvider uri={null} action="addThing">
-        <SnagListScreen />
-      </FirstCaptureProvider>
-    );
-    await settle();
-    expect(mock_navigate).toHaveBeenCalledWith('House');
-  });
 });
 
 // A reply on an existing job is news as much as a new job is: the product

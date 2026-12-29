@@ -1,10 +1,10 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import AmendSnagSheet, { amendSteps, firstStep } from './AmendSnagSheet';
-import { render, type RenderResult } from '../test/render';
+import { render, type RenderResult } from '@snag/app-core/test/render';
 import type { Location, Snag } from '../types';
 
-jest.mock('../hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
+jest.mock('@snag/app-core/hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
 
 // Which question gets asked first, and why.
 //
@@ -15,7 +15,7 @@ jest.mock('../hooks/useKeyboardInset', () => ({ useKeyboardInset: () => 0 }));
 // already its own description; asking again would be asking twice.
 
 const snag = (over: Partial<Snag> = {}): Snag => ({
-  id: 's1', reference: 'S-100', householdId: 'h', propertyId: 'p',
+  kind: 'issue', id: 's1', reference: 'S-100', householdId: 'h', propertyId: 'p',
   linkedThings: [],
   room: null, photoPaths: [], description: null,
   status: 'open', parts: [], bought: [], needsParts: false,

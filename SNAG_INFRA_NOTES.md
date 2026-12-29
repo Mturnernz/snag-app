@@ -219,6 +219,11 @@ three share `read-label/gemini.ts` for the model plumbing, and the two bill func
 `inbound-bill/bill.ts` and `inbound-bill/read.ts`, so a card read again comes out as it would have
 the first time. **Deploy both bill functions together** whenever either shared file changes.
 
+`read-document` (JWT on) reads a receipt, warranty, manual or policy for Snag Home's Documents tab. It
+takes up to ten stored pages, writes nothing, shares `read-label/gemini.ts` and `inbound-bill/bill.ts`,
+needs no new secret, and spends the household's daily label reads. Order: apply `20261229090000`, deploy the
+function, photograph one real receipt, then deploy the app.
+
 `read-label` finishes its work under `EdgeRuntime.waitUntil` and keeps what it read in
 `home.label_readings` (`20260924120100`), so the walkthrough never waits on it. **Order matters:**
 apply that migration *before* deploying the function (without it the function logs *could not
@@ -574,7 +579,9 @@ where u.email = '<E2E_EMAIL>';
 |---|---|
 | `www.snaghq.co.nz` | `apps/web` — the front page, `/privacy`, `/terms` and password recovery (`/staff/*` redirects to the portal) |
 | `staff.snaghq.co.nz` | `apps/staff` — the SnagHQ staff portal |
-| `app.snaghq.co.nz` | `apps/mobile`'s Expo web export — the actual app |
+| `app.snaghq.co.nz` | `apps/mobile` — Snag, the issues list (`/projects/*` redirects to Projects) |
+| `home.snaghq.co.nz` | `apps/home` — Snag Home (**to be set up**, see *Three apps*) |
+| `projects.snaghq.co.nz` | `apps/projects` — Snag Projects (**to be set up**, see *Three apps*) |
 | `snagv1.netlify.app` | redirect to `app.snaghq.co.nz`; must keep resolving (printed QR codes, old notification links) |
 
 Apex redirects to `www`. DNS is Netlify-managed.
@@ -669,13 +676,29 @@ missing or refused`.
 The sender must be on a verified domain. `onboarding@resend.dev` delivers only to the Resend
 account's own address and rejects everything else with a 403 that nothing surfaces.
 
+### Emailed documents (Snag Home)
+
+The same domain, webhook and secrets as bills, so there is nothing to set up at Resend or the DNS host.
+On since 29 December 2026. A new project would need three steps, in this order:
+
+1. Apply `20261230090000_documents_by_email.sql`, then `notify pgrst, 'reload schema'`.
+2. Deploy `inbound-bill` (`--no-verify-jwt`) and `read-document`. `inbound-bill` asks for a home's address
+   only once no project has it, so bills carry on as they were. Deploying `read-document` also teaches the
+   reader warrants, registrations, number plates and hull numbers.
+3. Set `EXPO_PUBLIC_DOCUMENT_EMAIL = "on"` in `apps/home/netlify.toml` and deploy. Until then the row is not shown.
+
+Check it by forwarding one receipt from the address you sign in with. If it does not appear under *To sort*,
+the function's log says why.
+
 ## Deploys
 
-Three Netlify sites, each linked to `mturnernz/snag-app` with its own base directory:
+Five Netlify sites once *Three apps* below is done, each linked to `mturnernz/snag-app` with its own base directory:
 
 | Site | id | Base directory | Serves |
 |---|---|---|---|
 | `snagv1` | `016c74e6-9a37-4b0f-8d23-94a5339bb850` | `apps/mobile` | app.snaghq.co.nz |
+| `snag-home` | to be created | `apps/home` | home.snaghq.co.nz |
+| `snag-projects` | to be created | `apps/projects` | projects.snaghq.co.nz |
 | `snag-app-website` | `7fc0b551-9069-4b2c-b66f-c77dd9d4a808` | `apps/web` | www.snaghq.co.nz |
 | `snag-staff` | `c27cfb6a-6975-4cda-9dbf-1ba03784cd5c` | `apps/staff` | staff.snaghq.co.nz |
 
@@ -703,7 +726,7 @@ Two things now stand between a merge and a charge:
   *Canceled build due to no content change*, which Netlify records as a failed deploy. That entry
   means the script is working.
 
-**The dashboard half is not in git and has to be set on each of the three sites.** Project
+**The dashboard half is not in git and has to be set on every site.** Project
 configuration → Build & deploy → Continuous deployment → *Branches and deploy contexts* →
 Configure:
 
@@ -729,21 +752,111 @@ directories assume), but it is a production deploy like any other, 15 credits:
 npx -y @netlify/mcp@latest --site-id <id> --proxy-path <token from the Netlify MCP>
 ```
 
+## Three apps
+
+Snag was split into Snag (issues), Snag Home and Snag Projects in December 2026. They share this
+Supabase project, one login and one set of households; no data moved. **Nothing below is done by a
+merge.** The order matters, because a client that asks for `snags.kind` before the column exists gets
+a 400 on every list, and because the last step takes the House, Projects and Schedule tabs out of the
+app people already have.
+
+**1. The database, before any of it is merged. Done on 28 December 2026** (37 issues, 3 upkeep;
+`read-document` v1 sent with only the shared helpers it uses, so a CLI deploy will show a diff). Apply
+`20261222090000_a_job_says_which_app_it_belongs_to` and `20261229090000_a_document_is_a_record_of_its_own`
+(both only add), deploy `read-document`, then `notify pgrst, 'reload schema';`. The app that
+is live today ignores the column and keeps working. Check:
+
+```sql
+select kind, count(*), count(repeat_days) as repeating from home.snags group by kind;
+```
+
+Every repeating job reads `upkeep`; everything else reads `issue`.
+
+**2. Two Netlify sites**, each linked to `mturnernz/snag-app`, named `snag-home` and `snag-projects`
+(the deploy workflow links to those names):
+
+- Base directory `apps/home` or `apps/projects`. The build command, publish directory and `ignore` step
+  come from that directory's `netlify.toml`.
+- Branches and deploy contexts exactly as the other sites (*Deploys*, above).
+- Environment: copy `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` and, if set,
+  `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_GOOGLE_SIGN_IN` from `snagv1`. `EXPO_PUBLIC_LABEL_READING`
+  belongs to `snag-home` now. Set no `EXPO_PUBLIC_SEAM_*`: unset is off.
+- Custom domain `home.snaghq.co.nz` or `projects.snaghq.co.nz`. DNS is Netlify's already.
+
+**`snag-home-4srh` exists** (`eb847e12-ba33-4d66-bc33-34c634e07afc`, snag-home-4srh.netlify.app; plain
+`snag-home` was taken), created 28 December 2026 for trying Snag Home. It is **not linked to the
+repository**: the export was built from `claude/zen-hopper-mip6e2` and uploaded, so nothing here updates
+it. Still to do on it: link the repository, set the base directory and branches, add
+`home.snaghq.co.nz`, and set `EXPO_PUBLIC_GOOGLE_SIGN_IN` once step 3 is done (it is unset, so only
+email and password are offered). Until the domain exists, invite links made there do not open. The
+deploy workflow links to the name `snag-home`, so change it there.
+
+**3. Supabase → Auth → URL Configuration → Redirect URLs**, or confirmation and Google sign-in quietly
+send people to the Site URL, which is a different app:
+
+- `https://home.snaghq.co.nz/**` and `https://projects.snaghq.co.nz/**`
+- `snaghome://auth-callback` and `snagprojects://auth-callback`, for native builds
+- `http://localhost:8082/**` and `http://localhost:8083/**`, for local work
+
+**4. Deploy Home and Projects, and use them on real phones.** *Deploy to production* takes any commit
+on `main`. **Stop at the commit "Add Snag Home and Snag Projects beside the app that holds both"**: at
+that commit the current app still has every tab. If both commits are merged together, name that one in
+the workflow's box.
+
+**5. Deploy the rest.** Snag becomes the issues list. Then tidy up any job whose repeat was turned off
+in the old app after step 1. The trigger never takes `upkeep` back, so such a job would show in Upkeep
+with no date and no repeat. Look first, then reset:
+
+```sql
+select reference, description, status from home.snags
+where kind = 'upkeep' and repeat_days is null and status <> 'done';
+
+update home.snags set kind = 'issue'
+where kind = 'upkeep' and repeat_days is null and status <> 'done';
+```
+
+**Costs.** Each address keeps its own session, so people sign in once per app. A change to `packages/`
+rebuilds all three app sites and the portal: 60 credits a deploy where it was 30.
+
+**Native builds** need an EAS project per app: `npx eas-cli init` in `apps/home` and in `apps/projects`
+writes the `projectId`. *EAS Build* then takes the app as an input. The web builds need none of this.
+
+**The icons are placeholders**: the Snag mark on slate for Home and on brass for Projects.
+
+### Switching a connection on
+
+Each app is built to stand alone. The places they could meet are switches in `packages/integrations`,
+read at build time and off unless the value is exactly `on`:
+
+| Variable | Set it on | What appears |
+|---|---|---|
+| `EXPO_PUBLIC_SEAM_JOB_ITEMS` | `snagv1` | Linked items, their parts and their history on a job |
+| `EXPO_PUBLIC_SEAM_REPORT_PROBLEM` | `snag-home` | *Report a problem* on an item, filed in Snag |
+| `EXPO_PUBLIC_SEAM_SHOPPING` | `snag-home` | The cart and *Running low* on an item |
+| `EXPO_PUBLIC_SEAM_HANDOVER` | `snag-home` and `snag-projects` | *Installed during* on an item; what a project left behind |
+| `EXPO_PUBLIC_SEAM_PUNCH_LIST` | `snag-projects` | *To sort out* on a project |
+| `EXPO_PUBLIC_SEAM_CALENDAR` | `snag-home` | Project dates in Schedule |
+
+Redeploy after setting one: Expo inlines it at build time.
+
 ## Launch switches, 30 September 2026
 
-Build-time variables on the `snagv1` site that decide what v1 offers. As of 30 September 2026
-`EXPO_PUBLIC_GOOGLE_SIGN_IN` is `on` and `EXPO_PUBLIC_LABEL_READING` is not set, which is off.
+Build-time variables that decide what v1 offers. Label reading belongs to `snag-home` since the split;
+Google sign-in is set on each app's site. As of 29 December 2026
+`EXPO_PUBLIC_GOOGLE_SIGN_IN` is `on`. `EXPO_PUBLIC_LABEL_READING` is on in the live `snagv1` bundle, and
+on for Snag Home in `apps/home/netlify.toml`, which is where to turn it off.
 
 | Variable | Unset / anything else | `on` |
 |---|---|---|
-| `EXPO_PUBLIC_LABEL_READING` | The walkthrough takes the plate photo and asks for the details by hand; no *Read from the label*, no *What the maker says*, no *labels to check* | The label is read and the model looked up (`read-label`, `lookup-product`) |
+| `EXPO_PUBLIC_LABEL_READING` | The walkthrough takes the plate photo and asks for the details by hand; no *Read from the label*, no *What the maker says*, no *labels to check*; a document's details are typed | The label is read and the model looked up (`read-label`, `lookup-product`), and a document is read (`read-document`) |
 | `EXPO_PUBLIC_GOOGLE_SIGN_IN` | Email only | *Continue with Google* first |
 
-Label reading is off because the Gemini key's **prepaid credits ran out** on 29 September 2026 (every
-call answered `402 RESOURCE_EXHAUSTED`). Before turning it on: add credit and auto-reload in Google AI
-Studio, set a budget alert, read one real plate, then set the variable and redeploy.
+Label reading was off for launch because the Gemini key's **prepaid credits ran out** on 29 September
+2026 (every call answered `402 RESOURCE_EXHAUSTED`). It has worked since: the latest reading is from
+27 November, and 18 of the 19 kept were read. Keep auto-reload and a budget alert on the key in Google
+AI Studio. The maker lookup is far less dependable: of nine kept, one found anything.
 
-The Projects tab is not a build switch: it is `profiles.projects_enabled`, false by default and true
+Who can use Snag Projects is not a build switch: it is `profiles.projects_enabled`, false by default and true
 only for the two accounts named in `20260929214206`.
 
 ## Error reporting (Sentry)
@@ -751,7 +864,7 @@ only for the two accounts named in `20260929214206`.
 The web build reports errors to Sentry once `EXPO_PUBLIC_SENTRY_DSN` is set on the `snagv1` site
 (a plain variable: a DSN is public by design and ships in the bundle). Until then nothing
 initialises and nothing is fetched. What it sends, and what is scrubbed first, is in
-`apps/mobile/src/lib/monitoring.web.ts` and `monitoringScrub.ts`.
+`packages/app-core/lib/monitoring.web.ts` and `monitoringScrub.ts`.
 
 To switch it on:
 
@@ -786,6 +899,9 @@ applied:
 | `20260929060443_setup_is_a_list_of_steps` | `20260929060443` (renamed to match; it had duplicated `20260928090000`) |
 | `20260929214206_projects_are_off_for_v1` | `20260929214206` (named for the live version) |
 | `20260929214235_a_login_deleted_anywhere_leaves_the_same_way` | `20260929214235` (named for the live version) |
+| `20261222090000_a_job_says_which_app_it_belongs_to` | `20261228231643` |
+| `20261229090000_a_document_is_a_record_of_its_own` | `20261228231750` |
+| `20261230100000_a_place_can_be_a_vehicle_or_a_boat` | applied 29 December 2026, by name |
 | `20260929214244_three_helpers_pin_their_search_path` | `20260929214244` (named for the live version) |
 
 ## Preservation

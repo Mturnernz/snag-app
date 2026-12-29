@@ -1,0 +1,264 @@
+import {
+  dayKey, paintAreas, swatchColour, thingDetailLine, thingHeadline, thingsInArea, wallColour,
+} from '@snag/supabase-queries';
+import type { IconName } from '@snag/app-core/components/Icon';
+import { roomIcon } from '@snag/app-core/lib/roomIcon';
+
+import type { DrawingName } from '../drawings/art';
+import type { HouseDocument, Snag, Thing } from '../types';
+
+/**
+ * What a home keeps that is not an item: where to turn something off, a fact
+ * about the house, a photo of a room, and a boat, car or caravan.
+ *
+ * They are rows in `home.things` of kind `fabric` (the kind for the building
+ * itself, which the walkthrough never offers), told apart by `spec.role`. So
+ * they are read, renamed with their room, exported and deleted by the functions
+ * that already exist. **Every list of items takes `itemsOf`**, or the water
+ * shut-off would be offered as something a receipt is for.
+ */
+export type RecordRole = 'shutoff' | 'fact' | 'room' | 'vehicle';
+
+export function roleOf(thing: Thing): RecordRole | null {
+  if (thing.kind !== 'fabric') return null;
+  const role = thing.spec?.role;
+  return role === 'shutoff' || role === 'fact' || role === 'room' || role === 'vehicle' ? role : null;
+}
+
+/**
+ * The boat, car or caravan a part or a fact belongs to (`spec.vehicle`), when it
+ * is still recorded. One whose vehicle has gone is the home's again, never lost.
+ */
+export const ownerOf = (thing: Thing, things: Thing[]): Thing | null => (thing.spec?.vehicle
+  ? things.find((one) => one.id === thing.spec.vehicle && roleOf(one) === 'vehicle') ?? null
+  : null);
+
+/** The home's own items: nothing with a role, and no part of a vehicle. */
+export const itemsOf = (things: Thing[]) => things
+  .filter((thing) => roleOf(thing) === null && !ownerOf(thing, things));
+
+/** Everything a document can be for: the home's items, its vehicles and their parts. */
+export const subjectsOf = (things: Thing[]) => things
+  .filter((thing) => roleOf(thing) === null || roleOf(thing) === 'vehicle');
+
+export const factsOf = (things: Thing[]) => things
+  .filter((thing) => roleOf(thing) === 'fact' && !ownerOf(thing, things))
+  .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+const SHUT_ORDER = ['Water', 'Power', 'Gas'];
+/** Water, power and gas, then anything else in the order it was added. */
+export const shutOffsOf = (things: Thing[]) => things
+  .filter((thing) => roleOf(thing) === 'shutoff')
+  .sort((a, b) => {
+    const rank = (t: Thing) => (SHUT_ORDER.indexOf(t.name ?? '') + 1) || 9;
+    return rank(a) - rank(b) || a.createdAt.localeCompare(b.createdAt);
+  });
+
+/** The row holding a room's own photo. The newest, should two phones each add one. */
+export const roomPhotoOf = (things: Thing[], room: string) => things
+  .filter((thing) => roleOf(thing) === 'room' && thing.room === room && thing.photoPaths.length > 0)
+  .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+
+// ------------------------------------------------------------------- pictures
+
+/** What stands for a room or an item: a photo, a drawing, its own colour or an icon. */
+export interface Picture {
+  path: string | null;
+  drawing: { name: DrawingName; wall?: string | null } | null;
+  colour: string | null;
+  /** The colour's name, written on it where there is room. */
+  colourName: string | null;
+  icon: IconName;
+}
+
+const ROOM_DRAWINGS: Partial<Record<IconName, DrawingName>> = {
+  'room-kitchen': 'kitchen',
+  'room-living': 'living',
+  'room-laundry': 'laundry',
+  'room-bathroom': 'bathroom',
+  'room-bedroom': 'bedroom',
+  'room-garage': 'garage',
+  'room-outside': 'outside',
+  'room-hallway': 'hallway',
+  'room-study': 'study',
+  'room-deck': 'deck',
+  'room-roof': 'roof',
+};
+
+/** `things` is the whole place's: the room's photo and its wall colour are both read from it. */
+export function roomPicture(room: string, things: Thing[]): Picture {
+  const here = thingsInArea(itemsOf(things), room);
+  const wall = wallColour(here);
+  const icon = roomIcon(room);
+  const name = ROOM_DRAWINGS[icon];
+  return {
+    path: roomPhotoOf(things, room)?.photoPaths[0] ?? null,
+    drawing: name ? { name, wall } : null,
+    colour: wall,
+    colourName: wall
+      ? here.map((t) => (swatchColour(t.spec) === wall ? thingHeadline(t) : null)).find(Boolean) ?? null
+      : null,
+    icon,
+  };
+}
+
+const ITEM_DRAWINGS: [RegExp, DrawingName][] = [
+  [/\bdish\s?(washer|drawer)/i, 'dishwasher'],
+  [/\brange\s?hood\b|\bextractor\b/i, 'rangehood'],
+  [/\b(cook\s?top|hob)\b/i, 'cooktop'],
+  [/\b(oven|stove|range)\b/i, 'oven'],
+  [/\b(fridge|freezer|refrigerator)\b/i, 'fridge'],
+  [/\b(washing machine|washer|dryer)\b/i, 'washer'],
+  [/\bheat\s?pump\b|\bair\s?con/i, 'heatPump'],
+  [/\b(hot water|water heater)\b/i, 'hotWater'],
+  [/\bsmoke (alarm|detector)/i, 'smokeAlarm'],
+];
+
+const KIND_ICONS: Record<Thing['kind'], IconName> = {
+  appliance: 'thing',
+  finish: 'paint',
+  tile: 'tile',
+  fitting: 'bulb',
+  fabric: 'house',
+  contact: 'phone',
+  consumable: 'basket',
+};
+
+const VEHICLE_DRAWINGS: Record<string, DrawingName> = { boat: 'boat', car: 'car', caravan: 'caravan' };
+
+export function itemPicture(thing: Pick<Thing, 'kind' | 'name' | 'spec' | 'photoPaths'>): Picture {
+  if (thing.spec?.role === 'vehicle') {
+    const type = VEHICLE_DRAWINGS[thing.spec.type];
+    return {
+      path: thing.photoPaths[0] ?? null, drawing: type ? { name: type } : null,
+      colour: null, colourName: null, icon: 'thing',
+    };
+  }
+  const colour = thing.kind === 'finish' ? swatchColour(thing.spec) : null;
+  const found = thing.kind === 'finish' || thing.kind === 'consumable'
+    ? undefined
+    : ITEM_DRAWINGS.find(([words]) => words.test(thing.name ?? ''))?.[1];
+  // A tile is drawn; the other finishes of its kind (lib/finishes.ts) are not tiles.
+  const other = thing.kind === 'tile' ? thing.spec?.finish : undefined;
+  const name = other ? undefined : found ?? (thing.kind === 'tile' ? 'tile' : undefined);
+  return {
+    // A tin of paint is known by its colour before the photo of its lid.
+    path: colour ? null : thing.photoPaths[0] ?? null,
+    drawing: name ? { name } : null,
+    colour,
+    colourName: null,
+    icon: other === 'Wallpaper' || other === 'Stain' ? 'paint'
+      : thing.kind === 'fitting' && !/\b(light|lamp|bulb|downlight)/i.test(thing.name ?? '')
+        ? (/\b(tap|mixer|shower|spout)/i.test(thing.name ?? '') ? 'drop' : 'wrench')
+        : KIND_ICONS[thing.kind],
+  };
+}
+
+export const SHUT_OFFS: Record<string, { drawing: DrawingName; icon: IconName; colour: string }> = {
+  Water: { drawing: 'water', icon: 'drop', colour: '#2F6F9D' },
+  Power: { drawing: 'power', icon: 'bolt', colour: '#8A5C00' },
+  Gas: { drawing: 'gas', icon: 'flame', colour: '#A83F2B' },
+};
+export const OTHER_SHUT_OFF = { drawing: null, icon: 'wrench' as IconName, colour: '#4B5B63' };
+
+// ----------------------------------------------------------------------- tone
+
+/** A room's own pair: buttons, and the panel its items show their model on. */
+export interface Tone { action: string; panel: string }
+
+const TONES = {
+  green: { action: '#2F6354', panel: '#C9E9DD' },
+  blue: { action: '#2C5D7C', panel: '#CBE5F5' },
+  gold: { action: '#735A00', panel: '#FBE59B' },
+  clay: { action: '#8B4A3A', panel: '#FFDCCF' },
+  grey: { action: '#4B5B63', panel: '#DBE6EB' },
+} satisfies Record<string, Tone>;
+
+const ROOM_TONES: Partial<Record<IconName, Tone>> = {
+  'room-living': TONES.blue,
+  'room-laundry': TONES.grey,
+  'room-bathroom': TONES.grey,
+  'room-bedroom': TONES.gold,
+  'room-study': TONES.blue,
+  'room-garage': TONES.clay,
+  'room-shed': TONES.clay,
+};
+
+export const roomTone = (room: string | null): Tone => (
+  room === null ? TONES.green : ROOM_TONES[roomIcon(room)] ?? TONES.green
+);
+
+export const SHUT_TONES: Record<string, Tone> = { Water: TONES.blue, Power: TONES.gold, Gas: TONES.clay };
+
+// ---------------------------------------------------------------------- words
+
+export const countItems = (n: number) => (n === 0 ? 'No items recorded' : n === 1 ? '1 item' : `${n} items`);
+
+/** The line under an item's name: its make and model, where a paint went, or its room. */
+export function itemLine(thing: Thing, inRoom = false): string {
+  const areas = thing.kind === 'finish' || thing.kind === 'tile' ? paintAreas(thing.notes).join(', ') : '';
+  const facts = [areas, thingDetailLine(thing)].filter(Boolean).join(', ');
+  return facts || (inRoom || thing.spec?.vehicle || thing.spec?.role === 'vehicle' ? '' : thing.room ?? 'Whole house');
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+  'October', 'November', 'December'];
+
+/** *12 December*, with the year only when it is another one. Takes an instant, answers in local days. */
+export function dayWords(instant: string, now: Date = new Date()): string {
+  const [y, m, d] = dayKey(instant).split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]}${y === now.getFullYear() ? '' : ` ${y}`}`;
+}
+
+/** *November 2023*, or *12 November 2023* when a day was given. */
+export function dateWords(iso: string | null): string {
+  if (!iso) return '';
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  if (!y || !m) return iso;
+  return `${d && d !== 1 ? `${d} ` : ''}${MONTHS[m - 1]} ${y}`;
+}
+
+// -------------------------------------------------------------------- history
+
+export interface HistoryEntry {
+  key: string;
+  title: string;
+  /** For the order. Newest first. */
+  when: string;
+  by: string | null;
+  amount: number | null;
+  documentId: string | null;
+}
+
+/** Work done, as somebody typed it: a dated note about an item, with no pages. */
+export const isWorkDone = (document: HouseDocument) => document.kind === 'note' && !!document.dated
+  && document.things.length > 0 && document.photoPaths.length + document.documentPaths.length === 0;
+
+/**
+ * What has happened to an item: when it went in, the last service ticked off,
+ * and the work somebody recorded. Nothing is guessed: each entry is a date the
+ * record already holds. A service is left out when the work it was recorded
+ * with says the same day.
+ */
+export function historyOf(thing: Thing, documents: HouseDocument[], service: Snag | null): HistoryEntry[] {
+  const work = documents.filter((d) => isWorkDone(d) && d.things.some((t) => t.id === thing.id));
+  const entries: HistoryEntry[] = work.map((d) => ({
+    key: d.id, title: d.name, when: d.dated!, by: d.fromName, amount: d.amount, documentId: d.id,
+  }));
+  if (service?.lastDoneAt) {
+    const when = dayKey(service.lastDoneAt);
+    const said = work.some((d) => /servic/i.test(d.name)
+      && Math.abs(new Date(d.dated!).getTime() - new Date(when).getTime()) < 45 * 86_400_000);
+    if (!said) {
+      entries.push({
+        key: 'service', title: 'Serviced', when, by: thing.spec.servicedBy ?? null, amount: null, documentId: null,
+      });
+    }
+  }
+  if (thing.installedAt) {
+    entries.push({
+      key: 'installed', title: 'Installed', when: thing.installedAt, by: null, amount: null, documentId: null,
+    });
+  }
+  return entries.sort((a, b) => b.when.localeCompare(a.when));
+}

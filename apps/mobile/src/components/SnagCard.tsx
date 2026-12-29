@@ -1,12 +1,12 @@
 import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
-import { Text } from './Text';
-import SignedImage from './SignedImage';
-import Icon from './Icon';
-import { roomIcon } from '../lib/roomIcon';
-import StatusBadge from './StatusBadge';
-import DueBadge from './DueBadge';
-import { Colors, Fonts, Radius, SETTLED_OPACITY, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Text } from '@snag/app-core/components/Text';
+import SignedImage from '@snag/app-core/components/SignedImage';
+import Icon from '@snag/app-core/components/Icon';
+import { roomIcon } from '@snag/app-core/lib/roomIcon';
+import StatusBadge from '@snag/app-core/components/StatusBadge';
+import DueBadge from '@snag/app-core/components/DueBadge';
+import { Colors, Fonts, Radius, SETTLED_OPACITY, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { Snag } from '../types';
 import { isDoneForNow, snagHeadline, unboughtParts } from '@snag/supabase-queries';
 

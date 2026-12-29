@@ -32,7 +32,7 @@ export default function PrivacyPage() {
       </Link>
 
       <h1 className={styles.title}>Privacy</h1>
-      <p className={styles.updated}>Last updated 28 September 2026</p>
+      <p className={styles.updated}>Last updated 29 December 2026</p>
 
       <p>
         Snag is a shared list for looking after a house, run by SnagHQ in New Zealand. This page
@@ -55,15 +55,23 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>What your household records</strong>: jobs and their photos and notes, the house
-          record, projects, bills, quotes and the paperwork attached to them.
+          record, projects, bills, quotes, and the documents you keep with them, such as receipts,
+          warranties and insurance.
         </li>
         <li>
           <strong>Questions you ask SnagHQ</strong> about a job, and the replies.
         </li>
       </ul>
       <p>
-        On your device, the app keeps your sign-in and which sections of a list you have folded
+        On your device, each app keeps your sign-in and which sections of a list you have folded
         away. Snag has no advertising and no analytics trackers.
+      </p>
+
+      <h2>One account, three apps</h2>
+      <p>
+        Snag, Snag Home and Snag Projects share one account, one household and one set of rooms.
+        What you record in one is kept with the rest, and seen by the same people. Deleting your
+        account in any of them deletes it in all of them.
       </p>
 
       <h2>Why</h2>
@@ -92,16 +100,16 @@ export default function PrivacyPage() {
           no other purpose:
           <ul>
             <li>Supabase stores the data and the files, and signs you in (Sydney, Australia).</li>
-            <li>Netlify serves the app and this site.</li>
+            <li>Netlify serves the apps and this site.</li>
             <li>
-              Resend sends Snag&apos;s emails, and receives bills you forward to a project&apos;s
-              address (Japan).
+              Resend sends Snag&apos;s emails, and receives bills and documents you
+              forward to a project&apos;s or a home&apos;s address (Japan).
             </li>
             <li>
               Google&apos;s Gemini reads a photo of a label or a paint tin when you photograph one
-              while adding something to the house record, and reads bills emailed to a project, so
-              the details can be filled in for you to check. When a label gives a make and model,
-              Gemini also searches the maker&apos;s website for its manual and parts — it is sent
+              while adding something to the house record, reads a document you add in Snag Home, and
+              reads bills and documents emailed in, so the details can be filled in for you
+              to check. When a label gives a make and model, Gemini also searches the maker&apos;s website for its manual and parts — it is sent
               the make and model, not the photo.
             </li>
             <li>

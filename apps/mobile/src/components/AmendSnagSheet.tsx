@@ -6,13 +6,13 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
-import { Text, TextInput } from './Text';
+import { Text, TextInput } from '@snag/app-core/components/Text';
 
-import Icon from './Icon';
-import RoomPicker from './RoomPicker';
-import { Colors, Radius, Spacing, Typography, Shadow, MIN_TOUCH_TARGET } from '../constants/theme';
-import { useKeyboardInset } from '../hooks/useKeyboardInset';
-import { useEdgeInsets } from '../hooks/useEdgeInsets';
+import Icon from '@snag/app-core/components/Icon';
+import RoomPicker from '@snag/app-core/components/RoomPicker';
+import { Colors, Radius, Spacing, Typography, Shadow, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
+import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import { Location, Snag } from '../types';
 
 /**

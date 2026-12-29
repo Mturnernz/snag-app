@@ -4,12 +4,13 @@ import { canonical } from '@/lib/seo';
 import styles from './page.module.css';
 
 const APP_URL = process.env.NEXT_PUBLIC_SNAG_APP_URL ?? 'https://app.snaghq.co.nz';
+const HOME_URL = process.env.NEXT_PUBLIC_SNAG_HOME_URL ?? 'https://home.snaghq.co.nz';
 
 export const metadata: Metadata = {
   title: 'Snag — the list of things that need doing around the house',
   description:
     'Photograph what needs doing and it goes on one list your household shares, grouped by room. ' +
-    'The house record and a calendar sit beside it. No ads, no trackers, no notifications.',
+    'Snag Home keeps the house record and what comes round again. No ads, no trackers, no notifications.',
   robots: { index: true, follow: true },
   ...canonical('/'),
   openGraph: {
@@ -58,8 +59,8 @@ export default function Home() {
         <section className={styles.hero}>
           <h1 className={styles.title}>The list of things that need doing around the house.</h1>
           <p className={styles.lede}>
-            Photograph the wobbly toilet seat, the filter that&apos;s due, the gutter over the back
-            door. It goes on one list everybody in the house can see, grouped by room, until
+            Photograph the wobbly toilet seat, the dripping tap, the gutter that has come loose over
+            the back door. It goes on one list everybody in the house can see, grouped by room, until
             somebody gets to it.
           </p>
           <div className={styles.actions}>
@@ -74,19 +75,21 @@ export default function Home() {
 
         <section className={styles.section} aria-labelledby="what">
           <h2 id="what" className={styles.heading}>
-            Four tabs, one house
+            Two apps, one account
           </h2>
           <ul className={styles.cards}>
             <li className={styles.card}>
-              <h3>List</h3>
+              <h3>Snag</h3>
               <p>
                 What needs doing, grouped by room. What the other person added since you last
-                looked is at the top, what&apos;s due soon is under it, and there&apos;s one
-                shopping list for the trip to the hardware store.
+                looked is at the top, and there&apos;s one shopping list
+                for the trip to the hardware store.
               </p>
             </li>
             <li className={styles.card}>
-              <h3>House</h3>
+              <h3>
+                <a href={HOME_URL}>Snag Home</a>
+              </h3>
               <p>
                 What&apos;s in the house: the heat pump&apos;s model number, the paint on the
                 hallway wall, the dishwasher&apos;s manual. A photo of the rating plate and the
@@ -94,17 +97,17 @@ export default function Home() {
               </p>
             </li>
             <li className={styles.card}>
-              <h3>Schedule</h3>
+              <h3>What comes round</h3>
               <p>
-                Every date on one calendar: what&apos;s due, what comes round again, and what was
-                done when.
+                Snag Home also holds the gutters, the filters and the smoke alarms: how often each
+                one is done, when it&apos;s next due, and when it was done last.
               </p>
             </li>
             <li className={styles.card}>
-              <h3>You</h3>
+              <h3>The same people</h3>
               <p>
-                Who&apos;s in the house and which rooms it has, a link to bring someone in, and a
-                copy of everything Snag keeps whenever you want one.
+                Both apps share one sign-in, one household and one set of rooms. Bring someone in
+                with a link, and take a copy of everything Snag keeps whenever you want one.
               </p>
             </li>
           </ul>
@@ -120,8 +123,7 @@ export default function Home() {
             of text is a job too: &ldquo;gutters&rdquo; is enough.
           </p>
           <p className={styles.body}>
-            Deciding what to buy, when it&apos;s due and whether it comes round again happens later,
-            sitting down, on the job&apos;s own page.
+            Deciding what to buy happens later, sitting down, on the job&apos;s own page.
           </p>
         </section>
 
@@ -131,7 +133,9 @@ export default function Home() {
           </h2>
           <p className={styles.body}>
             Snag installs from your phone&apos;s browser and updates itself. There&apos;s nothing to
-            download from an app store.
+            download from an app store. Snag Home installs the same way, from{' '}
+            <a href={HOME_URL}>home.snaghq.co.nz</a>, and you sign in to it once with the same
+            account.
           </p>
           <div className={styles.steps}>
             <div className={styles.step}>
@@ -169,7 +173,7 @@ export default function Home() {
             <li>
               <strong>No notifications.</strong>{' '}
               Nothing pings you. The list is where you look on a
-              free Saturday, and what&apos;s due rises to the top of it on its own.
+              free Saturday.
             </li>
             <li>
               <strong>No ads and no trackers.</strong>{' '}
@@ -178,7 +182,7 @@ export default function Home() {
             </li>
             <li>
               <strong>Suggestions are offers.</strong>{' '}
-              The House tab suggests what a room probably has
+              Snag Home suggests what a room probably has
               — an oven, a dryer — greyed out until you record the real one. Nothing is added
               until you add it.
             </li>
@@ -206,9 +210,8 @@ export default function Home() {
             <details>
               <summary>Does it remind me when something is due?</summary>
               <p>
-                It doesn&apos;t send reminders. Jobs that are due, or coming round again, sit under
-                <em> Due soon</em> at the top of the list, so they&apos;re the first thing you see
-                when you open it.
+                It doesn&apos;t send reminders. Jobs that come round again are in Snag Home, where
+                whatever is due is at the top of <em>Upkeep</em>.
               </p>
             </details>
             <details>

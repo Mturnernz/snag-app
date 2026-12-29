@@ -277,6 +277,19 @@ describe('searching', () => {
     r.getByText('Nothing found for “boat”');
   });
 
+  it('finds an item by its note, and shows the note', async () => {
+    mock_getThings.mockResolvedValue([
+      thing({ id: 'k', name: 'Gas water heater', room: 'Kitchen', notes: 'Supplies the sink' }),
+      thing({ id: 'o', name: 'Gas water heater', room: 'Outside', notes: 'Supplies the showers' }),
+    ]);
+    const r = await open();
+    await search(r, 'showers');
+    expect(texts(r)).toContain('Supplies the showers');
+    expect(texts(r)).not.toContain('Supplies the sink');
+    await press(r, 'Gas water heater');
+    expect(mock_navigate).toHaveBeenLastCalledWith('ThingDetail', { thingId: 'o' });
+  });
+
   it('covers every home, each under its own name', async () => {
     arrange(['Laundry'], [HOME, BACH]);
     mock_getThings.mockImplementation(async (id: string) => (id === 'b' ? [thing({ id: 'z', name: 'Rangehood' })] : []));

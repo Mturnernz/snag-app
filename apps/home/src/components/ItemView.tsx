@@ -10,6 +10,7 @@ import { Colors, Fonts, Typography } from '@snag/app-core/constants/theme';
 import {
   dayWords, itemPicture, roomPicture, roomTone, type HistoryEntry,
 } from '../lib/record';
+import { noteOf } from '../lib/notes';
 import { dueNow } from '../lib/upkeep';
 import type { HouseDocument, Snag, Thing } from '../types';
 import HistoryStrip from './HistoryStrip';
@@ -61,7 +62,7 @@ export function ServicePanel({ job, tone, onDone }: { job: Snag; tone: string; o
 
 /** Everything under an item's name that is only read: each part shown when there is something in it. */
 export default function ItemView({
-  thing, things, vehicle, roomUrl, service, cover, history, labelFacts, onCopy, onRoom, onDocument, onCart,
+  thing, things, vehicle, roomUrl, service, cover, history, labelFacts, onCopy, onRoom, onDocument, onNote, onCart,
 }: {
   thing: Thing;
   /** The place's, for the room's picture. */
@@ -76,12 +77,14 @@ export default function ItemView({
   onCopy: (label: string, value: string) => void;
   onRoom: () => void;
   onDocument: (documentId: string) => void;
+  onNote: () => void;
   /** Puts a part on Snag's shopping list; absent while that link is off. */
   onCart?: (item: string) => void;
 }) {
   const days = service?.repeatDays ?? thing.serviceDays;
   const due = !!service && dueNow(service);
   const place = thing.room ?? 'Whole house';
+  const note = noteOf(thing);
   return (
     <>
       <Section title={vehicle ? 'Part of' : 'Room'} first={!due && !!(thing.make || thing.model)}>
@@ -151,9 +154,17 @@ export default function ItemView({
           ))}
         </Section>
       ) : null}
-      {thing.notes?.trim() && thing.kind !== 'finish' ? (
-        <Section title={thing.kind === 'tile' ? 'Where it went' : 'Notes'}>
+      {thing.kind === 'tile' && thing.notes?.trim() ? (
+        <Section title="Where it went">
           <Text style={styles.words}>{thing.notes.trim()}</Text>
+        </Section>
+      ) : null}
+      {note ? (
+        <Section
+          title="Note"
+          action={<LinkButton label="Edit" accessibilityLabel="Edit note" onPress={onNote} />}
+        >
+          <Text style={styles.words} selectable>{note}</Text>
         </Section>
       ) : null}
       {history.length > 0 ? (

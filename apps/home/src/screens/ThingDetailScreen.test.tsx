@@ -320,6 +320,62 @@ describe('ThingDetailScreen', () => {
     }
   });
 
+  describe('a note', () => {
+    const type = (r: RenderResult, label: string, words: string) =>
+      TestRenderer.act(async () => { boxes(r)[label].props.onChangeText(words); });
+    const save = (r: RenderResult) =>
+      TestRenderer.act(async () => { await pressable(r, 'Save').props.onPress(); });
+
+    it('is added from Add, shown on the page and kept in step with its box', async () => {
+      const result = await open({ name: 'Oven' });
+      mock_updateThing.mockResolvedValue(thing({ name: 'Oven', notes: 'Left element is slow' }));
+      await add(result, 'Add a note');
+      await type(result, 'Note', ' Left element is slow ');
+      await save(result);
+      expect(mock_updateThing).toHaveBeenCalledWith('t1', { notes: 'Left element is slow' });
+      expect(mock_showToast).toHaveBeenCalledWith('Note saved');
+      expect(texts(result)).toContain('Left element is slow');
+      expect(boxes(result).Notes.props.value).toBe('Left element is slow');
+      expect(pressable(result, 'Edit note')).toBeTruthy();
+    });
+
+    it('is deleted when saved empty, and writes nothing when there was none', async () => {
+      const result = await open({ name: 'Oven', notes: 'Old' });
+      mock_updateThing.mockResolvedValue(thing({ name: 'Oven' }));
+      await TestRenderer.act(async () => { pressable(result, 'Edit note').props.onPress(); });
+      await type(result, 'Note', '');
+      await save(result);
+      expect(mock_updateThing).toHaveBeenCalledWith('t1', { notes: null });
+      await add(result, 'Add a note');
+      await save(result);
+      expect(mock_updateThing).toHaveBeenCalledTimes(1);
+      result.getByText('Write a note first.');
+    });
+
+    it('on a paint leaves where it went alone', async () => {
+      const paint = { kind: 'finish', name: 'Wan White', notes: 'Main wall' };
+      const result = await open(paint);
+      mock_updateThing.mockResolvedValue(thing({ ...paint, spec: { note: 'Tin in the shed' } }));
+      await add(result, 'Add a note');
+      await TestRenderer.act(async () => {
+        result.root.findAll((n) => typeof n.type === 'string' && n.props.accessibilityLabel === 'Note'
+          && 'onChangeText' in n.props, { deep: true }).forEach((n) => n.props.onChangeText('Tin in the shed'));
+      });
+      await save(result);
+      expect(mock_updateThing).toHaveBeenCalledWith('t1', { spec: { note: 'Tin in the shed' } });
+    });
+
+    it('keeps the words when they do not save', async () => {
+      const result = await open({ name: 'Oven' });
+      mock_updateThing.mockRejectedValueOnce(new Error('No connection'));
+      await add(result, 'Add a note');
+      await type(result, 'Note', 'Slow');
+      await save(result);
+      result.getByText('No connection');
+      expect(boxes(result).Note.props.value).toBe('Slow');
+    });
+  });
+
   it('adds one taken with the camera, after the ones already there', async () => {
     mock_takePhoto.mockResolvedValue('file:///shot.jpg');
     mock_compressAndUpload.mockResolvedValueOnce({ path: 'h1/shot.jpg' });

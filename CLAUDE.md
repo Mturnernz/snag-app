@@ -98,6 +98,13 @@ handles and lights. `lib/finishes.ts` is the rule; there was no migration.
 `finishes.test.ts` pins the matching; `FinishesScreen.test.tsx`, `HouseRoomScreen.test.tsx` and
 `AddThingSheet.test.tsx` the rest.
 
+#### A note on an item
+
+*Add*, then *Add a note*, on any item, always optional (`lib/notes.ts`, `NoteSheet`). It is `things.notes`,
+except on a paint or a tile, where that column is where it went and the note is `spec.note`. The search on
+the first page already read both; a result found only by its note now shows the part that matched
+(`noteFound`) in place of its room or model. Saved empty, a note is deleted. No migration.
+
 #### Boats, cars and caravans
 
 **Each is a `home.things` row with the home it was added to** (`kind: fabric`, `spec.role` = `vehicle`,

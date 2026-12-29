@@ -29,11 +29,13 @@ import { VehicleForm } from '../components/VehicleSheets';
 import VehicleView, { type VehicleSheet } from '../components/VehicleView';
 import { DocumentRecordRow } from '../components/DocumentRow';
 import PictureView from '../components/PictureView';
+import { NO_OUTLINE } from '../components/noOutline';
 import {
   AddPill, GUTTER, HomeChips, iconPicture, LinkButton, RecordRow, Section,
 } from '../components/RecordParts';
 import { useAddThing } from '../hooks/useAddThing';
 import { useVehicles } from '../hooks/useVehicles';
+import { noteFound } from '../lib/notes';
 import { documentsAt } from '../lib/documentsAt';
 import { isFinish } from '../lib/finishes';
 import { labelsToCheck } from '../lib/labelChecks';
@@ -206,7 +208,7 @@ export default function HouseScreen() {
         <View style={[styles.search, typing && styles.searchOn]}>
           <Icon name="search" size={22} color={Colors.textPrimary} />
           <TextInput
-            style={styles.searchBox}
+            style={[styles.searchBox, NO_OUTLINE]}
             ring={false}
             onFocus={() => setTyping(true)}
             onBlur={() => setTyping(false)}
@@ -320,7 +322,7 @@ export default function HouseScreen() {
                       picture={itemPicture(thing)}
                       url={urls[thing.photoPaths[0] ?? '']}
                       title={thing.name || itemLine(thing)}
-                      detail={itemLine(thing) || owner?.name}
+                      detail={noteFound(thing, query) ?? (itemLine(thing) || owner?.name)}
                       onPress={() => navigation.navigate('ThingDetail', { thingId: thing.id })}
                     />
                   );

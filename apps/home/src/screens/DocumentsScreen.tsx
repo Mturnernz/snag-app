@@ -16,6 +16,7 @@ import { useDockClearance } from '@snag/app-core/navigation/Dock';
 
 import AddDocumentSheet from '../components/AddDocumentSheet';
 import { DocumentRecordRow, LooseFileRow } from '../components/DocumentRow';
+import { NO_OUTLINE } from '../components/noOutline';
 import { AddPill, GUTTER, HomeChips, iconPicture, LinkButton, OutlineButton, RecordRow, Section } from '../components/RecordParts';
 import EmailDocumentsSheet from '../components/EmailDocumentsSheet';
 import { documentEmailEnabled } from '../lib/documentEmail';
@@ -124,7 +125,7 @@ export default function DocumentsScreen() {
               <View style={[styles.search, typing && styles.searchOn]}>
                 <Icon name="search" size={20} color={Colors.textMuted} />
                 <TextInput
-                  style={styles.searchBox}
+                  style={[styles.searchBox, NO_OUTLINE]}
                   ring={false}
                   onFocus={() => setTyping(true)}
                   onBlur={() => setTyping(false)}

@@ -41,10 +41,12 @@ import { deleteFileLater, keepFile, withoutPhoto, withPhotoBack } from '@snag/ap
 import { seam } from '@snag/integrations';
 import AddDocumentSheet from '../components/AddDocumentSheet';
 import { DocumentRecordRow, LooseFileRow } from '../components/DocumentRow';
+import NoteSheet from '../components/NoteSheet';
 import ItemView, { CodePanel, ServicePanel } from '../components/ItemView';
 import PicturePage from '../components/PicturePage';
 import { Foot, iconPicture, RecordRow, Section, SolidButton } from '../components/RecordParts';
 import WorkDoneSheet, { type WorkDone } from '../components/WorkDoneSheet';
+import { noteInSpec, noteOf } from '../lib/notes';
 import {
   dayWords, historyOf, isWorkDone, itemPicture, itemsOf, ownerOf, roomPicture, roomTone, subjectsOf,
 } from '../lib/record';
@@ -304,6 +306,7 @@ export default function ThingDetailScreen() {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [partSheet, setPartSheet] = useState(false);
+  const [noteSheet, setNoteSheet] = useState(false);
   /** *Add work done*, or *Mark as serviced*. */
   const [workSheet, setWorkSheet] = useState<'work' | 'service' | null>(null);
   const [draft, setDraftState] = useState<Draft | null>(null);
@@ -1199,7 +1202,7 @@ export default function ThingDetailScreen() {
           onEdit={() => setEditing(true)}
           editLabel="Edit the details"
           footer={(
-            <Foot hint="Documents, photos or work done">
+            <Foot hint="Photos, documents or notes">
               <SolidButton
                 label="Add"
                 colour={tone.action}
@@ -1322,6 +1325,7 @@ export default function ThingDetailScreen() {
               } else navigation.navigate('HouseRoom', { room: thing.room });
             }}
             onDocument={(documentId) => navigation.navigate('DocumentDetail', { documentId })}
+            onNote={() => setNoteSheet(true)}
             onCart={shopping ? addToShoppingList : undefined}
           />
         {/* ── what it goes with ──────────────────────────────────────────
@@ -1581,6 +1585,16 @@ export default function ThingDetailScreen() {
               onBlur={commit}
             />
           )}
+          {/* Where it went is the other column, so a note has its own box. */}
+          {noteInSpec(thing) ? (
+            <Field
+              label="Note"
+              value={draft?.spec.note ?? ''}
+              multiline
+              onChange={(v) => editSpec('note', v)}
+              onBlur={commit}
+            />
+          ) : null}
 
           {/* The rarely used fields, named but not given a box each. A tap
               opens the box where it would have sat. */}
@@ -1798,8 +1812,14 @@ export default function ThingDetailScreen() {
           <RecordRow
             picture={iconPicture('document')}
             title="Add a document"
-            detail="Such as a receipt, a warranty or a note"
+            detail="Such as a receipt or a warranty"
             onPress={() => add(() => openDocumentSheet(null))}
+          />
+          <RecordRow
+            picture={iconPicture('pencil')}
+            title={noteOf(thing) ? 'Edit note' : 'Add a note'}
+            detail={noteOf(thing) ? null : 'Search finds the words in it'}
+            onPress={() => add(() => setNoteSheet(true))}
           />
           <RecordRow
             picture={iconPicture('wrench')}
@@ -1850,6 +1870,20 @@ export default function ThingDetailScreen() {
           accessibilityLabel="The part's name and number"
         />
       </Sheet>
+      <NoteSheet
+        visible={noteSheet}
+        thing={thing}
+        onClose={() => setNoteSheet(false)}
+        onSaved={(next, words) => {
+          setThing(next);
+          // The same note has a box in Edit details, which would write the old one back.
+          setDraft((d) => (d ? {
+            ...d, notes: next.notes ?? '', spec: { ...d.spec, note: next.spec.note ?? '' },
+          } : d));
+          setNoteSheet(false);
+          showToast(words);
+        }}
+      />
       <WorkDoneSheet
         visible={workSheet !== null}
         service={workSheet === 'service' ? serviceJob : null}

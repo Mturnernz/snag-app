@@ -105,7 +105,7 @@ it('says what has been spent, and opens the paper behind it', async () => {
 
 it('adds a car from the first page, and shows it', async () => {
   const r = await open({ things: [item()] });
-  await press(r, 'Add another record');
+  await press(r, 'Add a house, boat, car or caravan');
   await press(r, 'Car');
   expect(by(r, 'Name').props.value).toBe('Car');
   await type(r, 'Name', 'Home');

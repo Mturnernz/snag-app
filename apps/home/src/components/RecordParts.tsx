@@ -151,9 +151,14 @@ export function AddPill({ onPress, accessibilityLabel }: { onPress: () => void; 
 
 /**
  * Your homes along the top, then your boats, cars and caravans. Absent while
- * there is only one. `homesOnly` on a page that is about a home's own dates.
+ * there is only one, unless the page can add another. `homesOnly` on a page
+ * that is about a home's own dates.
  */
-export function HomeChips({ flush = false, homesOnly = false }: { flush?: boolean; homesOnly?: boolean }) {
+export function HomeChips({ flush = false, homesOnly = false, onAdd }: {
+  flush?: boolean; homesOnly?: boolean;
+  /** Draws a plus after the last one. It stays in view when the rest scroll. */
+  onAdd?: () => void;
+}) {
   const { properties, activeProperty, setActiveProperty } = useHousehold();
   const { vehicles, vehicle, show } = useVehicles();
   const chips = [
@@ -170,13 +175,13 @@ export function HomeChips({ flush = false, homesOnly = false }: { flush?: boolea
       id: one.id, name: one.name ?? '', on: one.id === vehicle?.id, press: () => show(one),
     }))),
   ];
-  if (chips.length < 2) return null;
-  return (
+  if (chips.length < 2 && !onAdd) return null;
+  const row = (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
       style={styles.chips}
-      contentContainerStyle={[styles.chipsRow, flush && styles.chipsFlush]}
+      contentContainerStyle={[styles.chipsRow, flush && styles.chipsFlush, onAdd && styles.chipsBeforeAdd]}
       accessibilityLabel="Your records"
     >
       {chips.map(({ id, name, on, press }) => (
@@ -191,6 +196,20 @@ export function HomeChips({ flush = false, homesOnly = false }: { flush?: boolea
         </Pressable>
       ))}
     </ScrollView>
+  );
+  if (!onAdd) return row;
+  return (
+    <View style={styles.chipsAndAdd}>
+      {row}
+      <Pressable
+        onPress={onAdd}
+        style={styles.chipAdd}
+        accessibilityRole="button"
+        accessibilityLabel="Add a house, boat, car or caravan"
+      >
+        <Icon name="add" size={22} color={Colors.textPrimary} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -262,7 +281,14 @@ const styles = StyleSheet.create({
     borderRadius: MIN_TOUCH_TARGET / 2, backgroundColor: Colors.primary,
   },
   addPillText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.white },
-  chips: { flexGrow: 0 },
+  chips: { flexGrow: 0, flexShrink: 1 },
+  chipsAndAdd: { flexDirection: 'row', alignItems: 'flex-start', paddingRight: 16 },
+  chipsBeforeAdd: { paddingRight: 0 },
+  chipAdd: {
+    marginLeft: 8,
+    width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, borderRadius: MIN_TOUCH_TARGET / 2,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border,
+  },
   chipsRow: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
   chipsFlush: { paddingHorizontal: GUTTER },
   chip: {

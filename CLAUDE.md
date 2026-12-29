@@ -51,8 +51,9 @@ kept Bone & Glass and must not change by a pixel.
   has the row, section, link and button every Snag Home page uses. A button's word is the word in the
   message that follows it.
 - **Records** (route `House`) is search and *Add*, one line when something is due this week, the rooms as
-  pictures with an *Add a room* tile last, then *Whole house*, *Service dates*, *Share records*, *Add another home* and
-  *Account*. Upkeep, Schedule and Account are pages reached from there; their addresses still work.
+  pictures with an *Add a room* tile last, then *Whole house*, *Service dates*, *Share records* and *Account*.
+  A plus ends the top row, always in view, and is the one way to add a house, boat, car or caravan (the owner's
+  decision; it was a row near the foot). Upkeep, Schedule and Account are pages reached from there; their addresses still work.
   Search covers items, facts, shut-offs and documents, across every home.
 - **A picture is a photo, or a drawing** (`drawings/`, `lib/record.ts`): the room's own photo, else a
   drawing with its wall in the main wall colour. An item's photo never stands for its room.

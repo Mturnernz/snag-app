@@ -311,7 +311,7 @@ export default function HouseScreen() {
           />
         )}
       >
-        {searching ? null : <HomeChips />}
+        {searching ? null : <HomeChips onAdd={() => setOpen('record')} />}
 
         {state === 'loading' ? (
           <ActivityIndicator color={Colors.primary} style={styles.waiting} accessibilityLabel="Loading" />
@@ -496,12 +496,6 @@ export default function HouseScreen() {
                 />
               ) : null}
               <RecordRow
-                picture={iconPicture('add')}
-                title="Add another record"
-                detail="A holiday home, boat, car or caravan"
-                onPress={() => setOpen('record')}
-              />
-              <RecordRow
                 picture={iconPicture('person')}
                 title="Account"
                 detail="Your name, your household and signing out"
@@ -542,8 +536,8 @@ export default function HouseScreen() {
         <View>
           <RecordRow
             picture={{ ...iconPicture('house'), drawing: { name: 'outside' } }}
-            title="Holiday home"
-            detail="With its own rooms and shut-offs"
+            title="House"
+            detail="Such as a holiday home"
             onPress={() => {
               setOpen(null);
               navigation.navigate('Household');

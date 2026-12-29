@@ -247,13 +247,18 @@ describe('the rooms', () => {
       await press(r, label);
       expect(mock_navigate).toHaveBeenLastCalledWith(...to);
     }
-    await press(r, 'Add another record');
-    await press(r, 'Holiday home');
-    expect(mock_navigate).toHaveBeenLastCalledWith('Household');
   });
 
-  it('chooses between homes only when there are two', async () => {
-    expect(pressable(await open(), 'Bach')).toBeUndefined();
+  it('has a plus on the top row, with one home as with several, and nowhere else', async () => {
+    const r = await open();
+    await press(r, 'Add a house, boat, car or caravan');
+    expect(texts(r)).toEqual(expect.arrayContaining(['House', 'Boat', 'Car', 'Caravan']));
+    await press(r, 'House');
+    expect(mock_navigate).toHaveBeenLastCalledWith('Household');
+    expect(pressable(r, 'Add another record')).toBeUndefined();
+  });
+
+  it('chooses between homes along the top', async () => {
     arrange(['Laundry'], [HOME, BACH]);
     const r = await open();
     expect(texts(r)).toEqual(expect.arrayContaining(['Home', 'Bach']));

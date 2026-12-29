@@ -38,7 +38,7 @@ export async function reachPassword(page: Page, email: string, path = '/') {
  * comes depends on what the shared account has already been shown.
  */
 export async function pastSetup(page: Page) {
-  const list = page.getByLabel('Add something to the house');
+  const list = page.getByLabel('Search everything', { exact: true });
   const catchUp = page.getByText('Welcome to Snag Home', { exact: true });
   const tour = page.getByText('How Snag Home works', { exact: true });
   await expect(list.or(catchUp).or(tour)).toBeVisible({ timeout: 90_000 });

@@ -70,10 +70,9 @@ async function leaveAndComeBack(page: Page) {
 test('the walkthrough survives the tab going away and coming back', async ({ page }) => {
   await signIn(page);
 
-  await page.getByText('House', { exact: true }).first().click();
-  await page.getByLabel(/^Kitchen, /).click();
-  await page.getByLabel('Add to Kitchen').click();
-  await page.getByLabel('An item', { exact: true }).click();
+  // From the first page, because a room with nothing recorded has no tile.
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: /^An item/ }).click();
   // The walkthrough opens on the photo now, which is the step the original
   // report came from: the camera is what sends the tab away.
   await expect(page.getByText('Photograph the label')).toBeVisible({ timeout: 30_000 });

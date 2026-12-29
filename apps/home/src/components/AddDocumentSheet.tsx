@@ -22,6 +22,7 @@ import {
 import { labelReadingEnabled } from '../lib/labelReading';
 import type { Location, Thing } from '../types';
 import { DocumentFields, DocumentForField } from './DocumentFields';
+import { iconPicture, RecordRow } from './RecordParts';
 
 /** `read-document` takes ten. */
 const MAX_PAGES = 10;
@@ -36,6 +37,8 @@ interface Props {
   locations: Location[];
   /** Added from an item's page: that item is already chosen. */
   about?: Thing | null;
+  /** Added from the whole house's page. */
+  wholeHouse?: boolean;
   /** A file already attached to an item, being given its details. It moves into the document. */
   file?: { path: string; thing: Thing } | null;
   onClose: () => void;
@@ -61,7 +64,7 @@ const stem = (path: string) => documentName(path).replace(/\.[a-z0-9]{2,4}$/i, '
  * ever point at them. A file that was already on an item stays there.
  */
 export default function AddDocumentSheet({
-  visible, householdId, propertyId, things, locations, about = null, file = null, onClose, onAdded,
+  visible, householdId, propertyId, things, locations, about = null, wholeHouse = false, file = null, onClose, onAdded,
 }: Props) {
   const [step, setStep] = useState<'choose' | 'pages' | 'details'>('choose');
   const [photos, setPhotos] = useState<string[]>([]);
@@ -90,13 +93,13 @@ export default function AddDocumentSheet({
     keep.current = false;
     stored.current = [];
     const item = file?.thing ?? about;
-    answered.current = !!item;
+    answered.current = !!item || wholeHouse;
     setStep(file ? 'details' : 'choose');
     setPhotos([]);
     setFiles(file ? [file.path] : []);
     setNote(false);
     setDraft(EMPTY_DRAFT);
-    setTarget({ wholeHouse: false, thingIds: item ? [item.id] : [] });
+    setTarget({ wholeHouse: wholeHouse && !item, thingIds: item ? [item.id] : [] });
     setMatched(null);
     setReading('no');
     setBusy('');
@@ -285,20 +288,30 @@ export default function AddDocumentSheet({
       ) : null}
 
       {step === 'choose' && !uploading ? (
-        <Group>
-          <Row title="Take a photo" onPress={camera} leading={<Icon name="camera" size="md" color={Colors.primary} />} />
-          <Row title="Choose photos" onPress={library} leading={<Icon name="photos" size="md" color={Colors.primary} />} />
-          <Row title="Choose a PDF" onPress={pdf} leading={<Icon name="document" size="md" color={Colors.primary} />} />
-          <Row
+        <View>
+          <RecordRow
+            picture={iconPicture('camera')}
+            title="Take a photo"
+            detail="One photo for each page"
+            onPress={camera}
+          />
+          <RecordRow picture={iconPicture('photos')} title="Choose photos" onPress={library} />
+          <RecordRow
+            picture={iconPicture('document')}
+            title="Choose a file"
+            detail="Such as a PDF receipt or manual"
+            onPress={pdf}
+          />
+          <RecordRow
+            picture={iconPicture('edit')}
             title="Write a note"
             onPress={() => {
               setNote(true);
               setDraft({ ...EMPTY_DRAFT, kind: 'note' });
               setStep('details');
             }}
-            leading={<Icon name="edit" size="md" color={Colors.primary} />}
           />
-        </Group>
+        </View>
       ) : null}
 
       {step === 'pages' ? (

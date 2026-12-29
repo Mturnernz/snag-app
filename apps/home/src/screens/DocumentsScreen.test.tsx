@@ -49,13 +49,14 @@ afterEach(cleanup);
 
 it('puts what nobody has sorted first, and lists the files already on items', async () => {
   const r = await open([document({ id: 'a', things: [on] }), document({ id: 'b', name: 'Scan', kind: 'other' })], [oven]);
-  r.getByText('3 documents');
   r.getByText('To sort');
-  r.getByText('Sorted');
+  r.getByText('All types');
   r.getByText('No details yet');
-  r.getByText('Receipt, Oven, 4 Aug 2026');
+  r.getByText('Oven, 4 Aug 2026');
   await act(() => by(r, 'Scan').props.onPress());
   expect(mock_nav.navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'b' });
+  await act(() => by(r, 'Sort Scan').props.onPress());
+  expect(mock_nav.navigate).toHaveBeenLastCalledWith('DocumentDetail', { documentId: 'b', sort: true });
   await act(() => by(r, 'Open Oven manual.pdf').props.onPress());
   expect(mock_openUrl).toHaveBeenCalledWith('https://signed');
 });
@@ -64,16 +65,21 @@ it('searches every fact, and filters by type', async () => {
   const r = await open([
     document({ id: 'a', things: [on] }),
     document({ id: 'b', name: 'Home policy', kind: 'insurance', wholeHouse: true, endsOn: '2027-09-01', fromName: 'AMI' }),
+    // The search box is there once the list is long enough to need it.
+    ...[...Array(8)].map((_, i) => document({ id: `x${i}`, name: `Paper ${i}`, kind: 'manual', things: [on], fromName: 'LG' })),
   ]);
-  r.getByText('Insurance, Whole house, renews 1 Sep 2027');
+  r.getByText('Whole house, renews 1 Sep 2027');
+  await act(() => by(r, 'Choose a type').props.onPress());
   await act(() => by(r, 'Insurance').props.onPress());
+  r.getByText('Insurance');
   expect(by(r, 'Oven receipt')).toBeUndefined();
-  await act(() => by(r, 'All').props.onPress());
+  await act(() => by(r, 'Choose a type').props.onPress());
+  await act(() => by(r, 'All types').props.onPress());
   await act(() => by(r, 'Search documents').props.onChangeText('harvey'));
   expect(by(r, 'Home policy')).toBeUndefined();
   expect(by(r, 'Oven receipt')).toBeTruthy();
   await act(() => by(r, 'Search documents').props.onChangeText('boat'));
-  r.getByText('No documents match “boat”.');
+  r.getByText('Nothing found for “boat”.');
 });
 
 it('says a read that failed, rather than that there are none', async () => {
@@ -87,4 +93,11 @@ it('opens the sheet from an empty tab', async () => {
   r.getByText('No documents yet');
   await act(() => by(r, 'Add a document').props.onPress());
   expect(by(r, 'Take a photo')).toBeTruthy();
+});
+
+it('leaves out work somebody recorded, which is on the item’s own page', async () => {
+  const work = document({ id: 'w', kind: 'note', name: 'Pump replaced', things: [on], photoPaths: [], documentPaths: [] });
+  const r = await open([work, document({ id: 'a', things: [on] })]);
+  expect(by(r, 'Pump replaced')).toBeUndefined();
+  expect(by(r, 'Oven receipt')).toBeTruthy();
 });

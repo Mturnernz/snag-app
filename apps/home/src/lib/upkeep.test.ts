@@ -26,6 +26,6 @@ it('says how often and when it comes round again', () => {
   expect(howOften(upkeep())).toBe('every 6 months');
   expect(howOften(upkeep({ repeatDays: null }))).toBeNull();
   // An Auckland date, not the UTC one.
-  expect(doneWords(upkeep({ dueAt: '2027-06-01T00:00:00+12:00' }))).toBe('Done — next due 01/06/2027');
+  expect(doneWords(upkeep({ dueAt: '2027-06-01T00:00:00+12:00' }))).toBe('Done. Next due 01/06/2027');
   expect(doneWords(upkeep({ status: 'done' }))).toBe('Done');
 });

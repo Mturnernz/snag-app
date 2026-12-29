@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { activeSchemeId } from '../lib/colourScheme';
+import { appLook } from '../lib/look';
 import { SCHEMES } from './schemes';
 
 /**
@@ -36,7 +37,8 @@ import { SCHEMES } from './schemes';
  * `apps/web/src/app/globals.css` and `apps/staff/src/app/globals.css` mirror the
  * default (fern) values — change all three.
  */
-const scheme = SCHEMES[activeSchemeId()];
+const look = appLook();
+const scheme = look?.scheme ?? SCHEMES[activeSchemeId()];
 
 /** `hex` moved `t` of the way to white. For the tints a scheme derives. */
 function towardWhite(hex: string, t: number): string {
@@ -48,12 +50,12 @@ function towardWhite(hex: string, t: number): string {
   return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1).toUpperCase()}`;
 }
 
-const INK = '#141413';
-const GRAPHITE = '#57564F';
-const PENCIL = '#6A6962';
+const INK = look?.ink ?? '#141413';
+const GRAPHITE = look?.muted ?? '#57564F';
+const PENCIL = look?.muted ?? '#6A6962';
 const SLATE = '#35526E';
 const BRASS = '#825611';
-const CLAY = '#9E3522';
+const CLAY = look?.danger ?? '#9E3522';
 
 export const Colors = {
   // ── Bone & Glass, by name ───────────────────────────────────────────────
@@ -163,7 +165,7 @@ export const Colors = {
 
   separator: scheme.hairline,
   /** Disclosure chevrons, inactive tab icons. 3.2:1 on bone: an icon, never text. */
-  chevron: '#8F8D85',
+  chevron: look?.muted ?? '#8F8D85',
   /** The empty part of a budget bar. */
   track: scheme.well,
   /** The undecided part of a budget bar: the action, lightened. */
@@ -180,15 +182,15 @@ export const Colors = {
  * sheet; a full round for pills, avatars, the dock and the capture +.
  */
 export const Radius = {
-  card: 16,
+  card: look?.radius.card ?? 16,
   /** The top corners of a bottom sheet. */
-  sheet: 24,
-  button: 16,
+  sheet: look?.radius.sheet ?? 24,
+  button: look?.radius.button ?? 16,
   /** A pill: tinted inline actions such as Choose or Paid, and every chip. */
   pill: 999,
   /** A chip laid over a photo; the count badge on the cart. */
   chip: 6,
-  input: 12,
+  input: look?.radius.input ?? 12,
   avatar: 9999,
   /** A thumbnail in a row. */
   thumb: 12,
@@ -237,6 +239,12 @@ export const Typography = {
   heavy: '800' as const,
 };
 
+/** Rows start at the page's own gutter where the ground is white and a group is not a card. */
+export const ROW_INSET = look ? 0 : Spacing.lg;
+
+/** The outline a text box wears, or null where a box is a sunken well. */
+export const FIELD_LINE: string | null = look?.fieldLine ?? null;
+
 export const MIN_TOUCH_TARGET = 48;
 
 /**
@@ -257,7 +265,7 @@ const SANS_FALLBACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans
 const MONO_FALLBACK = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
 /** The file behind each weight, by the name `expo-font` registers it under. */
-export const FontFiles = {
+export const FontFiles = look?.fontFiles ?? {
   sans400: 'SchibstedGrotesk_400Regular',
   sans500: 'SchibstedGrotesk_500Medium',
   sans600: 'SchibstedGrotesk_600SemiBold',
@@ -265,7 +273,7 @@ export const FontFiles = {
   sans800: 'SchibstedGrotesk_800ExtraBold',
   mono400: 'DMMono_400Regular',
   mono500: 'DMMono_500Medium',
-} as const;
+};
 
 /** A family as a style takes it: the bare name on a phone, a stack on the web. */
 export function fontFamily(file: string, mono = false): string {

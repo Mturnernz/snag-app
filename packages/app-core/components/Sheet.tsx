@@ -3,7 +3,7 @@ import { View, Modal, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { Text } from './Text';
 import { useEdgeInsets } from '../hooks/useEdgeInsets';
 
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET, ROW_INSET } from '../constants/theme';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 
 interface Props {
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm,
   },
   grab: { width: 36, height: 5, borderRadius: 3, backgroundColor: Colors.border, alignSelf: 'center' },
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md, marginTop: Spacing.md, paddingHorizontal: 4 },
+  head: { flexDirection: 'row', alignItems: ROW_INSET === 0 ? 'center' : 'flex-start', gap: Spacing.md, marginTop: Spacing.md, paddingHorizontal: 4 },
   titles: { flex: 1, minWidth: 0, gap: 4 },
   title: {
     fontSize: Typography.title2, lineHeight: 28, fontWeight: Typography.bold,

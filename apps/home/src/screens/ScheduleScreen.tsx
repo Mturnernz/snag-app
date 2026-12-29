@@ -442,7 +442,7 @@ export default function ScheduleScreen() {
             <EmptyState
               icon="calendar-outline"
               title={selected ? 'Nothing on this day' : `Nothing in ${MONTHS[monthOf]}`}
-              message="Dates come from what is in Upkeep: when each job is next due, and when it was last done."
+              message="Service dates show here when they are due, and when they were last done."
             />
           )
         ) : (

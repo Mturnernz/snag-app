@@ -94,8 +94,10 @@ const mock_lookUpProduct = jest.fn();
 const mock_getThings = jest.fn();
 const mock_setThingUses = jest.fn();
 const mock_getDocuments = jest.fn();
+const mock_createDocument = jest.fn();
 jest.mock('@snag/app-core/lib/supabase', () => ({
   getDocuments: (...a: unknown[]) => mock_getDocuments(...a),
+  createDocument: (...a: unknown[]) => mock_createDocument(...a),
   getThings: (...a: unknown[]) => mock_getThings(...a),
   setThingUses: (...a: unknown[]) => mock_setThingUses(...a),
   getProductLookup: (...a: unknown[]) => mock_getProductLookup(...a),
@@ -156,6 +158,7 @@ jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: (...a: unknown[]) => m
 jest.mock('@snag/app-core/hooks/useHousehold', () => ({
   useHousehold: () => ({
     household: { id: 'h1', name: 'Home', createdAt: '' },
+    properties: [{ id: 'p', householdId: 'h1', name: 'Home' }],
     locations: [{ id: 'l1', propertyId: 'p', name: 'Kitchen', sortOrder: 0 }],
   }),
 }));
@@ -197,8 +200,18 @@ async function open(over: Partial<any> = {}) {
   return result;
 }
 
+/** Presses one of the choices behind the page's own *Add*. */
+const add = async (r: RenderResult, label: string) => {
+  const name = r.root.findAll((n) => /^Add to /.test(n.props.accessibilityLabel ?? '') && n.props.onPress, { deep: true })[0];
+  await TestRenderer.act(async () => { name.props.onPress(); });
+  await TestRenderer.act(async () => { await pressable(r, label).props.onPress(); });
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
+  mock_createDocument.mockResolvedValue('d9');
+  mock_getThings.mockResolvedValue([]);
+  mock_getDocuments.mockResolvedValue([]);
   mock_getSnags.mockResolvedValue([]);
   mock_getLabelReadingsToCheck.mockResolvedValue([]);
   mock_resolveLabelReading.mockResolvedValue(undefined);
@@ -295,21 +308,16 @@ describe('ThingDetailScreen', () => {
     expect(mock_showAlert).not.toHaveBeenCalled();
   });
 
-  it('takes photographs from here, with the camera and from the library', async () => {
-    const result = await open();
-    expect(pressable(result, 'Take a photo')).toBeTruthy();
-    expect(pressable(result, 'Choose photos')).toBeTruthy();
-  });
-
   // Android Chrome drops the camera from a picker that takes several files, so
   // one *Add photos* meant leaving the app to photograph the thing in front of
   // you. Both sit beside adding a document, in the section that attaches things.
   it('offers the camera and the library beside adding a document', async () => {
-    const result = await open({ photoPaths: ['h1/plate.jpg'] });
+    const result = await open({ name: 'Oven', photoPaths: ['h1/plate.jpg'] });
+    await TestRenderer.act(async () => { pressable(result, 'Add to Oven').props.onPress(); });
 
-    expect(pressable(result, 'Take a photo')).toBeTruthy();
-    expect(pressable(result, 'Choose photos')).toBeTruthy();
-    expect(pressable(result, 'Add a document')).toBeTruthy();
+    for (const label of ['Take a photo', 'Choose photos', 'Add a document', 'Add work done']) {
+      expect(pressable(result, label)).toBeTruthy();
+    }
   });
 
   it('adds one taken with the camera, after the ones already there', async () => {
@@ -317,9 +325,7 @@ describe('ThingDetailScreen', () => {
     mock_compressAndUpload.mockResolvedValueOnce({ path: 'h1/shot.jpg' });
     const result = await open({ photoPaths: ['h1/plate.jpg'] });
 
-    await TestRenderer.act(async () => {
-      await pressable(result, 'Take a photo').props.onPress();
-    });
+    await add(result, 'Take a photo');
 
     expect(mock_pickPhotos).not.toHaveBeenCalled();
     expect(mock_updateThing).toHaveBeenCalledWith('t1', { photoPaths: ['h1/plate.jpg', 'h1/shot.jpg'] });
@@ -334,9 +340,7 @@ describe('ThingDetailScreen', () => {
       .mockResolvedValueOnce({ path: 'h1/b.jpg' });
     const result = await open({ photoPaths: ['h1/plate.jpg'] });
 
-    await TestRenderer.act(async () => {
-      await pressable(result, 'Choose photos').props.onPress();
-    });
+    await add(result, 'Choose photos');
 
     expect(mock_updateThing).toHaveBeenCalledTimes(1);
     expect(mock_updateThing).toHaveBeenCalledWith('t1', {
@@ -351,9 +355,7 @@ describe('ThingDetailScreen', () => {
     mock_compressAndUpload.mockResolvedValueOnce({ path: 'bach/a.jpg' });
     const result = await open({ householdId: 'bach' });
 
-    await TestRenderer.act(async () => {
-      await pressable(result, 'Choose photos').props.onPress();
-    });
+    await add(result, 'Choose photos');
 
     expect(mock_photoFileName).toHaveBeenCalledWith('bach');
   });
@@ -367,9 +369,7 @@ describe('ThingDetailScreen', () => {
       .mockRejectedValueOnce(new Error('Network'));
     const result = await open({ photoPaths: [] });
 
-    await TestRenderer.act(async () => {
-      await pressable(result, 'Choose photos').props.onPress();
-    });
+    await add(result, 'Choose photos');
 
     expect(mock_updateThing).toHaveBeenCalledWith('t1', { photoPaths: ['h1/a.jpg'] });
     expect(mock_showAlert).toHaveBeenCalledWith("1 of 2 didn't save", expect.any(String));
@@ -379,9 +379,7 @@ describe('ThingDetailScreen', () => {
     mock_pickPhotos.mockResolvedValue({ uris: [], dropped: 0 });
     const result = await open({ photoPaths: ['h1/plate.jpg'] });
 
-    await TestRenderer.act(async () => {
-      await pressable(result, 'Choose photos').props.onPress();
-    });
+    await add(result, 'Choose photos');
 
     expect(mock_updateThing).not.toHaveBeenCalled();
   });
@@ -393,17 +391,14 @@ describe('ThingDetailScreen', () => {
     mock_compressAndUpload.mockResolvedValueOnce({ path: 'h1/a.jpg' });
     const result = await open({ photoPaths: [] });
 
-    await TestRenderer.act(async () => {
-      await pressable(result, 'Choose photos').props.onPress();
-    });
+    await add(result, 'Choose photos');
 
     expect(mock_updateThing).toHaveBeenCalledWith('t1', { photoPaths: ['h1/a.jpg'] });
     expect(mock_showAlert).toHaveBeenCalledWith('5 at a time', expect.stringContaining('other 3'));
   });
 
-  it('offers to add a document, and lists a file with no details by its own filename', async () => {
+  it('lists a file with no details by its own filename', async () => {
     const result = await open({ documentPaths: ['h1/docs/1757800000000-123456-Rangehood manual.pdf'] });
-    expect(pressable(result, 'Add a document')).toBeTruthy();
     expect(pressable(result, 'Open Rangehood manual.pdf')).toBeTruthy();
     expect(pressable(result, 'Add details to Rangehood manual.pdf')).toBeTruthy();
   });
@@ -420,8 +415,7 @@ describe('ThingDetailScreen', () => {
         paper({}), paper({ id: 'd2', name: 'Oven receipt', things: [{ id: 'other', name: 'Oven' }] }),
       ]);
       const result = await open({ make: 'Smeg', model: 'KSET900' });
-      result.getByText('Covered until');
-      result.getByText('1 Mar 2029');
+      result.getByText('Covered until 1 Mar 2029');
       expect(pressable(result, 'Oven receipt')).toBeUndefined();
       await TestRenderer.act(async () => { pressable(result, 'Rangehood warranty')!.props.onPress(); });
       expect(mock_navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'd1' });
@@ -430,13 +424,13 @@ describe('ThingDetailScreen', () => {
     it('a date set on the item itself is the one shown', async () => {
       mock_getDocuments.mockResolvedValue([paper({})]);
       const result = await open({ make: 'Smeg', model: 'KSET900', warrantyUntil: '2027-05-04' });
-      expect(result.queryByText('Covered until')).toBeNull();
+      result.getByText('Covered until 4 May 2027');
     });
 
     it('cannot take the page down', async () => {
       mock_getDocuments.mockRejectedValue(new Error('offline'));
       const result = await open({ make: 'Smeg', model: 'KSET900' });
-      expect(pressable(result, 'Add a document')).toBeTruthy();
+      expect(texts(result)).toContain('KSET900');
     });
   });
 
@@ -500,11 +494,11 @@ describe('ThingDetailScreen', () => {
     mock_createSnag.mockResolvedValue({ id: 'new-snag' });
 
     const result = await open({ name: 'Heat pump', room: 'Living room' });
-    await TestRenderer.act(async () => { pressable(result, 'Schedule service').props.onPress(); });
+    await TestRenderer.act(async () => { pressable(result, 'Service dates').props.onPress(); });
     await TestRenderer.act(async () => {
       boxes(result)['Who services it'].props.onChangeText('Plumbing Co');
     });
-    await TestRenderer.act(async () => { pressable(result, 'Put it in Upkeep').props.onPress(); });
+    await TestRenderer.act(async () => { pressable(result, 'Save').props.onPress(); });
 
     // The cycle and who does it are facts about the appliance.
     expect(mock_updateThing).toHaveBeenCalledWith('t1', {
@@ -525,7 +519,7 @@ describe('ThingDetailScreen', () => {
     // Pressing "Schedule service" has already said yes. Making somebody pick
     // from four before anything is on screen is the rail this replaced.
     const result = await open({ name: 'Heat pump' });
-    await TestRenderer.act(async () => { pressable(result, 'Schedule service').props.onPress(); });
+    await TestRenderer.act(async () => { pressable(result, 'Service dates').props.onPress(); });
 
     const six = result.root.findAll(
       (n) => typeof n.type !== 'string' && n.props?.accessibilityLabel === 'Every 6 months',
@@ -548,11 +542,11 @@ describe('ThingDetailScreen', () => {
     mock_setSnagStatus.mockResolvedValue(serviceJob({ repeatDays: 365 }));
 
     const result = await open({ name: 'Heat pump', serviceDays: 180 });
-    expect(texts(result).some((t) => t.includes('next due'))).toBe(true);
+    expect(texts(result).some((t) => t.includes('Next service'))).toBe(true);
 
-    await TestRenderer.act(async () => { pressable(result, 'Schedule service').props.onPress(); });
+    await TestRenderer.act(async () => { pressable(result, 'Service dates').props.onPress(); });
     await TestRenderer.act(async () => { pressable(result, 'Every year').props.onPress(); });
-    await TestRenderer.act(async () => { pressable(result, 'Update the service job').props.onPress(); });
+    await TestRenderer.act(async () => { pressable(result, 'Save').props.onPress(); });
 
     expect(mock_createSnag).not.toHaveBeenCalled();
     expect(mock_updateSnag).toHaveBeenCalledWith('svc', expect.objectContaining({ repeatDays: 365 }));
@@ -563,7 +557,7 @@ describe('ThingDetailScreen', () => {
   it('opens on the cycle the job carries, and asks for the next one, not the first', async () => {
     mock_getSnags.mockResolvedValue([serviceJob({ repeatDays: 730 })]);
     const result = await open({ name: 'Heat pump', serviceDays: 180 });
-    await TestRenderer.act(async () => { pressable(result, 'Schedule service').props.onPress(); });
+    await TestRenderer.act(async () => { pressable(result, 'Service dates').props.onPress(); });
 
     const two = result.root.findAll(
       (n) => typeof n.type !== 'string' && n.props?.accessibilityLabel === 'Every 2 years',
@@ -581,8 +575,8 @@ describe('ThingDetailScreen', () => {
     mock_updateThing.mockResolvedValue(thing({ name: 'Heat pump' }));
 
     const result = await open({ name: 'Heat pump', serviceDays: 180 });
-    await TestRenderer.act(async () => { pressable(result, 'Schedule service').props.onPress(); });
-    await TestRenderer.act(async () => { await pressable(result, 'Stop servicing it').props.onPress(); });
+    await TestRenderer.act(async () => { pressable(result, 'Service dates').props.onPress(); });
+    await TestRenderer.act(async () => { await pressable(result, 'Remove the service dates').props.onPress(); });
 
     expect(mock_updateSnag).toHaveBeenCalledWith('svc', { repeatDays: null });
     expect(mock_setSnagStatus).toHaveBeenCalledWith('svc', 'done');
@@ -707,13 +701,13 @@ describe('the cart beside what it takes', () => {
 });
 
 describe('a paint swatch', () => {
-  const swatches = (r: RenderResult) =>
-    r.root.findAll((n) => typeof n.props.accessibilityLabel === 'string'
-      && n.props.accessibilityLabel.startsWith('Swatch #'), { deep: true });
+  /** The page's picture is the paint's own colour. */
+  const swatches = (r: RenderResult) => r.root.findAll((n) => typeof n.type === 'string'
+    && /^#(eae8df|405341)$/i.test(require('react-native').StyleSheet.flatten(n.props.style)?.backgroundColor ?? ''), { deep: true });
 
   it('draws the colour a saved hex describes', async () => {
     const r = await open({ kind: 'finish', name: 'Wan White', spec: { hex: '#eae8df' } });
-    expect(swatches(r).map((n) => n.props.accessibilityLabel)).toContain('Swatch #EAE8DF');
+    expect(swatches(r).length).toBeGreaterThan(0);
   });
 
   it('draws nothing, and says why, for something that is not a colour', async () => {
@@ -729,24 +723,6 @@ describe('a paint swatch', () => {
     expect(pressable(r, 'Add a swatch')).toBeUndefined();
   });
 
-  // The strip in the order it is drawn: each photo, and the swatch tile.
-  const strip = (r: RenderResult) => r.root.findAll(
-    (n) => typeof n.type === 'string' && typeof n.props.accessibilityLabel === 'string'
-      && (n.props.accessibilityLabel === 'Open this photo' || n.props.accessibilityLabel.startsWith('Swatch #')),
-    { deep: true },
-  ).map((n) => n.props.accessibilityLabel);
-
-  it('sits second in the strip, after the first photo, or first when there is none', async () => {
-    let r = await open({ kind: 'finish', name: 'Wan White', spec: { hex: 'eae8df' }, photoPaths: ['h1/a.jpg', 'h1/b.jpg'] });
-    expect(strip(r)).toEqual(['Open this photo', 'Swatch #EAE8DF', 'Open this photo']);
-
-    r = await open({ kind: 'finish', name: 'Wan White', spec: { hex: 'eae8df' }, photoPaths: ['h1/a.jpg'] });
-    expect(strip(r)).toEqual(['Open this photo', 'Swatch #EAE8DF']);
-
-    r = await open({ kind: 'finish', name: 'Wan White', spec: { hex: 'eae8df' } });
-    expect(strip(r)).toEqual(['Swatch #EAE8DF']);
-  });
-
   it('shows the hex as text under the photos, and writes a change when its box is left', async () => {
     const r = await open({ kind: 'finish', name: 'Wan White', spec: { hex: 'eae8df' } });
     expect(texts(r)).toContain('#EAE8DF');
@@ -754,8 +730,6 @@ describe('a paint swatch', () => {
 
     await TestRenderer.act(async () => { pressable(r, 'Change the swatch').props.onPress(); });
     await TestRenderer.act(async () => { boxes(r)['Swatch (hex)'].props.onChangeText('#405341'); });
-    // The tile answers while it is typed.
-    expect(strip(r)).toEqual(['Swatch #405341']);
 
     mock_updateThing.mockResolvedValue(thing({ kind: 'finish', name: 'Wan White', spec: { hex: '#405341' } }));
     await TestRenderer.act(async () => { await boxes(r)['Swatch (hex)'].props.onBlur(); });
@@ -765,7 +739,6 @@ describe('a paint swatch', () => {
 
   it('offers a swatch on a paint that has none', async () => {
     const r = await open({ kind: 'finish', name: 'Wan White' });
-    expect(strip(r)).toEqual([]);
     expect(texts(r)).toContain('Swatch');
     expect(pressable(r, 'Add a swatch')).toBeTruthy();
   });
@@ -961,7 +934,7 @@ describe('what the maker says', () => {
     mock_lookUpProduct.mockResolvedValue(found());
     const result = await open(HEAT_PUMP);
     expect(texts(result)).toContain(
-      "Nothing for the MSZ-GS60VFD could be confirmed on Mitsubishi Electric's own website, so nothing is suggested.",
+      "Nothing for the MSZ-GS60VFD could be confirmed on Mitsubishi Electric's own website.",
     );
     await TestRenderer.act(async () => { await pressable(result, 'Look it up again').props.onPress(); });
     expect(mock_lookUpProduct).toHaveBeenCalledWith(expect.objectContaining({ again: true }));
@@ -991,7 +964,7 @@ describe('what the maker says', () => {
     mock_getProductLookup.mockResolvedValue(found({ status: 'pending', facts: null }));
     let result = await open(HEAT_PUMP);
     expect(texts(result)).toContain(
-      "Looking on Mitsubishi Electric's own website and checking what it finds — this can take a minute.",
+      "Looking on Mitsubishi Electric's own website. This can take a minute.",
     );
     // Asked about again while it runs, and the timer goes with the page.
     await TestRenderer.act(async () => { result.unmount(); });
@@ -1286,9 +1259,7 @@ describe('photos added on this phone or the other one', () => {
     const result = await open({ photoPaths: ['h1/plate.jpg', 'h1/gone.jpg'] });
     mock_getThing.mockResolvedValue(thing({ photoPaths: ['h1/plate.jpg'] }));
 
-    await TestRenderer.act(async () => {
-      await pressable(result, 'Take a photo').props.onPress();
-    });
+    await add(result, 'Take a photo');
 
     expect(mock_updateThing).toHaveBeenCalledWith('t1', { photoPaths: ['h1/plate.jpg', 'h1/shot.jpg'] });
   });
@@ -1404,7 +1375,7 @@ describe('reading a record', () => {
     const r = await open({ name: 'Dishwasher', make: 'Bosch', model: 'SMS6HAI01A', serial: '7A204871' });
     expect(texts(r)).toContain('SMS6HAI01A');
     expect(pressable(r, 'Copy model')).toBeTruthy();
-    expect(pressable(r, 'Copy serial: 7A204871')).toBeTruthy();
+    expect(pressable(r, 'Copy serial number')).toBeTruthy();
     expect(boxesDrawn(r)).toBe(false);
   });
 
@@ -1417,16 +1388,76 @@ describe('reading a record', () => {
     expect(boxesDrawn(r)).toBe(false);
   });
 
-  it('opens on the boxes when there is nothing to read yet', async () => {
-    const r = await open();
+  it('opens to read even when there is little to read, with the boxes one press away', async () => {
+    const r = await open({ name: 'Ladder' });
+    expect(boxesDrawn(r)).toBe(false);
+    await TestRenderer.act(async () => { pressable(r, 'Edit the details').props.onPress(); });
     expect(boxesDrawn(r)).toBe(true);
-    expect(pressable(r, 'Edit the details')).toBeFalsy();
+    expect(pressable(r, 'Add year made')).toBeTruthy();
+  });
+});
+
+describe('what was done to it', () => {
+  const job = (over: Partial<any> = {}): any => ({
+    id: 'svc', status: 'open', thingId: 't1', linkedThings: [{ id: 't1' }],
+    repeatDays: 365, dueAt: new Date(Date.now() - 86_400_000).toISOString(), parts: [], bought: [], ...over,
+  });
+  const button = (r: RenderResult) => r.root.findAll((n) => n.props.label === 'Save' && n.props.onPress, { deep: true })
+    .filter((n) => { let p: any = n; while (p) { if (p.props?.visible === false) return false; p = p.parent; } return true; });
+
+  it('keeps work as a dated note about the item, and changes no service', async () => {
+    const r = await open({ name: 'Heat pump' });
+    await add(r, 'Add work done');
+    await TestRenderer.act(async () => { boxes(r)['What was done'].props.onChangeText('Fan replaced'); });
+    await TestRenderer.act(async () => { boxes(r)['Cost (optional)'].props.onChangeText('$180'); });
+    await TestRenderer.act(async () => { await button(r)[0].props.onPress(); });
+    expect(mock_createDocument).toHaveBeenCalledWith(expect.objectContaining({
+      propertyId: 'p', kind: 'note', name: 'Fan replaced', amount: 180, thingIds: ['t1'], photoPaths: [], documentPaths: [],
+    }));
+    expect(mock_setSnagStatus).not.toHaveBeenCalled();
   });
 
-  it('opens the box of a field offered as a pill', async () => {
-    const r = await open({ make: 'Bosch', model: 'SMS6HAI01A' });
-    await TestRenderer.act(async () => { pressable(r, 'Add year made').props.onPress(); });
-    expect(boxesDrawn(r)).toBe(true);
-    expect(boxes(r)['Year made']).toBeTruthy();
+  it('says nothing about a service that is weeks away', async () => {
+    mock_getSnags.mockResolvedValue([job({ dueAt: new Date(Date.now() + 60 * 86_400_000).toISOString() })]);
+    expect(pressable(await open({ name: 'Heat pump' }), 'Mark as serviced')).toBeUndefined();
+  });
+
+  it('marks a due service done once, and keeps it in the history', async () => {
+    mock_getSnags.mockResolvedValue([job()]);
+    const { dayAfter } = require('../components/WorkDoneSheet');
+    const { dayKey } = require('@snag/supabase-queries');
+    const next = dayAfter(dayKey(new Date().toISOString()), 365);
+    mock_setSnagStatus.mockResolvedValue(job({ dueAt: `${next}T00:00:00` }));
+    const r = await open({ name: 'Heat pump' });
+    await TestRenderer.act(async () => { pressable(r, 'Mark as serviced').props.onPress(); });
+    await TestRenderer.act(async () => { await button(r)[0].props.onPress(); });
+    expect(mock_setSnagStatus.mock.calls).toEqual([['svc', 'done']]);
+    // The date it rolled to is the one asked for, so there is nothing to change.
+    expect(mock_updateSnag).not.toHaveBeenCalled();
+    expect(mock_createDocument).toHaveBeenCalledWith(expect.objectContaining({ name: 'Serviced', kind: 'note' }));
+    expect(pressable(r, 'Mark as serviced')).toBeUndefined();
+  });
+
+  it('is not asked for a second time when only the history could not be saved', async () => {
+    mock_getSnags.mockResolvedValue([job()]);
+    mock_setSnagStatus.mockResolvedValue(job({ dueAt: '2099-01-01T00:00:00' }));
+    mock_updateSnag.mockResolvedValue(job({ dueAt: '2099-01-01T00:00:00' }));
+    mock_createDocument.mockRejectedValue(new Error('offline'));
+    const r = await open({ name: 'Heat pump' });
+    await TestRenderer.act(async () => { pressable(r, 'Mark as serviced').props.onPress(); });
+    await TestRenderer.act(async () => { await button(r)[0].props.onPress(); });
+    expect(mock_showAlert).toHaveBeenCalledWith('Partly saved', expect.stringContaining('not in the history'));
+    expect(pressable(r, 'Mark as serviced')).toBeUndefined();
+  });
+
+  it('shows the history newest first', async () => {
+    const note = (id: string, name: string, dated: string) => ({
+      id, householdId: 'h1', propertyId: 'p', kind: 'note', name, fromName: 'Cool Air', dated, amount: null, endsOn: null,
+      notes: name, photoPaths: [], documentPaths: [], wholeHouse: false, things: [{ id: 't1', name: 'Heat pump' }], createdAt: '',
+    });
+    mock_getDocuments.mockResolvedValue([note('a', 'Installed', '2020-01-01'), note('b', 'Serviced', '2025-01-01')]);
+    const all = texts(await open({ name: 'Heat pump' }));
+    expect(all.indexOf('Serviced')).toBeGreaterThan(-1);
+    expect(all.indexOf('Serviced')).toBeLessThan(all.indexOf('Installed'));
   });
 });

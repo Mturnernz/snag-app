@@ -4,18 +4,18 @@ import { useNavigation, useRoute, type RouteProp } from '@react-navigation/nativ
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import {
-  documentName, endsOnLabel, formatExactDate, formatMoney, thingDetailLine, thingHeadline,
+  documentName, endsOnLabel, formatExactDate, formatMoney, isToSort, thingDetailLine, thingHeadline,
 } from '@snag/supabase-queries';
 import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
 import EmptyState from '@snag/app-core/components/EmptyState';
-import { Group, groupedStyles, Pill, PrimaryButton, Row, SectionTitle } from '@snag/app-core/components/Grouped';
+import { groupedStyles, PrimaryButton } from '@snag/app-core/components/Grouped';
 import Icon from '@snag/app-core/components/Icon';
 import PhotoViewer from '@snag/app-core/components/PhotoViewer';
 import ScreenHeader from '@snag/app-core/components/ScreenHeader';
 import Sheet from '@snag/app-core/components/Sheet';
 import SignedImage from '@snag/app-core/components/SignedImage';
 import { Text } from '@snag/app-core/components/Text';
-import { Colors, MIN_TOUCH_TARGET, Radius, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { showAlert } from '@snag/app-core/lib/alert';
@@ -24,17 +24,21 @@ import {
 } from '@snag/app-core/lib/supabase';
 
 import { DocumentFields, DocumentForField } from '../components/DocumentFields';
+import { documentIcon } from '../components/DocumentRow';
+import PicturePage from '../components/PicturePage';
+import { Foot, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
 import ShareDocumentSheet from '../components/ShareDocumentSheet';
 import {
   detailsFrom, draftOf, EMPTY_DRAFT, type DocumentDraft, type DocumentFor,
 } from '../lib/documentForm';
 import { openFile } from '../lib/openFile';
+import { itemPicture, itemsOf } from '../lib/record';
 import { DOCUMENT_KIND_LABELS, type HouseDocument, type RootStackParamList, type Thing } from '../types';
 
 /** One document: its pages, what it says, and what it is for. */
 export default function DocumentDetailScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { documentId } = useRoute<RouteProp<RootStackParamList, 'DocumentDetail'>>().params;
+  const { documentId, sort } = useRoute<RouteProp<RootStackParamList, 'DocumentDetail'>>().params;
   const { locations } = useHousehold();
   const { showToast } = useToast();
 
@@ -42,6 +46,7 @@ export default function DocumentDetailScreen() {
   const [state, setState] = useState<'loading' | 'ready' | 'gone' | 'failed'>('loading');
   const [things, setThings] = useState<Thing[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  const [itemUrls, setItemUrls] = useState<Record<string, string>>({});
   const [viewing, setViewing] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -69,11 +74,22 @@ export default function DocumentDetailScreen() {
       if (mine !== seq.current) return;
       setUrls(signed);
       setThings(items);
+      const about = items.filter((t) => next.things.some((d) => d.id === t.id)).map((t) => t.photoPaths[0]).filter(Boolean);
+      if (about.length > 0) setItemUrls(await getFileUrls(about).catch(() => ({})));
     } catch {
       if (mine === seq.current) setState((now) => (now === 'ready' ? now : 'failed'));
     }
   }, [documentId]);
   useEffect(() => { void load(); }, [load]);
+
+  // Opened from *Sort*: straight to choosing, once.
+  const sorting = useRef(!!sort);
+  useEffect(() => {
+    if (!sorting.current || !document) return;
+    sorting.current = false;
+    edit('for');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [document]);
 
   function edit(what: 'details' | 'for') {
     if (!document) return;
@@ -141,103 +157,128 @@ export default function DocumentDetailScreen() {
   }
 
   const files = document.photoPaths.length + document.documentPaths.length;
+  const unsorted = isToSort(document);
   const facts = [
+    { label: 'Type', value: DOCUMENT_KIND_LABELS[document.kind] },
     { label: 'From', value: document.fromName },
     { label: 'Date', value: formatExactDate(document.dated) },
-    { label: 'Amount paid', value: formatMoney(document.amount) },
+    { label: 'Cost', value: formatMoney(document.amount) },
     { label: endsOnLabel(document.kind), value: formatExactDate(document.endsOn) },
   ].filter((fact) => fact.value);
   const photos = document.photoPaths.map((path) => urls[path]).filter(Boolean);
+  const view = (path: string) => {
+    const at = photos.indexOf(urls[path]);
+    if (at >= 0) setViewing(at);
+  };
+  const [cover, ...rest] = document.photoPaths;
 
   return (
     <View style={groupedStyles.screen}>
-      <ScreenHeader
-        title={DOCUMENT_KIND_LABELS[document.kind]}
-        rightSlot={(
+      <PicturePage
+        picture={iconPicture(documentIcon(document.kind))}
+        hero={(
           <Pressable
-            onPress={() => setMenu(true)}
-            style={styles.more}
-            accessibilityRole="button"
-            accessibilityLabel="More"
+            onPress={() => (cover ? view(cover) : document.documentPaths[0] ? openFile(document.documentPaths[0]) : undefined)}
+            disabled={files === 0}
+            style={[styles.hero, files === 0 && styles.heroNote]}
+            accessibilityRole={files > 0 ? 'imagebutton' : undefined}
+            accessibilityLabel={files === 0 ? undefined
+              : cover ? 'Open page 1' : `Open ${documentName(document.documentPaths[0])}`}
           >
-            <Icon name="more" size="md" color={Colors.textPrimary} />
+            {cover ? (
+              <SignedImage uri={urls[cover]} style={styles.paper} resizeMode="cover" accessibilityLabel="Page 1" />
+            ) : (
+              <View style={[styles.paper, styles.sheet]}>
+                <Icon name={documentIcon(document.kind)} size={40} color={Colors.textPrimary} />
+                {files > 0 ? <Text style={styles.openWords}>Open the PDF</Text> : null}
+              </View>
+            )}
           </Pressable>
         )}
-      />
-      <ScrollView contentContainerStyle={groupedStyles.content}>
-        <Text style={groupedStyles.largeTitle} accessibilityRole="header">{document.name}</Text>
-
-        {document.photoPaths.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-            {document.photoPaths.map((path, index) => (
-              <Pressable
-                key={path}
-                onPress={() => {
-                  const at = photos.indexOf(urls[path]);
-                  if (at >= 0) setViewing(at);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Open page ${index + 1}`}
-              >
-                <SignedImage uri={urls[path]} style={styles.page} accessibilityLabel={`Page ${index + 1}`} />
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-        {document.documentPaths.length > 0 ? (
-          <Group>
-            {document.documentPaths.map((path) => (
-              <Row
-                key={path}
-                title={documentName(path)}
-                accessibilityLabel={`Open ${documentName(path)}`}
-                onPress={() => openFile(path)}
-                leading={<Icon name="document" size="md" color={Colors.primary} />}
-              />
-            ))}
-          </Group>
-        ) : null}
-
-        {document.notes ? <Text style={styles.notes}>{document.notes}</Text> : null}
-
-        {facts.length > 0 ? (
-          <Group>
-            {facts.map((fact) => (
-              <View key={fact.label} style={styles.fact}>
-                <Text style={styles.factLabel}>{fact.label}</Text>
-                <Text style={styles.factValue}>{fact.value}</Text>
-              </View>
-            ))}
-          </Group>
-        ) : null}
-
-        <View style={groupedStyles.block}>
-          <SectionTitle
-            title="For"
-            action={<Pill label="Change" accessibilityLabel="Change what it is for" onPress={() => edit('for')} />}
-          />
-          <Group>
-            {document.wholeHouse ? <Row title="Whole house" /> : null}
-            {document.things.map((thing) => (
-              <Row
-                key={thing.id}
-                title={thingHeadline(thing as Thing)}
-                subtitle={[thingDetailLine(thing as Thing), thing.room].filter(Boolean).join(', ')}
-                onPress={() => navigation.navigate('ThingDetail', { thingId: thing.id })}
-              />
-            ))}
-            {!document.wholeHouse && document.things.length === 0 ? (
-              <Row title="Nothing chosen yet" subtitle="It stays under To sort until you choose." />
-            ) : null}
-          </Group>
+        title={document.name}
+        onEdit={() => setMenu(true)}
+        editLabel="Edit this document"
+        footer={unsorted || files > 0 ? (
+          <Foot hint={unsorted ? 'No item chosen' : files === 1 ? '1 file' : `${files} files`}>
+            {unsorted
+              ? <SolidButton label="Choose an item" onPress={() => edit('for')} />
+              : <SolidButton label="Share" onPress={() => setSharing(true)} />}
+          </Foot>
+        ) : undefined}
+      >
+        <View style={styles.facts}>
+          {facts.map((fact) => (
+            <View key={fact.label} style={styles.fact}>
+              <Text style={styles.factLabel}>{fact.label}</Text>
+              <Text style={styles.factValue}>{fact.value}</Text>
+            </View>
+          ))}
         </View>
-      </ScrollView>
+        {document.notes && document.notes !== document.name ? <Text style={styles.notes}>{document.notes}</Text> : null}
+
+        {unsorted ? null : (
+          <Section
+            title="For"
+            action={<LinkButton label="Change" accessibilityLabel="Change what it is for" onPress={() => edit('for')} />}
+          >
+            {document.wholeHouse ? (
+              <RecordRow
+                picture={iconPicture('house')}
+                title="Whole house"
+                onPress={() => navigation.navigate('HouseRoom', { room: null })}
+              />
+            ) : null}
+            {document.things.map((thing) => {
+              const whole = things.find((one) => one.id === thing.id);
+              return (
+                <RecordRow
+                  key={thing.id}
+                  picture={itemPicture(whole ?? { ...thing, spec: {}, photoPaths: [] })}
+                  url={itemUrls[whole?.photoPaths[0] ?? '']}
+                  title={thingHeadline(thing as Thing)}
+                  detail={[thingDetailLine(thing as Thing), thing.room].filter(Boolean).join(', ')}
+                  onPress={() => navigation.navigate('ThingDetail', { thingId: thing.id })}
+                />
+              );
+            })}
+          </Section>
+        )}
+
+        {rest.length > 0 || document.documentPaths.length > (cover ? 0 : 1) ? (
+          <Section title="Pages">
+            {rest.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+                {document.photoPaths.map((path, index) => (
+                  <Pressable
+                    key={path}
+                    onPress={() => view(path)}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={`Open page ${index + 1} of ${document.photoPaths.length}`}
+                  >
+                    <SignedImage uri={urls[path]} style={styles.page} accessibilityLabel={`Page ${index + 1}`} />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
+            {document.documentPaths.map((path) => (
+              <RecordRow
+                key={path}
+                picture={iconPicture('document')}
+                title={documentName(path)}
+                accessibilityLabel={`Open the file ${documentName(path)}`}
+                onPress={() => openFile(path)}
+              />
+            ))}
+          </Section>
+        ) : null}
+      </PicturePage>
 
       <Sheet visible={menu} title={document.name} onClose={() => setMenu(false)}>
-        <Group>
-          <Row title="Edit details" onPress={() => edit('details')} />
+        <View>
+          <RecordRow title="Edit the details" onPress={() => edit('details')} />
+          <RecordRow title="Change what it is for" onPress={() => edit('for')} />
           {files > 0 ? (
-            <Row
+            <RecordRow
               title="Share"
               onPress={() => {
                 setMenu(false);
@@ -245,26 +286,25 @@ export default function DocumentDetailScreen() {
               }}
             />
           ) : null}
-          <Row
+          <RecordRow
             title="Delete"
-            tone="danger"
             onPress={() => {
               setMenu(false);
               setDeleting(true);
             }}
           />
-        </Group>
+        </View>
       </Sheet>
 
       <Sheet
         visible={editing !== null}
-        title={editing === 'for' ? 'What is it for?' : 'Edit details'}
+        title={editing === 'for' ? 'What is it for?' : 'Edit the details'}
         onClose={() => setEditing(null)}
         footer={<PrimaryButton label="Save" busy={busy} onPress={save} />}
       >
         {problem ? <Text style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
         {editing === 'for' ? (
-          <DocumentForField value={target} onChange={setTarget} things={things} locations={locations} />
+          <DocumentForField value={target} onChange={setTarget} things={itemsOf(things)} locations={locations} />
         ) : (
           <DocumentFields draft={draft} onChange={setDraft} />
         )}
@@ -294,16 +334,25 @@ export default function DocumentDetailScreen() {
 
 const styles = StyleSheet.create({
   waiting: { marginTop: Spacing.xxxl },
-  more: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-  strip: { gap: Spacing.sm },
-  // A page is taller than it is wide.
-  page: { width: 168, height: 224, borderRadius: Radius.input, backgroundColor: Colors.sunken },
-  notes: { fontSize: Typography.body, lineHeight: 24, color: Colors.textPrimary },
-  fact: {
-    flexDirection: 'row', alignItems: 'baseline', gap: Spacing.md, minHeight: MIN_TOUCH_TARGET,
-    paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
+  hero: { height: 380, backgroundColor: '#DFE6E2', alignItems: 'center', justifyContent: 'flex-end' },
+  heroNote: { height: 240 },
+  paper: {
+    width: 230, height: 316, marginBottom: 12, borderTopLeftRadius: 4, borderTopRightRadius: 4,
+    backgroundColor: Colors.white,
   },
-  factLabel: { fontSize: Typography.body, color: Colors.textMuted },
-  factValue: { flex: 1, minWidth: 0, textAlign: 'right', fontSize: Typography.body, color: Colors.textPrimary },
+  sheet: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  openWords: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  facts: { marginTop: 14 },
+  fact: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, minHeight: 46, paddingVertical: 8,
+  },
+  factLabel: { fontSize: 16, lineHeight: 22, color: Colors.textMuted },
+  factValue: {
+    flex: 1, minWidth: 0, textAlign: 'right', fontSize: 16, lineHeight: 22, fontWeight: Typography.semibold,
+    color: Colors.textPrimary,
+  },
+  notes: { fontSize: 16, lineHeight: 23, color: Colors.textPrimary, marginTop: 8 },
+  strip: { gap: 10, paddingVertical: 6 },
+  page: { width: 120, height: 160, borderRadius: 8, backgroundColor: '#DFE6E2' },
   problem: { fontSize: Typography.subhead, lineHeight: 20, color: Colors.danger },
 });

@@ -11,16 +11,19 @@ export type RootStackParamList = {
   HouseRoom: { room: string | null };
   /** One job that comes round. It is a `home.snags` row, so the param says so. */
   UpkeepDetail: { snagId: string };
-  DocumentDetail: { documentId: string };
-  /** Upkeep by date, opened from the Upkeep tab. */
+  /** `sort` opens it on *What is it for?*. */
+  DocumentDetail: { documentId: string; sort?: boolean };
+  ShutOff: { thingId: string };
+  /** Service dates: a list, and the same by month. */
+  Upkeep: undefined;
   Schedule: undefined;
+  ShareRecords: undefined;
+  /** The account. Its name is the shared one, which is also what `/you` opens. */
+  Profile: undefined;
   Household: undefined;
 };
 
 export type MainTabParamList = {
   House: undefined;
   Documents: undefined;
-  /** `newJob` is the dock's + pressed on You: a stamp, new each press. */
-  Upkeep: { newJob?: number } | undefined;
-  Profile: undefined;
 };

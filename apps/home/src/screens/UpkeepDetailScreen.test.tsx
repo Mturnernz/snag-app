@@ -60,7 +60,7 @@ it('marks it done, and says when it comes round again', async () => {
   mock_setSnagStatus.mockResolvedValue(upkeep({ dueAt: '2027-06-01T00:00:00+12:00' }));
   await act(() => by(r, 'Mark done').props.onPress());
   expect(mock_setSnagStatus).toHaveBeenCalledWith('u1', 'done');
-  expect(mock_toast).toHaveBeenCalledWith('Done — next due 01/06/2027');
+  expect(mock_toast).toHaveBeenCalledWith('Done. Next due 01/06/2027');
 });
 
 it('changes how often without starting the job, leaving its date alone', async () => {

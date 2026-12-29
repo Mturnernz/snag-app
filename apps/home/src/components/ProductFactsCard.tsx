@@ -69,7 +69,7 @@ export default function ProductFactsCard({
           <View style={styles.pending}>
             <ActivityIndicator size="small" color={Colors.textMuted} />
             <Text style={styles.caption}>
-              {`Looking on ${make}'s own website and checking what it finds — this can take a minute.`}
+              {`Looking on ${make}'s own website. This can take a minute.`}
             </Text>
           </View>
         </Group>
@@ -122,7 +122,7 @@ export default function ProductFactsCard({
         <Group>
           <View style={styles.body}>
             <Text style={styles.caption}>
-              {`Nothing for the ${model} could be confirmed on ${make}'s own website, so nothing is suggested.`}
+              {`Nothing for the ${model} could be confirmed on ${make}'s own website.`}
             </Text>
           </View>
           <View style={styles.actions}>
@@ -192,20 +192,19 @@ export default function ProductFactsCard({
       {/* A fact the reader can check, which is the only kind of line this
           app allows under a section: every row opens where it says so. */}
       <Text style={styles.note}>
-        {`Each one is written on ${make}'s own website for this model — tap it to see where.`}
+        {`Each one is written on ${make}'s own website for this model. Open one to see where.`}
       </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  block: { gap: Spacing.sm },
-  body: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md },
+  block: { gap: Spacing.sm, marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: Colors.hairline },
+  body: { paddingVertical: Spacing.md },
   pending: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
   caption: { flex: 1, fontSize: Typography.subhead, lineHeight: 20, color: Colors.textMuted },

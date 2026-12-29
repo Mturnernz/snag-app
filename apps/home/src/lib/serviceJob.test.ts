@@ -62,12 +62,12 @@ describe('fileServiceJob', () => {
     });
     const days = Math.round((new Date(input.dueAt).getTime() - Date.now()) / 86_400_000);
     expect(days).toBeGreaterThanOrEqual(364);
-    expect(said).toBe('Service in Upkeep · every year');
+    expect(said).toBe('Saved. Serviced every year');
   });
 
   it('says so rather than throwing when the job cannot be filed', async () => {
     mock_createSnag.mockRejectedValue(new Error('Network'));
     const said = await fileServiceJob(thing({ serviceDays: 180 }));
-    expect(said).toMatch(/couldn't be added/);
+    expect(said).toMatch(/service date is not/);
   });
 });

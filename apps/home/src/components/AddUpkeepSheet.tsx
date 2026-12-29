@@ -67,9 +67,9 @@ export default function AddUpkeepSheet({ visible, locations, onAdd, onCreateRoom
   async function add() {
     if (busy) return;
     const description = what.trim();
-    if (!description) return setProblem('Say what comes round');
+    if (!description) return setProblem('Enter what needs doing.');
     const n = Number(count);
-    if (!/^\d+$/.test(count) || n < 1) return setProblem('Type how many');
+    if (!/^\d+$/.test(count) || n < 1) return setProblem('Enter how many.');
     const repeatDays = cycleDays(n, unit);
     if (repeatDays > MAX_CYCLE_DAYS) return setProblem('Ten years is the longest');
 
@@ -99,12 +99,12 @@ export default function AddUpkeepSheet({ visible, locations, onAdd, onCreateRoom
   return (
     <Sheet
       visible={visible}
-      title="Add upkeep"
+      title="Add a service date"
       onClose={onClose}
       closeLabel="Cancel"
-      footer={<PrimaryButton label="Add it" onPress={add} busy={busy} />}
+      footer={<PrimaryButton label="Save" onPress={add} busy={busy} />}
     >
-      <Text style={styles.label}>What comes round?</Text>
+      <Text style={styles.label}>What needs doing?</Text>
       <TextInput
         style={styles.box}
         value={what}
@@ -113,7 +113,7 @@ export default function AddUpkeepSheet({ visible, locations, onAdd, onCreateRoom
         maxLength={500}
         autoCapitalize="sentences"
         returnKeyType="done"
-        accessibilityLabel="What comes round?"
+        accessibilityLabel="What needs doing?"
       />
 
       <Text style={styles.label}>Which room?</Text>
@@ -140,7 +140,7 @@ export default function AddUpkeepSheet({ visible, locations, onAdd, onCreateRoom
         label="First due"
         value={first}
         onChangeValue={setFirst}
-        placeholder="One round from today"
+        placeholder=""
         pickerTitle="When is it first due?"
       />
 

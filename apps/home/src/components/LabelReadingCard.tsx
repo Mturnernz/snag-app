@@ -154,13 +154,12 @@ export default function LabelReadingCard({
 }
 
 const styles = StyleSheet.create({
-  block: { gap: Spacing.sm },
-  body: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md },
+  block: { gap: Spacing.sm, marginTop: Spacing.xl },
+  body: { paddingVertical: Spacing.md },
   pending: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
   caption: { flex: 1, fontSize: Typography.subhead, lineHeight: 20, color: Colors.textMuted },
@@ -168,15 +167,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    paddingHorizontal: Spacing.md,
   },
   suggested: {
-    fontFamily: Fonts.mono,
-    fontSize: Typography.xs,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    fontSize: 14,
+    fontWeight: Typography.semibold,
     color: Colors.textMuted,
-    paddingHorizontal: 4,
     marginTop: Spacing.xs,
   },
   dismiss: { alignItems: 'flex-start' },

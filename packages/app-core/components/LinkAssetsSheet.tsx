@@ -185,7 +185,7 @@ export default function LinkAssetsSheet({
           {!loading && shown.length === 0 ? (
             <Text style={styles.miss}>
               {things.length === 0
-                ? 'Nothing is recorded at this place yet. The House tab is where things are added.'
+                ? 'Nothing is recorded at this place yet. Add items in Snag Home.'
                 : 'Nothing here matches that.'}
             </Text>
           ) : null}

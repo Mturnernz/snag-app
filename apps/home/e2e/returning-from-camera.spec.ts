@@ -71,13 +71,9 @@ test('the walkthrough survives the tab going away and coming back', async ({ pag
   await signIn(page);
 
   await page.getByText('House', { exact: true }).first().click();
-  // The House tab is a grid of rooms, and a room's + is on its own page. The
-  // grid may be showing only the rooms with something recorded, so ask for
-  // all of them when that choice is offered.
-  const allRooms = page.getByRole('radio', { name: 'All rooms' });
-  if (await allRooms.count()) await allRooms.click();
-  await page.getByRole('button', { name: 'Open Kitchen' }).click();
-  await page.getByLabel('Add something to Kitchen').click();
+  await page.getByLabel(/^Kitchen, /).click();
+  await page.getByLabel('Add to Kitchen').click();
+  await page.getByLabel('An item', { exact: true }).click();
   // The walkthrough opens on the photo now, which is the step the original
   // report came from: the camera is what sends the tab away.
   await expect(page.getByText('Photograph the label')).toBeVisible({ timeout: 30_000 });

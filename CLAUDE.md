@@ -23,7 +23,7 @@ screen is in, this section wins**; the sections themselves still hold for the sc
 | App | Folder | Address | Tabs |
 |---|---|---|---|
 | **Snag** — one-off jobs and the shopping list | `apps/mobile` | app.snaghq.co.nz | List · You |
-| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | House · Documents · Upkeep · You |
+| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | Records · Documents, and a Shut-offs button |
 | **Snag Projects** — renovations | `apps/projects` | projects.snaghq.co.nz | Projects · You |
 
 - **They share everything below the screens**: one Supabase project, the `home` schema, one login, one
@@ -36,6 +36,44 @@ screen is in, this section wins**; the sections themselves still hold for the sc
   `configureApp` in `index.js`, before `Boot`. Import by path (`@snag/app-core/components/Text`); there
   is no barrel, because one import through it would load `theme.ts` before the colour scheme settles.
 - **`packages/integrations` is the only place one app may know about another.** See below.
+
+### Snag Home's own design (December 2026)
+
+The owner approved a design for Snag Home in a clickable preview, and `apps/home` was rebuilt to it.
+**Where anything below disagrees about a Snag Home screen, this section wins**; Snag and Snag Projects
+kept Bone & Glass and must not change by a pixel.
+
+- **The look is `apps/home/src/look.ts`**, handed over in its `AppConfig` and read by `theme.ts` as the
+  stylesheets are built (`packages/app-core/lib/look.ts`): white page, one green, Figtree, outlined boxes.
+  Shared components follow it only through tokens (`ROW_INSET`, `FIELD_LINE`), which are null or the old
+  value without a look. The colour-scheme picker is hidden with one.
+- **No divider-boxed groups, no all-caps labels, no middle dots, no arrows on links.** `RecordParts.tsx`
+  has the row, section, link and button every Snag Home page uses. A button's word is the word in the
+  message that follows it.
+- **Records** (route `House`) is search and *Add*, one line when something is due this week, the rooms as
+  pictures (fullest first), then *Whole house*, *Service dates*, *Share records*, *Add another home* and
+  *Account*. Upkeep, Schedule and Account are pages reached from there; their addresses still work.
+  Search covers items, facts, shut-offs and documents, across every home.
+- **A picture is a photo, or a drawing** (`drawings/`, `lib/record.ts`): the room's own photo, else a
+  drawing with its wall in the main wall colour. An item's photo never stands for its room.
+- **Three things a home keeps are not items**: where to turn something off, a fact about the house, and a
+  photo of a room. They are `home.things` rows of kind `fabric` with `spec.role` = `shutoff` | `fact` |
+  `room`, so there was no migration. **Every list of items takes `itemsOf()`**, or the water shut-off is
+  offered as something a receipt is for. A shut-off keeps where in `spec.where` and how in `notes`.
+- **An item opens to read**, always: the model with *Copy*, then only the parts that hold something. The
+  pencil opens the boxes, which stay mounted, so writing on blur and on leaving is unchanged. *Add* holds
+  photos, a document, work done and a part to rebuy.
+- **Work done is a dated `note` document about the item with no pages** (`isWorkDone`). It shows under
+  *History* and in no list of documents. **Mark as serviced** finishes the round first and writes the note
+  after: a note that fails is said, and the service is never offered for ticking twice.
+- **Ghosts are gone from the rooms.** An empty room says *No items recorded*; the add walkthrough still
+  suggests what a room usually has. No screen reads or writes `absent_things` any more.
+- **Share records** makes one PDF of what was chosen. Documents are named in it, not attached.
+- **It is quiet**: nothing is sent to a phone, and the due line is the only prompt.
+
+`record.test.ts` pins what is an item and the history; `ShutOffsSheet.test.tsx`,
+`ShareRecordsScreen.test.tsx` and the screens' own specs the rest. Boats, cars, caravans and emailing a
+document in are agreed and not built.
 
 ### Which app a job belongs to
 

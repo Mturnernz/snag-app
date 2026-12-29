@@ -9,7 +9,7 @@ import {
   type TextProps,
   type TextStyle,
 } from 'react-native';
-import { Colors, FontFiles, Fonts, fontFamily } from '../constants/theme';
+import { Colors, FIELD_LINE, FontFiles, Fonts, Radius, fontFamily } from '../constants/theme';
 
 /**
  * `Text` and `TextInput`, set in Bone & Glass's two families.
@@ -92,13 +92,27 @@ const WEB_FOCUS = {
   outlineStyle: 'solid', outlineWidth: 2, outlineOffset: 2, outlineColor: Colors.primary,
 } as object;
 
-export const TextInput = forwardRef<RNTextInput, TextInputProps>(function TextInput(
-  { style, onFocus, onBlur, ...rest }, ref,
+/**
+ * A box drawn as a well (it names a background) wears an outline instead, in an
+ * app whose look asks for one. A box inside a search field names none and is
+ * left alone, or it would be a box in a box.
+ */
+function outlined(style: StyleProp<TextStyle>): TextStyle | null {
+  if (!FIELD_LINE) return null;
+  const { backgroundColor } = (StyleSheet.flatten(style) ?? {}) as TextStyle;
+  if (!backgroundColor || backgroundColor === 'transparent') return null;
+  return { backgroundColor: Colors.surface, borderWidth: 1, borderColor: FIELD_LINE, borderRadius: Radius.input };
+}
+
+/** `ring={false}` is for a box whose surround shows the focus itself, as a search field does. */
+export const TextInput = forwardRef<RNTextInput, TextInputProps & { ring?: boolean }>(function TextInput(
+  { style, onFocus, onBlur, ring = true, ...rest }, ref,
 ) {
   const font = resolveFont(style, null);
   const [focused, setFocused] = useState(false);
+  const box = outlined(style);
   if (Platform.OS !== 'web') {
-    return <RNTextInput ref={ref} {...rest} onFocus={onFocus} onBlur={onBlur} style={font ? [style, font.style] : style} />;
+    return <RNTextInput ref={ref} {...rest} onFocus={onFocus} onBlur={onBlur} style={box || font ? [style, box, font?.style] : style} />;
   }
   return (
     <RNTextInput
@@ -106,7 +120,7 @@ export const TextInput = forwardRef<RNTextInput, TextInputProps>(function TextIn
       {...rest}
       onFocus={(e) => { setFocused(true); onFocus?.(e); }}
       onBlur={(e) => { setFocused(false); onBlur?.(e); }}
-      style={[style, font?.style, focused ? WEB_FOCUS : WEB_REST]}
+      style={[style, box, font?.style, focused && ring ? WEB_FOCUS : WEB_REST]}
     />
   );
 });

@@ -15,6 +15,7 @@ export const config: AppConfig = {
   dockFallback: {
     label: 'New project', route: 'Projects', params: () => ({ newProject: Date.now() }),
   },
+  accountPlace: 'the You tab',
   roomsChangeLater: 'any project, under Add a room to this job',
   tour: {
     stepId: 'projects-tour',

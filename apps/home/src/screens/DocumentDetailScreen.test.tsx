@@ -5,8 +5,9 @@ import DocumentDetailScreen from './DocumentDetailScreen';
 import { document, item } from '../test/documentFixture';
 
 const mock_nav = { navigate: jest.fn(), goBack: jest.fn(), addListener: () => () => {} };
+const mock_params: { documentId: string; sort?: boolean } = { documentId: 'd1' };
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => mock_nav, useRoute: () => ({ params: { documentId: 'd1' } }),
+  useNavigation: () => mock_nav, useRoute: () => ({ params: mock_params }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -61,8 +62,8 @@ it('shows what it says and opens the item it is for', async () => {
 
 it('an emptied box is saved as nothing', async () => {
   const r = await open(document({ things: [onOven] }));
-  await press(r, 'More');
-  await press(r, 'Edit details');
+  await press(r, 'Edit this document');
+  await press(r, 'Edit the details');
   await act(() => by(r, 'From')[0].props.onChangeText(''));
   await press(r, 'Save');
   expect(mock_update).toHaveBeenCalledWith('d1', {
@@ -79,11 +80,21 @@ it('changing what it is for is one write, and whole house lets go of the items',
   expect(mock_for).toHaveBeenCalledWith('d1', true, []);
 });
 
+it('opens on what it is for when it was opened to be sorted', async () => {
+  mock_params.sort = true;
+  const r = await open(document());
+  mock_params.sort = undefined;
+  r.getByText('What is it for?');
+  await press(r, 'Whole house');
+  await press(r, 'Save');
+  expect(mock_for).toHaveBeenCalledWith('d1', true, []);
+});
+
 it('keeps the sheet open with the reason when a save is refused', async () => {
   mock_update.mockRejectedValue(new Error('That document no longer exists'));
   const r = await open(document());
-  await press(r, 'More');
-  await press(r, 'Edit details');
+  await press(r, 'Edit this document');
+  await press(r, 'Edit the details');
   await press(r, 'Save');
   r.getByText('That document no longer exists');
 });
@@ -91,7 +102,7 @@ it('keeps the sheet open with the reason when a save is refused', async () => {
 it('asks before deleting, then clears its files', async () => {
   mock_deleteDocument.mockResolvedValue(['h/a.jpg']);
   const r = await open(document());
-  await press(r, 'More');
+  await press(r, 'Edit this document');
   await press(r, 'Delete');
   expect(mock_deleteDocument).not.toHaveBeenCalled();
   r.getByText('This deletes its file for everyone in this home.');

@@ -1,4 +1,5 @@
 import type { IconName } from './components/Icon';
+import { setLook, type AppLook } from './lib/look';
 
 /**
  * What one app tells the shared code about itself.
@@ -13,7 +14,7 @@ import type { IconName } from './components/Icon';
  * scope: `index.js` configures the app before anything renders, and a module
  * that read it while loading would depend on import order.
  *
- * **This file imports types only.** `Boot` runs before `constants/theme.ts`
+ * **This file imports types, and `lib/look.ts`, which imports none.** `Boot` runs before `constants/theme.ts`
  * may load (the colour scheme has to be settled first), and the config is set
  * before `Boot`.
  */
@@ -34,6 +35,8 @@ export type TourStepId = 'tour' | 'home-tour' | 'projects-tour';
 
 export interface AppConfig {
   id: AppId;
+  /** How it draws itself, when that is not Bone & Glass. See `lib/look.ts`. */
+  look?: AppLook;
   /** What the app calls itself: *Snag*, *Snag Home*. */
   name: string;
   /** Where its web build lives, with no trailing slash. Invite links carry it. */
@@ -52,6 +55,8 @@ export interface AppConfig {
   tabGlyphs: Record<string, [IconName, IconName]>;
   /** The dock's + on a tab that has none of its own. */
   dockFallback: { label: string; route: string; params: () => Record<string, unknown> };
+  /** Where the account page is, finishing "any time from …". */
+  accountPlace: string;
   /** Where rooms can be changed after setup, finishing "any time from …". */
   roomsChangeLater: string;
   tour: {
@@ -77,6 +82,7 @@ let current: AppConfig | null = null;
 
 export function configureApp(config: AppConfig): void {
   current = config;
+  setLook(config.look ?? null);
 }
 
 export function appConfig(): AppConfig {

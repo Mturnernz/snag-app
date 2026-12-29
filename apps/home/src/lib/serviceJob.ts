@@ -32,8 +32,8 @@ export async function fileServiceJob(thing: Thing): Promise<string | null> {
       dueAt: due.toISOString(),
       repeatDays: thing.serviceDays,
     });
-    return `Service in Upkeep · every ${describeCycle(thing.serviceDays)}`;
+    return `Saved. Serviced every ${describeCycle(thing.serviceDays)}`;
   } catch {
-    return "In the record — the service job couldn't be added, try Schedule service on its page";
+    return "Saved, but the service date is not. Add it from the item’s page.";
   }
 }

@@ -71,8 +71,8 @@ export function detailsFrom(
   const endsOn = parseLooseDate(draft.endsOn);
   if (endsOn === undefined) return { problem: 'The end date can’t be read. Try 8/11/2026.' };
   if (dated && endsOn && endsOn < dated) return { problem: 'It ends before it starts. Check the two dates.' };
-  const typed = draft.amount.replace(/[$,\s]/g, '');
-  if (typed && !/^\d+(\.\d{1,2})?$/.test(typed)) return { problem: 'The amount can’t be read. Try 1299 or 1299.50.' };
+  const amount = amountOf(draft.amount);
+  if (draft.amount.trim() && amount === null) return { problem: 'The amount can’t be read. Try 1299 or 1299.50.' };
 
   // Left without a name, it is called what it plainly is.
   const what = DOCUMENT_KIND_LABELS[kind].toLowerCase();
@@ -86,9 +86,15 @@ export function detailsFrom(
       name: name.slice(0, 120),
       fromName: draft.fromName.trim() || null,
       dated,
-      amount: typed ? Number(typed) : null,
+      amount,
       endsOn,
       notes: draft.notes.trim() || null,
     },
   };
+}
+
+/** `1299`, `$1,299.50`. Null when it is not an amount. */
+export function amountOf(typed: string): number | null {
+  const text = typed.replace(/[$,\s]/g, '');
+  return /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : null;
 }

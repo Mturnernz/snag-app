@@ -3,6 +3,7 @@ import { Platform, View } from 'react-native';
 import * as Font from 'expo-font';
 import { activeSchemeId, loadStoredScheme, setBootScheme } from './lib/colourScheme';
 import { SCHEMES } from './constants/schemes';
+import { appLook } from './lib/look';
 
 /**
  * What runs before the app: the colour scheme, then the fonts, then `App`.
@@ -35,7 +36,12 @@ const FONTS = {
 const FONT_WAIT_MS = 3000;
 
 function loadFonts(): Promise<void> {
-  return Font.loadAsync(FONTS).catch(() => undefined);
+  return Font.loadAsync(appLook()?.fonts() ?? FONTS).catch(() => undefined);
+}
+
+/** The page's ground before the first stylesheet exists. */
+function ground(): string {
+  return (appLook()?.scheme ?? SCHEMES[activeSchemeId()]).bone;
 }
 
 function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
@@ -57,7 +63,7 @@ export default function Boot({ loadApp }: Props) {
       // The page's own ground, so the moment before the first paint and the
       // overscroll past either end are the scheme's bone, not white.
       try {
-        const bone = SCHEMES[activeSchemeId()].bone;
+        const bone = ground();
         globalThis.document?.documentElement?.style.setProperty('background-color', bone);
         if (globalThis.document?.body) globalThis.document.body.style.backgroundColor = bone;
       } catch {
@@ -74,6 +80,6 @@ export default function Boot({ loadApp }: Props) {
     return () => { live = false; };
   }, []);
 
-  if (!App) return <View style={{ flex: 1, backgroundColor: SCHEMES[activeSchemeId()].bone }} />;
+  if (!App) return <View style={{ flex: 1, backgroundColor: ground() }} />;
   return <App />;
 }

@@ -10,6 +10,7 @@ export const testConfig: AppConfig = {
   preservedPaths: [/^\/snags\/[^/]+/, /^\/projects\/[^/]+/],
   tabGlyphs: { Snags: ['list', 'list-fill'], Profile: ['person', 'person-fill'] },
   dockFallback: { label: 'New job', route: 'Snags', params: () => ({ newJob: Date.now() }) },
+  accountPlace: 'the You tab',
   roomsChangeLater: 'the House tab, under Add a room',
   tour: {
     stepId: 'tour',

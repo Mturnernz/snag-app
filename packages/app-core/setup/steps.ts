@@ -106,7 +106,7 @@ export const setupSteps = (): SetupStep[] => [
     answered: () => false,
     skippable: true,
     needsHousehold: true,
-    changeLater: 'the You tab, under your house',
+    changeLater: `${appConfig().accountPlace}, under your house`,
   },
   {
     // Three cards — set up the house, add an appliance, log an issue — each
@@ -123,7 +123,7 @@ export const setupSteps = (): SetupStep[] => [
     skippable: true,
     needsHousehold: false,
     whatsNew: appConfig().tour.whatsNew,
-    changeLater: `the You tab, under How ${appConfig().name} works`,
+    changeLater: `${appConfig().accountPlace}, under How ${appConfig().name} works`,
   },
 ];
 

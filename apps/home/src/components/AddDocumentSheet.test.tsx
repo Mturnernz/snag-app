@@ -101,7 +101,7 @@ it('never waits for the reading, and a late one leaves typed answers alone', asy
   await press(r, 'Whole house');
   await act(() => land(said));
   expect(by(r, 'Name').props.value).toBe('My receipt');
-  expect(by(r, 'Whole house').props.accessibilityState.selected).toBe(true);
+  expect(by(r, 'Remove whole house')).toBeTruthy();
   expect(r.queryByText('Matched by model number.')).toBeNull();
 });
 
@@ -132,7 +132,7 @@ it('a PDF goes straight to its details, named after its file when it cannot be r
   mock_uploadFile.mockResolvedValue({ path: 'h/docs/1757800000000-12-Oven manual.pdf', error: null });
   mock_read.mockResolvedValue(null);
   const r = await open({ about: washer });
-  await press(r, 'Choose a PDF');
+  await press(r, 'Choose a file');
   expect(by(r, 'Name').props.value).toBe('Oven manual');
   await press(r, 'Save');
   expect(mock_create.mock.calls[0][0]).toMatchObject({
@@ -143,7 +143,7 @@ it('a PDF goes straight to its details, named after its file when it cannot be r
 it('says a PDF is too big before sending it', async () => {
   mock_pdf.mockResolvedValue({ canceled: false, assets: [{ uri: 'x', name: 'x.pdf', size: 16 * 1024 * 1024 }] });
   const r = await open();
-  await press(r, 'Choose a PDF');
+  await press(r, 'Choose a file');
   r.getByText('That file is over 15 MB, which is the most Snag Home can keep.');
   expect(mock_uploadFile).not.toHaveBeenCalled();
 });

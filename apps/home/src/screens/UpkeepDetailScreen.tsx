@@ -194,7 +194,7 @@ export default function UpkeepDetailScreen() {
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScreenHeader
-        title={job.room ?? 'Upkeep'}
+        title={job.room ?? 'Service date'}
         onBack={() => navigation.goBack()}
         rightSlot={(
           <Pressable
@@ -258,7 +258,7 @@ export default function UpkeepDetailScreen() {
           {[
             stopped ? 'Stopped' : job.dueAt ? `Next due ${formatDayFirst(dayKey(job.dueAt))}` : 'No date yet',
             job.lastDoneAt ? `last done ${relativeDay(job.lastDoneAt).toLowerCase()}` : null,
-          ].filter(Boolean).join(' · ')}
+          ].filter(Boolean).join(', ')}
         </Text>
 
         <JobNotes
@@ -365,7 +365,7 @@ export default function UpkeepDetailScreen() {
       <ConfirmDialog
         visible={confirming === 'stop'}
         title="Stop doing this?"
-        message="It leaves Upkeep and won't come round again. Its notes and photos are kept."
+        message="It won't come round again. Its notes and photos are kept."
         confirmLabel="Stop"
         onConfirm={stop}
         onCancel={() => setConfirming(null)}

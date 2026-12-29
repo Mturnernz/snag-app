@@ -4,11 +4,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { endsOnLabel, thingHeadline } from '@snag/supabase-queries';
 import DateField from '@snag/app-core/components/DateField';
 import LinkAssetsSheet from '@snag/app-core/components/LinkAssetsSheet';
-import { Text, TextInput } from '@snag/app-core/components/Text';
-import { Colors, MIN_TOUCH_TARGET, Radius, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { Text } from '@snag/app-core/components/Text';
+import { Colors, MIN_TOUCH_TARGET, Spacing, Typography } from '@snag/app-core/constants/theme';
 
 import { boxesFor, type DocumentDraft, type DocumentFor } from '../lib/documentForm';
+import { itemLine, itemPicture } from '../lib/record';
 import { DOCUMENT_KIND_LABELS, DOCUMENT_KINDS, type Location, type Thing } from '../types';
+import FieldBox from './FieldBox';
+import { iconPicture, OutlineButton, RecordRow } from './RecordParts';
 
 /** The app's one chip: a sunken well, ink when chosen, in a 48pt target. */
 export function Chip({ label, on, onPress, accessibilityLabel }: {
@@ -17,33 +20,13 @@ export function Chip({ label, on, onPress, accessibilityLabel }: {
   return (
     <Pressable
       onPress={onPress}
-      style={styles.chipTap}
+      style={[styles.chip, on && styles.chipOn]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected: on }}
     >
-      <View style={[styles.chip, on && styles.chipOn]}>
-        <Text style={[styles.chipLabel, on && styles.chipLabelOn]} numberOfLines={1}>{label}</Text>
-      </View>
+      <Text style={[styles.chipLabel, on && styles.chipLabelOn]} numberOfLines={1}>{label}</Text>
     </Pressable>
-  );
-}
-
-function Box({ label, value, onChange, ...rest }: {
-  label: string; value: string; onChange: (next: string) => void;
-  multiline?: boolean; keyboardType?: 'decimal-pad'; maxLength?: number; autoFocus?: boolean;
-}) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        {...rest}
-        style={[styles.box, rest.multiline && styles.tall]}
-        value={value}
-        onChangeText={onChange}
-        accessibilityLabel={label}
-      />
-    </View>
   );
 }
 
@@ -73,11 +56,11 @@ export function DocumentFields({ draft, onChange, focusNote = false }: {
           </View>
         </View>
       )}
-      <Box label="Name" value={draft.name} onChange={set('name')} maxLength={120} />
-      {show.fromName ? <Box label="From" value={draft.fromName} onChange={set('fromName')} maxLength={120} /> : null}
+      <FieldBox label="Name" value={draft.name} onChange={set('name')} maxLength={120} />
+      {show.fromName ? <FieldBox label="From" value={draft.fromName} onChange={set('fromName')} maxLength={120} /> : null}
       {show.dated ? <DateField label="Date" labelStyle={styles.dateLabel} value={draft.dated} onChangeValue={set('dated')} /> : null}
       {show.amount ? (
-        <Box label="Amount paid" value={draft.amount} onChange={set('amount')} keyboardType="decimal-pad" />
+        <FieldBox label="Cost" value={draft.amount} onChange={set('amount')} keyboardType="decimal-pad" />
       ) : null}
       {show.endsOn ? (
         <DateField
@@ -87,7 +70,7 @@ export function DocumentFields({ draft, onChange, focusNote = false }: {
           onChangeValue={set('endsOn')}
         />
       ) : null}
-      <Box label="Notes" value={draft.notes} onChange={set('notes')} multiline autoFocus={focusNote} />
+      <FieldBox label="Notes" value={draft.notes} onChange={set('notes')} multiline autoFocus={focusNote} />
     </>
   );
 }
@@ -110,25 +93,45 @@ export function DocumentForField({ value, onChange, things, locations, note }: {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>For</Text>
-      {note ? <Text style={styles.hint}>{note}</Text> : null}
-      <View style={styles.chips}>
-        <Chip
-          label="Whole house"
-          on={value.wholeHouse}
-          onPress={() => onChange({ wholeHouse: !value.wholeHouse, thingIds: [] })}
+      {value.wholeHouse ? (
+        <RecordRow
+          picture={iconPicture('house')}
+          title="Whole house"
+          detail={note}
+          accessory={(
+            <OutlineButton
+              label="Remove"
+              accessibilityLabel="Remove whole house"
+              onPress={() => onChange({ wholeHouse: false, thingIds: [] })}
+            />
+          )}
         />
-        {chosen.map((thing) => (
-          <Chip
-            key={thing.id}
-            label={thingHeadline(thing)}
-            accessibilityLabel={`Remove ${thingHeadline(thing)}`}
-            on
-            onPress={() => onChange({ ...value, thingIds: value.thingIds.filter((id) => id !== thing.id) })}
-          />
-        ))}
+      ) : null}
+      {chosen.map((thing) => (
+        <RecordRow
+          key={thing.id}
+          picture={itemPicture(thing)}
+          title={thingHeadline(thing)}
+          detail={note ?? itemLine(thing)}
+          accessory={(
+            <OutlineButton
+              label="Remove"
+              accessibilityLabel={`Remove ${thingHeadline(thing)}`}
+              onPress={() => onChange({ ...value, thingIds: value.thingIds.filter((id) => id !== thing.id) })}
+            />
+          )}
+        />
+      ))}
+      <View style={styles.chips}>
         {things.length > 0 ? (
-          <Chip label="Choose items" on={false} onPress={() => setChoosing(true)} />
+          <OutlineButton
+            label={chosen.length > 0 ? 'Change items' : 'Choose an item'}
+            onPress={() => setChoosing(true)}
+          />
         ) : null}
+        {value.wholeHouse ? null : (
+          <OutlineButton label="Whole house" onPress={() => onChange({ wholeHouse: true, thingIds: [] })} />
+        )}
       </View>
       <LinkAssetsSheet
         visible={choosing}
@@ -148,24 +151,16 @@ export function DocumentForField({ value, onChange, things, locations, note }: {
 
 const styles = StyleSheet.create({
   field: { gap: Spacing.xs },
-  label: { fontSize: Typography.sm, fontWeight: Typography.semibold, color: Colors.textSecondary },
+  label: { fontSize: 14, lineHeight: 19, fontWeight: Typography.semibold, color: Colors.textPrimary },
   dateLabel: {
-    fontSize: Typography.sm, color: Colors.textSecondary, textTransform: 'none', letterSpacing: 0,
+    fontSize: 14, fontWeight: Typography.semibold, color: Colors.textPrimary, textTransform: 'none', letterSpacing: 0,
   },
-  hint: { fontSize: Typography.subhead, color: Colors.textMuted },
-  box: {
-    minHeight: MIN_TOUCH_TARGET, borderRadius: Radius.input, backgroundColor: Colors.sunken,
-    paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm,
-    fontSize: Typography.body, color: Colors.textPrimary, minWidth: 0,
-  },
-  tall: { height: 96, textAlignVertical: 'top' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.sm },
-  chipTap: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', maxWidth: '100%' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
-    minHeight: 34, justifyContent: 'center', borderRadius: 17, paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.sunken,
+    minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 15, maxWidth: '100%',
+    borderWidth: 1, borderColor: '#6B7478',
   },
-  chipOn: { backgroundColor: Colors.textPrimary },
-  chipLabel: { fontSize: Typography.subhead, color: Colors.textSecondary },
-  chipLabelOn: { color: Colors.background },
+  chipOn: { backgroundColor: Colors.selected, borderColor: Colors.selected },
+  chipLabel: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  chipLabelOn: { color: Colors.onSelected },
 });

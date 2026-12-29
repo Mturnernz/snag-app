@@ -1,92 +1,72 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import {
-  isToSort, looseFiles, placeTitle, searchDocuments, searchLooseFiles, type LooseFile,
-} from '@snag/supabase-queries';
+import { isToSort, looseFiles, searchDocuments, searchLooseFiles, type LooseFile } from '@snag/supabase-queries';
 import EmptyState from '@snag/app-core/components/EmptyState';
-import Fab from '@snag/app-core/components/Fab';
-import { Group, SectionTitle } from '@snag/app-core/components/Grouped';
-import HomePickerSheet from '@snag/app-core/components/HomePickerSheet';
 import Icon from '@snag/app-core/components/Icon';
+import Sheet from '@snag/app-core/components/Sheet';
 import { Text, TextInput } from '@snag/app-core/components/Text';
-import { Colors, MIN_TOUCH_TARGET, Radius, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
 import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { useDockClearance } from '@snag/app-core/navigation/Dock';
 
 import AddDocumentSheet from '../components/AddDocumentSheet';
-import { Chip } from '../components/DocumentFields';
-import DocumentRow, { LooseFileRow } from '../components/DocumentRow';
+import { DocumentRecordRow, LooseFileRow } from '../components/DocumentRow';
+import { AddPill, GUTTER, HomeChips, LinkButton, OutlineButton, RecordRow, Section } from '../components/RecordParts';
 import { useDocuments } from '../hooks/useDocuments';
 import { openFile } from '../lib/openFile';
+import { isWorkDone, itemsOf } from '../lib/record';
 import {
   DOCUMENT_KIND_PLURALS, DOCUMENT_KINDS, type DocumentKind, type RootStackParamList,
 } from '../types';
 
 /**
- * Receipts, warranties, manuals, policies and council papers.
+ * Every document for this home: the ones with nothing chosen yet first, then
+ * the rest, one type at a time when somebody chooses one.
  *
- * What nobody has said a use for is at the top, under *To sort*: a paper
- * photographed in a hurry is kept, and finding it again is what makes that
- * safe. Files attached to an item before documents had details are listed too,
- * so nothing already kept is missing from here.
+ * Work somebody typed in is a note about an item and is on that item's page; it
+ * has no pages of its own, so it is not listed as a document.
  */
 export default function DocumentsScreen() {
   const clearance = useDockClearance();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useEdgeInsets();
-  const { properties, activeProperty, locations } = useHousehold();
+  const { activeProperty, locations } = useHousehold();
   const { showToast } = useToast();
   const { documents, things, failed, load } = useDocuments(activeProperty?.id ?? null, navigation);
 
   const [query, setQuery] = useState('');
+  const [typing, setTyping] = useState(false);
   const [kind, setKind] = useState<DocumentKind | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [detailing, setDetailing] = useState<LooseFile | null>(null);
-  const [placesOpen, setPlacesOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const all = documents ?? [];
-  const kinds = useMemo(
-    () => DOCUMENT_KINDS.filter((one) => (documents ?? []).some((d) => d.kind === one)),
-    [documents],
-  );
+  const all = useMemo(() => (documents ?? []).filter((d) => !isWorkDone(d)), [documents]);
+  const kinds = useMemo(() => DOCUMENT_KINDS.filter((one) => all.some((d) => d.kind === one)), [all]);
   // The last document of a kind may have gone while it was the filter.
   const only = kind && kinds.includes(kind) ? kind : null;
-  const found = searchDocuments(all, query).filter((d) => !only || d.kind === only);
+  const found = searchDocuments(all, query);
   const toSort = found.filter(isToSort);
-  const sorted = found.filter((d) => !isToSort(d));
+  const sorted = found.filter((d) => !isToSort(d) && (!only || d.kind === only));
   const loose = looseFiles(things);
   const looseFound = only ? [] : searchLooseFiles(loose, query);
   const total = all.length + loose.length;
 
-  const open = (documentId: string) => navigation.navigate('DocumentDetail', { documentId });
+  const open = (documentId: string, sort = false) => (
+    navigation.navigate('DocumentDetail', sort ? { documentId, sort } : { documentId })
+  );
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => setPlacesOpen(true)}
-          disabled={properties.length < 2}
-          style={styles.place}
-          accessibilityRole={properties.length > 1 ? 'button' : undefined}
-        >
-          <Text style={styles.title} accessibilityRole="header">{placeTitle(activeProperty, properties)}</Text>
-          {properties.length > 1 ? <Icon name="chevron-down" size="sm" color={Colors.textMuted} /> : null}
-        </Pressable>
-        {documents && total > 0 ? (
-          <Text style={styles.sub}>{total === 1 ? '1 document' : `${total} documents`}</Text>
-        ) : null}
-      </View>
-
+    <View style={styles.container}>
       <ScrollView
         contentContainerStyle={[
-          styles.content,
-          { paddingBottom: Math.max(clearance, Spacing.xxxl) + Spacing.lg },
+          styles.content, { paddingTop: insets.top + 24, paddingBottom: Math.max(clearance, 64) + GUTTER },
         ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={(
@@ -101,6 +81,12 @@ export default function DocumentsScreen() {
           />
         )}
       >
+        <View style={styles.header}>
+          <Text style={styles.title} accessibilityRole="header">Documents</Text>
+          <AddPill onPress={() => setAdding(true)} accessibilityLabel="Add a document" />
+        </View>
+        <View style={styles.homes}><HomeChips flush /></View>
+
         {documents === null && failed ? (
           <EmptyState
             icon="document"
@@ -112,102 +98,100 @@ export default function DocumentsScreen() {
         ) : documents === null ? (
           <ActivityIndicator color={Colors.primary} style={styles.waiting} />
         ) : total === 0 ? (
-          <EmptyState
-            icon="document"
-            title="No documents yet"
-            message="Keep receipts, warranties, manuals and insurance here, beside the item they are for."
-            actionLabel="Add a document"
-            onAction={() => setAdding(true)}
-          />
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>No documents yet</Text>
+            <Text style={styles.words}>
+              Keep receipts, warranties, manuals and insurance here, with the item each one is for.
+            </Text>
+          </View>
         ) : (
           <>
-            <View style={styles.searchRow}>
-              <Icon name="search" size="md" color={Colors.textMuted} />
-              <TextInput
-                style={styles.search}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search documents"
-                placeholderTextColor={Colors.textMuted}
-                autoCorrect={false}
-                autoCapitalize="none"
-                returnKeyType="search"
-                accessibilityLabel="Search documents"
-              />
-              {query ? (
-                <Pressable
-                  onPress={() => setQuery('')}
-                  style={styles.clear}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear the search"
-                >
-                  <Icon name="close-circle" size="md" color={Colors.textMuted} />
-                </Pressable>
-              ) : null}
-            </View>
-
-            {kinds.length > 1 ? (
-              <View style={styles.kinds}>
-                <Chip label="All" on={!only} onPress={() => setKind(null)} />
-                {kinds.map((one) => (
-                  <Chip
-                    key={one}
-                    label={DOCUMENT_KIND_PLURALS[one]}
-                    on={only === one}
-                    onPress={() => setKind(only === one ? null : one)}
+            {/* A short list is read faster than it is searched. */}
+            {total > 8 || query ? (
+              <View style={[styles.search, typing && styles.searchOn]}>
+                <Icon name="search" size={20} color={Colors.textMuted} />
+                <TextInput
+                  style={styles.searchBox}
+                  ring={false}
+                  onFocus={() => setTyping(true)}
+                  onBlur={() => setTyping(false)}
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search documents"
+                  placeholderTextColor={Colors.textMuted}
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                  returnKeyType="search"
+                  accessibilityLabel="Search documents"
+                />
+              </View>
+            ) : null}
+            {toSort.length > 0 ? (
+              <Section title="To sort" first>
+                {toSort.map((d) => (
+                  <DocumentRecordRow
+                    key={d.id}
+                    document={d}
+                    onPress={() => open(d.id)}
+                    accessory={(
+                      <OutlineButton label="Sort" accessibilityLabel={`Sort ${d.name}`} onPress={() => open(d.id, true)} />
+                    )}
                   />
                 ))}
-              </View>
+              </Section>
             ) : null}
-
-            {toSort.length > 0 ? (
-              <View style={styles.section}>
-                <SectionTitle title="To sort" count={toSort.length} />
-                <Group>
-                  {toSort.map((d) => <DocumentRow key={d.id} document={d} onPress={() => open(d.id)} />)}
-                </Group>
-              </View>
-            ) : null}
-            {sorted.length > 0 ? (
-              <View style={styles.section}>
-                {toSort.length > 0 || looseFound.length > 0
-                  ? <SectionTitle title="Sorted" count={sorted.length} /> : null}
-                <Group>
-                  {sorted.map((d) => <DocumentRow key={d.id} document={d} onPress={() => open(d.id)} />)}
-                </Group>
-              </View>
+            {sorted.length > 0 || only ? (
+              <Section
+                title={only ? DOCUMENT_KIND_PLURALS[only] : 'All types'}
+                first={toSort.length === 0}
+                action={kinds.length > 1 ? (
+                  <LinkButton label="Choose a type" onPress={() => setChoosing(true)} />
+                ) : null}
+              >
+                {sorted.map((d) => <DocumentRecordRow key={d.id} document={d} onPress={() => open(d.id)} />)}
+              </Section>
             ) : null}
             {looseFound.length > 0 ? (
-              <View style={styles.section}>
-                <SectionTitle title="No details yet" count={looseFound.length} />
-                <Group>
-                  {looseFound.map((one) => (
-                    <LooseFileRow
-                      key={one.path}
-                      path={one.path}
-                      thing={one.thing}
-                      onOpen={() => openFile(one.path)}
-                      onDetails={() => setDetailing(one)}
-                    />
-                  ))}
-                </Group>
-              </View>
+              <Section title="No details yet" first={toSort.length + sorted.length === 0}>
+                {looseFound.map((one) => (
+                  <LooseFileRow
+                    key={one.path}
+                    path={one.path}
+                    thing={one.thing}
+                    onOpen={() => openFile(one.path)}
+                    onDetails={() => setDetailing(one)}
+                  />
+                ))}
+              </Section>
             ) : null}
-            {found.length + looseFound.length === 0 ? (
-              <Text style={styles.none}>No documents match “{query.trim()}”.</Text>
+            {toSort.length + sorted.length + looseFound.length === 0 ? (
+              <Text style={styles.words}>Nothing found for “{query.trim()}”.</Text>
             ) : null}
           </>
         )}
       </ScrollView>
 
-      <Fab onPress={() => setAdding(true)} accessibilityLabel="Add a document" />
-
+      <Sheet visible={choosing} title="Choose a type" onClose={() => setChoosing(false)}>
+        <View>
+          {([null, ...kinds] as (DocumentKind | null)[]).map((one) => (
+            <RecordRow
+              key={one ?? 'all'}
+              title={one ? DOCUMENT_KIND_PLURALS[one] : 'All types'}
+              selected={only === one}
+              onPress={() => {
+                setKind(one);
+                setChoosing(false);
+              }}
+            />
+          ))}
+        </View>
+      </Sheet>
       {activeProperty ? (
         <AddDocumentSheet
           visible={adding || !!detailing}
           householdId={activeProperty.householdId}
           propertyId={activeProperty.id}
-          things={things}
+          things={itemsOf(things)}
           locations={locations}
           file={detailing}
           onClose={() => {
@@ -222,29 +206,30 @@ export default function DocumentsScreen() {
           }}
         />
       ) : null}
-      <HomePickerSheet visible={placesOpen} onClose={() => setPlacesOpen(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md },
-  place: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  content: { paddingHorizontal: GUTTER, flexGrow: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 },
   title: {
-    fontSize: Typography.largeTitle, lineHeight: 41, minHeight: 41, fontWeight: Typography.bold,
-    color: Colors.textPrimary, letterSpacing: -0.4,
+    flex: 1, minWidth: 0, fontSize: 30, lineHeight: 35, letterSpacing: -0.6, fontWeight: Typography.bold,
+    color: Colors.textPrimary,
   },
-  sub: { fontSize: Typography.sm, color: Colors.textMuted },
-  content: { padding: Spacing.lg, gap: Spacing.lg, flexGrow: 1 },
-  waiting: { marginTop: Spacing.xxxl },
-  searchRow: {
-    flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: MIN_TOUCH_TARGET,
-    paddingLeft: Spacing.md, borderRadius: Radius.input, backgroundColor: Colors.sunken,
+  homes: { marginHorizontal: -GUTTER },
+  waiting: { marginTop: 48 },
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4, paddingLeft: 14, borderRadius: 28,
+    borderWidth: 1, borderColor: Colors.hairline,
   },
-  search: { flex: 1, minWidth: 0, minHeight: MIN_TOUCH_TARGET, fontSize: Typography.body, color: Colors.textPrimary },
-  clear: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-  kinds: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.sm },
-  section: { gap: Spacing.sm },
-  none: { fontSize: Typography.body, color: Colors.textMuted, textAlign: 'center', marginTop: Spacing.xl },
+  searchOn: { borderColor: Colors.primary },
+  searchBox: {
+    flex: 1, minWidth: 0, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 8, borderRadius: 12, fontSize: 16,
+    color: Colors.textPrimary,
+  },
+  empty: { paddingTop: 12, gap: 6 },
+  emptyTitle: { fontSize: 20, lineHeight: 26, fontWeight: Typography.bold, color: Colors.textPrimary },
+  words: { fontSize: 16, lineHeight: 22, color: Colors.textPrimary },
 });

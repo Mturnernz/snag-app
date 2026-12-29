@@ -55,9 +55,11 @@ interface Props {
   loadEnds?: () => Promise<LooseEnd[]>;
   /** Opens one of them. A place with no town is this screen's own. */
   onOpenEnd?: (end: LooseEnd) => void;
+  /** A page with a header of its own rather than a tab, so it pads no status bar. */
+  pushed?: boolean;
 }
 
-export default function AccountScreen({ loadEnds: readEnds, onOpenEnd }: Props) {
+export default function AccountScreen({ loadEnds: readEnds, onOpenEnd, pushed = false }: Props) {
   const navigation = useNavigation<Nav>();
   const insets = useEdgeInsets();
   const { profile, household, members, reloadAccount } = useHousehold();
@@ -187,7 +189,7 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd }: Props) 
       style={styles.container}
       contentContainerStyle={[
         styles.content,
-        { paddingTop: insets.top + Spacing.md, paddingBottom: Math.max(clearance, Spacing.xxxl) + Spacing.lg },
+        { paddingTop: pushed ? Spacing.lg : insets.top + Spacing.md, paddingBottom: Math.max(clearance, Spacing.xxxl) + Spacing.lg },
       ]}
       keyboardShouldPersistTaps="handled"
     >
@@ -336,6 +338,7 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd }: Props) 
           Per device, like the list's folds: it is about one person's screen,
           not the house. Six schemes, each measured to the same contrast floors
           as fern (constants/schemes.ts). */}
+      {appConfig().look ? null : (<>
       {/* One row saying which, opening the six: the picker was the largest
           block on a page somebody opens to sign out or change a password. */}
       <Pressable
@@ -355,6 +358,7 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd }: Props) 
       <Sheet visible={schemeOpen} title="Colour scheme" onClose={() => setSchemeOpen(false)}>
         <SchemePicker current={scheme} onChoose={pickScheme} />
       </Sheet>
+      </>)}
 
       {/* Changing the password without asking for an email: the reset link on
           the website was the only way, for something you already know. */}

@@ -3,7 +3,7 @@ import { View, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'rea
 import { Text } from './Text';
 
 import Icon from './Icon';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET, ROW_INSET } from '../constants/theme';
 
 /**
  * The V2 grouped list: white rounded groups on the plaster ground, rows split
@@ -309,7 +309,9 @@ export const groupedStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  sectionRow: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm, paddingHorizontal: 4 },
+  sectionRow: {
+    flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm, paddingHorizontal: ROW_INSET === 0 ? 0 : 4,
+  },
   section: {
     fontSize: Typography.title3, lineHeight: 25, fontWeight: Typography.semibold,
     color: Colors.textPrimary, letterSpacing: -0.3,
@@ -317,13 +319,13 @@ const styles = StyleSheet.create({
   sectionCount: { fontSize: Typography.body, color: Colors.textMuted },
   spacer: { flex: 1 },
   group: { backgroundColor: Colors.surface, borderRadius: Radius.card, overflow: 'hidden' },
-  separator: { height: StyleSheet.hairlineWidth * 2, backgroundColor: Colors.separator, marginLeft: Spacing.lg },
-  row: { flexDirection: 'row', alignItems: 'center', paddingRight: Spacing.md },
+  separator: { height: StyleSheet.hairlineWidth * 2, backgroundColor: Colors.separator, marginLeft: ROW_INSET },
+  row: { flexDirection: 'row', alignItems: 'center', paddingRight: ROW_INSET === 0 ? 0 : Spacing.md },
   rowTap: {
     flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
-    minHeight: 52, paddingVertical: Spacing.sm + 2, paddingLeft: Spacing.lg,
+    minHeight: 52, paddingVertical: Spacing.sm + 2, paddingLeft: ROW_INSET,
   },
-  indent: { paddingLeft: Spacing.lg + Spacing.xl },
+  indent: { paddingLeft: ROW_INSET + Spacing.xl },
   titles: { flex: 1, minWidth: 0, gap: 2 },
   title: { fontSize: Typography.body, lineHeight: 22, color: Colors.textPrimary },
   subtitle: { fontSize: Typography.subhead, lineHeight: 20, color: Colors.textMuted },
@@ -350,7 +352,7 @@ const styles = StyleSheet.create({
   pillLabelOff: { color: Colors.textMuted },
   addRow: {
     flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 52,
-    paddingHorizontal: Spacing.lg, backgroundColor: Colors.surface, borderRadius: Radius.card,
+    paddingHorizontal: ROW_INSET, backgroundColor: Colors.surface, borderRadius: Radius.card,
   },
   addDisc: {
     width: 22, height: 22, borderRadius: 11, backgroundColor: Colors.primary,
@@ -379,6 +381,6 @@ const styles = StyleSheet.create({
   segmentLabelOn: { fontWeight: Typography.semibold, color: Colors.onSelected },
   radioRow: {
     flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 56,
-    paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
+    paddingHorizontal: ROW_INSET, paddingVertical: Spacing.sm,
   },
 });

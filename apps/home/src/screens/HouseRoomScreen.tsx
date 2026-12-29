@@ -1,400 +1,481 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, ScrollView, RefreshControl, Pressable, StyleSheet } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import {
-  WHOLE_HOUSE, ghostsForRoom, thingKindGroups, thingsInArea,
+  paintAreas, swatchColour, thingHeadline, thingsInArea, thingDetailLine, WHOLE_HOUSE,
 } from '@snag/supabase-queries';
-import ScreenHeader from '@snag/app-core/components/ScreenHeader';
-import ThingCard, { GhostCard } from '../components/ThingCard';
-import EmptyState from '@snag/app-core/components/EmptyState';
-import Sheet from '@snag/app-core/components/Sheet';
 import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
+import EmptyState from '@snag/app-core/components/EmptyState';
+import PhotoViewer from '@snag/app-core/components/PhotoViewer';
+import Sheet from '@snag/app-core/components/Sheet';
 import { Text, TextInput } from '@snag/app-core/components/Text';
-import Icon from '@snag/app-core/components/Icon';
-import AddThingSheet from '../components/AddThingSheet';
-import { Group, Row, SectionTitle, groupedStyles } from '@snag/app-core/components/Grouped';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { Colors, Radius, Spacing, Typography } from '@snag/app-core/constants/theme';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
-import { useAddThing } from '../hooks/useAddThing';
-import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
-import {
-  deleteLocation, getAbsentThings, getFileUrls, getThings, markThingAbsent, renameLocation,
-} from '@snag/app-core/lib/supabase';
-import DocumentRow from '../components/DocumentRow';
-import { documentsAt } from '../lib/documentsAt';
-import { labelsToCheck } from '../lib/labelChecks';
+import { useToast } from '@snag/app-core/hooks/useToast';
+import type { PhotoSource } from '@snag/app-core/lib/addPhotos';
 import { showAlert } from '@snag/app-core/lib/alert';
-import { RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
-import type { AbsentThing, HouseDocument, RootStackParamList, Thing, ThingSuggestion } from '../types';
+import { deleteLocation, renameLocation } from '@snag/app-core/lib/supabase';
+
+import AddDocumentSheet from '../components/AddDocumentSheet';
+import AddThingSheet from '../components/AddThingSheet';
+import { DocumentRecordRow } from '../components/DocumentRow';
+import FactSheet from '../components/FactSheet';
+import PicturePage from '../components/PicturePage';
+import { Foot, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import { useAddThing } from '../hooks/useAddThing';
+import { usePlace } from '../hooks/usePlace';
+import {
+  countItems, factsOf, itemLine, itemPicture, itemsOf, roomPhotoOf, roomPicture, roomTone, type Picture,
+} from '../lib/record';
+import { removeRoomPhoto, setRoomPhoto } from '../lib/thingPhotos';
+import type { RootStackParamList, Thing } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HouseRoom'>;
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-/**
- * One room of the house record — what is in the Kitchen, and what probably is.
- *
- * Opened from its tile on the House tab, and a push rather than a sheet so a
- * thing's spec sheet can open over it and come back here rather than to the
- * grid. It reads the place's record rather than being handed a slice of it:
- * the room's things change under it whenever somebody records, moves or
- * removes one, and re-reading on focus is what keeps the page honest.
- *
- * **Grouped by kind only when there is more than one kind to tell apart.** A
- * room of nine appliances and one paint reads *Appliances* and *Paint and
- * finishes*; a hallway with one paint is just the paint. That is the rule the
- * Projects tab uses for its parts — a middle layer appears only when it earns
- * its place — and a heading over a single group is a heading pretending to be a
- * category. There is no control for it: this is how the room reads, not a
- * second layout.
- *
- * **What is not recorded yet is its own section, under the records and open.**
- * Those are ghosts: suggestions from a constant, never rows. Under a heading of
- * their own they cannot be read as part of the list above them, and a room with
- * nothing recorded still arrives furnished — its page is that section alone.
- * Tapping one opens the walkthrough on the label step, because it has already
- * answered which room and what it is; the × says this place hasn't got one,
- * and that is final.
- *
- * Whole house is the page for things that belong to the place rather than a
- * room in it. It has no walls, so it is never furnished.
- */
+const HOUSE_PICTURE: Picture = { ...iconPicture('house'), drawing: { name: 'outside' } };
+
+/** A room, or the whole house. */
 export default function HouseRoomScreen({ route }: Props) {
   const { room } = route.params;
+  return room === null ? <WholeHouse /> : <Room room={room} />;
+}
+
+function ItemRows({ items, urls }: { items: Thing[]; urls: Record<string, string> }) {
   const navigation = useNavigation<Nav>();
-  const { properties, activeProperty, locations, reloadLocations } = useHousehold();
-  /** This room's tag, when the place still has one by this name. */
-  const location = room === null ? null : locations.find((one) => one.name === room) ?? null;
-  const [renaming, setRenaming] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [renameProblem, setRenameProblem] = useState<string | null>(null);
-  const [removing, setRemoving] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const renameBusy = useRef(false);
-
-  const [things, setThings] = useState<Thing[]>([]);
-  const [absent, setAbsent] = useState<AbsentThing[]>([]);
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  /** Things whose label reading waits on their page, marked on each row. Never fatal. */
-  const [labelChecks, setLabelChecks] = useState<string[]>([]);
-
-  const propertyId = activeProperty?.id ?? null;
-  const name = room ?? WHOLE_HOUSE;
-
-  /** On Whole house only: the documents that are for all of it. */
-  const [documents, setDocuments] = useState<HouseDocument[]>([]);
-
-  const load = useCallback(async () => {
-    if (!propertyId) {
-      setLoading(false);
-      setRefreshing(false);
-      return;
-    }
-    try {
-      const [rows, hidden, checks, papers] = await Promise.all([
-        getThings(propertyId),
-        getAbsentThings(propertyId),
-        labelsToCheck(propertyId),
-        // Whole house is where a policy or a council paper belongs.
-        room === null ? documentsAt(propertyId) : [],
-      ]);
-      setDocuments(papers.filter((d) => d.wholeHouse));
-      setThings(rows);
-      setAbsent(hidden);
-      setLabelChecks(checks);
-      // Only this room's covers: signing every photograph in the house to draw
-      // six thumbnails is a request whose cost grows with the wrong thing.
-      const covers = thingsInArea(rows, room)
-        .map((t) => t.photoPaths[0])
-        .filter(Boolean) as string[];
-      setPhotoUrls(covers.length > 0 ? await getFileUrls(covers) : {});
-    } catch (err) {
-      console.error('Failed to load the room:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [propertyId, room]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  // Coming back from a spec sheet, where the thing may have moved room.
-  useEffect(() => navigation.addListener('focus', load), [navigation, load]);
-  // Back in the app after a while: read again, as a tab switch does. See
-  // lib/foreground.ts — an installed web app comes back hours later as it was.
-  useOnReturn(() => {
-    if (navigation.isFocused?.() ?? true) load();
-  }, RETURN_RELOAD_MS);
-
-  const adding = useAddThing(load, room);
-
-  const recorded = useMemo(() => thingsInArea(things, room), [things, room]);
-  const groups = useMemo(() => thingKindGroups(recorded), [recorded]);
-  const ghosts = useMemo(
-    () => (room === null ? [] : ghostsForRoom(room, things, absent)),
-    [room, things, absent],
+  return (
+    <>
+      {items.map((thing) => (
+        <RecordRow
+          key={thing.id}
+          picture={itemPicture(thing)}
+          url={urls[thing.photoPaths[0] ?? '']}
+          title={thingHeadline(thing)}
+          detail={thing.name ? itemLine(thing, true) : null}
+          onPress={() => navigation.navigate('ThingDetail', { thingId: thing.id })}
+        />
+      ))}
+    </>
   );
+}
 
-  /**
-   * "No dryer here" — and that is the end of it. Optimistic, because a card
-   * that waits a round trip to disappear reads as a tap that did not land; put
-   * back if the server refuses it.
-   */
-  async function dismiss(suggestion: ThingSuggestion) {
-    if (!propertyId || room === null) return;
-    setAbsent((current) => [...current, { propertyId, room, name: suggestion.name }]);
-    try {
-      await markThingAbsent(propertyId, room, suggestion.name);
-    } catch (err: any) {
-      setAbsent((current) => current.filter((a) => !(a.room === room && a.name === suggestion.name)));
-      showAlert("Couldn't hide that", err?.message ?? 'Please try again.');
-    }
+function Failed({ onPress }: { onPress: () => void }) {
+  return (
+    <EmptyState
+      icon="alert-circle-outline"
+      title="Couldn't load this page"
+      message="Check your connection. Nothing has been lost."
+      actionLabel="Try again"
+      onAction={onPress}
+    />
+  );
+}
+
+function Room({ room }: { room: string }) {
+  const navigation = useNavigation<Nav>();
+  const { locations, reloadLocations } = useHousehold();
+  const { showToast } = useToast();
+  const { place, things, urls, failed, reload } = usePlace(navigation, { cover: (t) => t.room === room });
+  /** This room's tag, when the place still has one by this name. */
+  const location = locations.find((one) => one.name === room) ?? null;
+
+  const [open, setOpen] = useState<'add' | 'menu' | 'photo' | 'rename' | 'remove' | 'view' | 'document' | null>(null);
+  const [newName, setNewName] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const renameBusy = useRef(false);
+  const adding = useAddThing(reload, room);
+
+  const items = useMemo(() => thingsInArea(itemsOf(things ?? []), room), [things, room]);
+  const paints = items.filter((t) => t.kind === 'finish');
+  const others = items.filter((t) => t.kind !== 'finish');
+  const picture = roomPicture(room, things ?? []);
+  const own = roomPhotoOf(things ?? [], room);
+  const link = urls[picture.path ?? ''];
+  const { action } = roomTone(room);
+
+  async function photo(source: PhotoSource) {
+    setOpen(null);
+    if (!place) return;
+    await setRoomPhoto(place, room, own, source);
+    await reload();
   }
 
-  const empty = !loading && recorded.length === 0 && ghosts.length === 0 && documents.length === 0;
-
-  /**
-   * Renaming a room renames everything filed under it at this place — its
-   * jobs, its things, what it hasn't got — in one call (`rename_location`), so
-   * nothing goes on saying the old name. The box writes when it is left, on
-   * Return or *Done*, and only when it says something new.
-   */
-  async function commitRename(): Promise<boolean> {
-    if (!location || renameBusy.current) return false;
+  /** Renaming a room renames everything filed under it at this place, in one call. */
+  async function rename() {
+    if (!location || renameBusy.current) return;
     const next = newName.trim();
-    if (!next || next === location.name) {
-      setRenaming(false);
-      return true;
-    }
+    if (!next || next === location.name) return setOpen(null);
     renameBusy.current = true;
     try {
       await renameLocation(location.id, next);
       await reloadLocations();
-      setRenaming(false);
-      navigation.setParams({ room: next });
-      return true;
-    } catch (err: any) {
-      // Held open with the words still there, rather than closing over a name
-      // it did not take.
-      setRenameProblem(err?.message ?? "Couldn't rename that room");
-      return false;
+      setOpen(null);
+      navigation.setParams({ room: next } as never);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "Couldn't rename that room.");
     } finally {
       renameBusy.current = false;
     }
+    return undefined;
   }
 
-  /**
-   * Removing a room stops it being offered — to capture, to the walkthrough,
-   * to a job's room picker. It does not rewrite what is filed under it: a job
-   * logged in the Sleepout still says Sleepout, because rooms are text so that
-   * history survives. The dialog says which.
-   */
+  /** The room stops being offered. What is filed in it keeps the name. */
   async function remove() {
     if (!location) return;
-    setRemoving(false);
+    setOpen(null);
     try {
       await deleteLocation(location.id);
       await reloadLocations();
-      if (recorded.length === 0) navigation.goBack();
-    } catch (err: any) {
-      showAlert("Couldn't remove that room", err?.message ?? 'Please try again.');
+      if (items.length === 0) navigation.goBack();
+    } catch (err) {
+      showAlert("Couldn't remove that room", err instanceof Error ? err.message : 'Please try again.');
     }
   }
 
   return (
-    <View style={groupedStyles.screen}>
-      <ScreenHeader
-        title={name}
-        // Which place, only once there is more than one: a one-house household
-        // never meets the concept.
-        subtitle={properties.length > 1 ? activeProperty?.name : undefined}
-        rightSlot={
-          <View style={styles.headerActions}>
-            {/* Renaming and removing are rare, so they are behind this
-                (November 2026). They were two loose links at the foot of
-                the page, the remove one in clay under every room. */}
-            {location ? (
-              <Pressable
-                onPress={() => setMenuOpen(true)}
-                style={styles.add}
-                accessibilityRole="button"
-                accessibilityLabel="More"
-              >
-                <Icon name="more" size="md" color={Colors.textPrimary} />
-              </Pressable>
-            ) : null}
-            <Pressable
-              // `null` is a choice, not an absence: Whole house was picked, so the
-              // walkthrough opens on "what is it" rather than asking the room.
-              onPress={() => adding.open({ room })}
-              style={styles.add}
-              accessibilityRole="button"
-              accessibilityLabel={`Add something to ${name}`}
-            >
-              <Icon name="add" size={26} color={Colors.primary} />
-            </Pressable>
-          </View>
-        }
-      />
-
-      <ScrollView
-        contentContainerStyle={[groupedStyles.content, empty && styles.contentEmpty]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              load();
-            }}
-            tintColor={Colors.primary}
-          />
-        }
+    <>
+      <PicturePage
+        picture={picture}
+        url={link}
+        onPicture={link ? () => setOpen('view') : undefined}
+        title={room}
+        detail={things ? countItems(items.length) : null}
+        onEdit={location || own ? () => setOpen('menu') : undefined}
+        editLabel="Edit this room"
+        footer={(
+          <Foot hint="Appliances, paint or photos">
+            <SolidButton
+              label="Add"
+              colour={action}
+              onPress={() => setOpen('add')}
+              accessibilityLabel={`Add to ${room}`}
+            />
+          </Foot>
+        )}
       >
-        {groups.map((group) => (
-          <View key={group.key} style={groupedStyles.block}>
-            {groups.length > 1 ? (
-              <SectionTitle title={group.title} count={group.things.length} />
+        {things === null ? (
+          failed ? <Failed onPress={reload} /> : <ActivityIndicator color={Colors.primary} style={styles.waiting} />
+        ) : (
+          <>
+            {own ? null : <LinkButton label="Add a photo of this room" colour={action} onPress={() => setOpen('photo')} />}
+            {others.length > 0 ? (
+              <Section title="In this room"><ItemRows items={others} urls={urls} /></Section>
             ) : null}
-            <Group>
-              {group.things.map((thing) => (
-                <ThingCard
-                  key={thing.id}
-                  thing={thing}
-                  photoUrl={thing.photoPaths[0] ? photoUrls[thing.photoPaths[0]] : null}
-                  labelToCheck={labelChecks.includes(thing.id)}
-                  onPress={() => navigation.navigate('ThingDetail', { thingId: thing.id })}
-                />
-              ))}
-            </Group>
-          </View>
-        ))}
+            {paints.length > 0 ? (
+              <Section title="Paint">
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.strip}
+                  contentContainerStyle={styles.stripRow}
+                >
+                  {paints.map((paint) => {
+                    const colour = swatchColour(paint.spec);
+                    const where = [paintAreas(paint.notes).join(', '), thingDetailLine(paint)].filter(Boolean).join(', ');
+                    return (
+                      <Pressable
+                        key={paint.id}
+                        onPress={() => navigation.navigate('ThingDetail', { thingId: paint.id })}
+                        style={styles.paint}
+                        accessibilityRole="button"
+                        accessibilityLabel={[thingHeadline(paint), where].filter(Boolean).join(', ')}
+                      >
+                        {/* No colour recorded is an outline, never a grey that could be one. */}
+                        <View style={[styles.swatch, colour ? { backgroundColor: colour } : styles.noColour]} />
+                        <Text style={styles.paintName} numberOfLines={2}>{thingHeadline(paint)}</Text>
+                        {where ? <Text style={styles.paintWhere} numberOfLines={2}>{where}</Text> : null}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </Section>
+            ) : null}
+          </>
+        )}
+      </PicturePage>
 
-        {documents.length > 0 ? (
-          <View style={groupedStyles.block}>
-            <SectionTitle title="Documents" count={documents.length} />
-            <Group>
-              {documents.map((document) => (
-                <DocumentRow
+      <Sheet visible={open === 'add'} title={`Add to ${room.toLowerCase()}`} onClose={() => setOpen(null)}>
+        <View>
+          <RecordRow
+            picture={iconPicture('camera')}
+            title="An item"
+            detail="Take a photo of its label, or enter the details"
+            onPress={() => {
+              setOpen(null);
+              adding.open({ room });
+            }}
+          />
+          <RecordRow
+            picture={iconPicture('paint')}
+            title="Paint"
+            detail="Its colour, its code and where it went"
+            onPress={() => {
+              setOpen(null);
+              adding.open({ room, name: 'Paint', kind: 'finish' });
+            }}
+          />
+          <RecordRow
+            picture={iconPicture('document')}
+            title="A document"
+            detail="Take a photo, choose a file or write a note"
+            onPress={() => setOpen('document')}
+          />
+          <RecordRow
+            picture={iconPicture('photos')}
+            title={own ? 'A new photo of this room' : 'A photo of this room'}
+            onPress={() => setOpen('photo')}
+          />
+        </View>
+      </Sheet>
+
+      <Sheet visible={open === 'photo'} title="A photo of this room" onClose={() => setOpen(null)}>
+        <View>
+          <RecordRow picture={iconPicture('camera')} title="Take a photo" onPress={() => photo('camera')} />
+          <RecordRow picture={iconPicture('photos')} title="Choose a photo" onPress={() => photo('library')} />
+        </View>
+      </Sheet>
+
+      <Sheet visible={open === 'menu'} title={room} onClose={() => setOpen(null)}>
+        <View>
+          <RecordRow title={own ? 'Change the photo' : 'Add a photo'} onPress={() => setOpen('photo')} />
+          {own ? (
+            <RecordRow
+              title="Remove the photo"
+              onPress={async () => {
+                setOpen(null);
+                try {
+                  await removeRoomPhoto(own);
+                  showToast('Photo removed');
+                } catch (err) {
+                  showAlert("Couldn't remove that", err instanceof Error ? err.message : 'Please try again.');
+                }
+                await reload();
+              }}
+            />
+          ) : null}
+          {location ? (
+            <>
+              <RecordRow
+                title="Rename this room"
+                onPress={() => {
+                  setNewName(location.name);
+                  setProblem(null);
+                  setOpen('rename');
+                }}
+              />
+              <RecordRow title="Remove this room" onPress={() => setOpen('remove')} />
+            </>
+          ) : null}
+        </View>
+      </Sheet>
+
+      <Sheet
+        visible={open === 'rename'}
+        title="Rename this room"
+        subtitle="Its jobs and items move with it."
+        closeLabel="Done"
+        onClose={() => { void rename(); }}
+      >
+        <TextInput
+          value={newName}
+          onChangeText={(text) => { setNewName(text); setProblem(null); }}
+          onSubmitEditing={() => { void rename(); }}
+          autoFocus
+          maxLength={40}
+          returnKeyType="done"
+          style={styles.box}
+          accessibilityLabel="The room's name"
+        />
+        {problem ? <Text style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
+      </Sheet>
+
+      <ConfirmDialog
+        visible={open === 'remove'}
+        title={`Remove ${room}?`}
+        message={items.length > 0
+          ? `It won't be offered in any Snag app. The ${items.length === 1 ? 'item' : `${items.length} items`} here, and any job filed in ${room}, keep the name, so this page stays while they are here.`
+          : `It won't be offered in any Snag app. Any job filed in ${room} keeps the name.`}
+        confirmLabel="Remove"
+        destructive
+        onCancel={() => setOpen(null)}
+        onConfirm={() => { void remove(); }}
+      />
+      <PhotoViewer visible={open === 'view'} photos={link ? [link] : []} startIndex={0} onClose={() => setOpen(null)} />
+      <AddThingSheet {...adding.sheet} recorded={itemsOf(things ?? [])} />
+      {place ? (
+        <AddDocumentSheet
+          visible={open === 'document'}
+          householdId={place.householdId}
+          propertyId={place.id}
+          things={itemsOf(things ?? [])}
+          locations={locations}
+          onClose={() => setOpen(null)}
+          onAdded={(documentId) => {
+            setOpen(null);
+            showToast('Saved', {
+              label: 'Open', onPress: () => navigation.navigate('DocumentDetail', { documentId }),
+            });
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The facts and papers that belong to no one room, and any item filed in none. */
+function WholeHouse() {
+  const navigation = useNavigation<Nav>();
+  const { locations } = useHousehold();
+  const { showToast } = useToast();
+  const { place, things, documents, urls, failed, reload } = usePlace(navigation, {
+    cover: (t) => t.room === null, papers: true,
+  });
+  const [open, setOpen] = useState<'add' | 'fact' | 'document' | null>(null);
+  const [fact, setFact] = useState<Thing | null>(null);
+  const adding = useAddThing(reload, null);
+  const facts = factsOf(things ?? []);
+  const items = thingsInArea(itemsOf(things ?? []), null);
+  const papers = documents.filter((d) => d.wholeHouse);
+
+  const openFact = (one: Thing | null) => {
+    setFact(one);
+    setOpen('fact');
+  };
+
+  return (
+    <>
+      <PicturePage
+        picture={HOUSE_PICTURE}
+        title={WHOLE_HOUSE}
+        footer={(
+          <Foot hint="Insurance, council or reports">
+            <SolidButton label="Add" onPress={() => setOpen('add')} accessibilityLabel="Add to whole house" />
+          </Foot>
+        )}
+      >
+        {things === null ? (
+          failed ? <Failed onPress={reload} /> : <ActivityIndicator color={Colors.primary} style={styles.waiting} />
+        ) : (
+          <>
+            <Section title="Facts">
+              {facts.map((one) => (
+                <Pressable
+                  key={one.id}
+                  onPress={() => openFact(one)}
+                  style={styles.fact}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${one.name}, ${one.notes}. Edit`}
+                >
+                  <Text style={styles.factLabel}>{one.name}</Text>
+                  <Text style={styles.factValue}>{one.notes}</Text>
+                </Pressable>
+              ))}
+              {facts.length === 0 ? (
+                <Text style={styles.words}>Such as the year it was built, or the roof colour.</Text>
+              ) : null}
+              <LinkButton label="Add a fact" onPress={() => openFact(null)} />
+            </Section>
+            {items.length > 0 ? <Section title="Items"><ItemRows items={items} urls={urls} /></Section> : null}
+            <Section title="Documents">
+              {papers.map((document) => (
+                <DocumentRecordRow
                   key={document.id}
                   document={document}
                   hideFor
                   onPress={() => navigation.navigate('DocumentDetail', { documentId: document.id })}
                 />
               ))}
-            </Group>
-          </View>
-        ) : null}
+              {papers.length === 0 ? (
+                <Text style={styles.words}>Such as your insurance policy or a building report.</Text>
+              ) : null}
+            </Section>
+          </>
+        )}
+      </PicturePage>
 
-        {ghosts.length > 0 ? (
-          <View style={groupedStyles.block}>
-            <SectionTitle title="Not recorded yet" count={ghosts.length} />
-            <View style={styles.ghosts}>
-              {ghosts.map((suggestion) => (
-                <GhostCard
-                  key={suggestion.name}
-                  suggestion={suggestion}
-                  onPress={() => adding.open({ room, name: suggestion.name, kind: suggestion.kind })}
-                  onDismiss={() => dismiss(suggestion)}
-                />
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        {empty ? (
-          <EmptyState
-            icon="home-outline"
-            title="Nothing recorded here"
-            message="The + at the top adds the first thing."
+      <Sheet visible={open === 'add'} title="Add to whole house" onClose={() => setOpen(null)}>
+        <View>
+          <RecordRow
+            picture={iconPicture('document')}
+            title="A document"
+            detail="Take a photo, choose a file or write a note"
+            onPress={() => setOpen('document')}
           />
-        ) : null}
-
-      </ScrollView>
-
-      <Sheet visible={menuOpen && !!location} title={name} onClose={() => setMenuOpen(false)}>
-        <Group>
-          <Row
-            title="Rename this room"
-            accessibilityLabel={`Rename ${name}`}
+          <RecordRow
+            picture={iconPicture('house')}
+            title="A fact"
+            detail="Such as the year it was built"
+            onPress={() => openFact(null)}
+          />
+          <RecordRow
+            picture={iconPicture('camera')}
+            title="An item"
+            detail="Such as a smoke alarm or a ladder"
             onPress={() => {
-              setMenuOpen(false);
-              setNewName(location?.name ?? '');
-              setRenameProblem(null);
-              setRenaming(true);
+              setOpen(null);
+              // `null` is a choice, not an absence: the walkthrough does not ask the room.
+              adding.open({ room: null });
             }}
           />
-          <Row
-            title="Remove this room"
-            tone="danger"
-            accessibilityLabel={`Remove ${name}`}
-            onPress={() => {
-              setMenuOpen(false);
-              setRemoving(true);
+        </View>
+      </Sheet>
+      <AddThingSheet {...adding.sheet} recorded={itemsOf(things ?? [])} />
+      {place ? (
+        <>
+          <FactSheet
+            visible={open === 'fact'}
+            propertyId={place.id}
+            fact={fact}
+            onClose={() => setOpen(null)}
+            onSaved={(words) => {
+              setOpen(null);
+              showToast(words);
+              void reload();
             }}
           />
-        </Group>
-      </Sheet>
-
-      <Sheet
-        visible={renaming}
-        title="Rename this room"
-        subtitle="Its jobs and things move with it."
-        closeLabel="Done"
-        onClose={() => { void commitRename(); }}
-      >
-        <TextInput
-          value={newName}
-          onChangeText={(text) => { setNewName(text); setRenameProblem(null); }}
-          onSubmitEditing={() => { void commitRename(); }}
-          onBlur={() => { if (renaming) void commitRename(); }}
-          autoFocus
-          maxLength={40}
-          returnKeyType="done"
-          style={styles.renameBox}
-          accessibilityLabel="The room's name"
-        />
-        {renameProblem ? <Text style={styles.renameProblem}>{renameProblem}</Text> : null}
-      </Sheet>
-
-      <ConfirmDialog
-        visible={removing}
-        title={`Remove ${location?.name ?? 'this room'}?`}
-        message={recorded.length > 0
-          ? `It won't be offered in any Snag app. The ${recorded.length === 1 ? 'thing' : `${recorded.length} things`} here, and any job filed in ${location?.name}, keep the name, so this page stays while they are here.`
-          : `It won't be offered in any Snag app. Any job filed in ${location?.name} keeps the name.`}
-        confirmLabel="Remove"
-        destructive
-        onCancel={() => setRemoving(false)}
-        onConfirm={() => { void remove(); }}
-      />
-
-      <AddThingSheet {...adding.sheet} recorded={things} />
-    </View>
+          <AddDocumentSheet
+            visible={open === 'document'}
+            householdId={place.householdId}
+            propertyId={place.id}
+            things={itemsOf(things ?? [])}
+            locations={locations}
+            wholeHouse
+            onClose={() => setOpen(null)}
+            onAdded={() => {
+              setOpen(null);
+              showToast('Saved');
+              void reload();
+            }}
+          />
+        </>
+      ) : null}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  add: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
+  waiting: { marginTop: 48 },
+  strip: { marginHorizontal: -20 },
+  stripRow: { gap: 12, paddingHorizontal: 20, paddingTop: 4 },
+  paint: { width: 146 },
+  swatch: { height: 92, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(23, 25, 27, 0.14)', marginBottom: 8 },
+  noColour: { borderStyle: 'dashed', borderColor: '#7C868A' },
+  paintName: { fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  paintWhere: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
+  fact: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, minHeight: 50, paddingVertical: 8,
   },
-  ghosts: { gap: Spacing.sm },
-  headerActions: { flexDirection: 'row', alignItems: 'center' },
-  renameBox: {
-    minHeight: MIN_TOUCH_TARGET,
-    borderRadius: Radius.input,
-    backgroundColor: Colors.surface,
-    paddingHorizontal: Spacing.md,
-    fontSize: Typography.body,
+  factLabel: { flexShrink: 0, maxWidth: '50%', fontSize: 16, lineHeight: 22, color: Colors.textMuted },
+  factValue: {
+    flex: 1, minWidth: 0, textAlign: 'right', fontSize: 16, lineHeight: 22, fontWeight: Typography.semibold,
     color: Colors.textPrimary,
   },
-  renameProblem: { fontSize: Typography.sm, color: Colors.danger, marginTop: Spacing.sm },
-  contentEmpty: { flexGrow: 1, justifyContent: 'center' },
+  words: { fontSize: 16, lineHeight: 22, color: Colors.textPrimary },
+  box: {
+    minHeight: 52, borderRadius: Radius.input, backgroundColor: Colors.sunken, paddingHorizontal: Spacing.md,
+    fontSize: Typography.body, color: Colors.textPrimary,
+  },
+  problem: { fontSize: Typography.subhead, lineHeight: 20, color: Colors.danger },
 });

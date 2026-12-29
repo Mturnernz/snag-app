@@ -1,12 +1,11 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
 import TestRenderer from 'react-test-renderer';
 import { render } from '@snag/app-core/test/render';
-import { Colors } from '@snag/app-core/constants/theme';
 import HouseScreen from './HouseScreen';
 import { FirstCaptureProvider } from '@snag/app-core/hooks/useFirstCapture';
 import { COMMON_ROOMS } from '../types';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { document } from '../test/documentFixture';
+import { upkeep } from '../test/upkeepFixture';
 
 // Label reading is off for v1 (lib/labelReading.ts). These specs pin how it
 // behaves when it is on, so it comes back as it went; the off state has its own.
@@ -16,14 +15,6 @@ afterAll(() => {
   if (LABEL_FLAG === undefined) delete process.env.EXPO_PUBLIC_LABEL_READING;
   else process.env.EXPO_PUBLIC_LABEL_READING = LABEL_FLAG;
 });
-
-// The House tab is a grid of rooms, each opening a page of its own. It still
-// arrives furnished, and the rule the whole design rests on is still that a
-// ghost is never a row. These pin the places that distinction can silently
-// blur — the counts, the tile's list and the search — plus the order the grid
-// is read in, the wall colour a tile is painted in and the words measured
-// against it, the door into each room, and the controls that were taken away:
-// the by-kind rail and the fold.
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -44,27 +35,20 @@ jest.mock('../components/AddThingSheet', () => {
   };
 });
 
-const mock_writeExport = jest.fn().mockResolvedValue({ fileName: 'house.csv', path: null });
-jest.mock('@snag/app-core/lib/exportFile', () => ({
-  writeExport: (...a: unknown[]) => mock_writeExport(...a),
-  // Photographs ride in the PDF only. Fetching them is `exportFile`'s own
-  // business and is pinned in `exportFile.test.ts` against the real library;
-  // what this file cares about is which rows reached the extract.
-  loadExportImages: async () => [],
-}));
-
 const mock_createLocation = jest.fn();
 const mock_getThings = jest.fn();
-const mock_getAbsentThings = jest.fn();
-const mock_markThingAbsent = jest.fn();
+const mock_getSnags = jest.fn();
+const mock_getDocuments = jest.fn();
+const mock_getFileUrls = jest.fn();
 const mock_getLabelReadingsToCheck = jest.fn();
 const mock_createThing = jest.fn();
 jest.mock('@snag/app-core/lib/supabase', () => ({
   getLabelReadingsToCheck: (...a: unknown[]) => mock_getLabelReadingsToCheck(...a),
   getThings: (...a: unknown[]) => mock_getThings(...a),
-  getAbsentThings: (...a: unknown[]) => mock_getAbsentThings(...a),
-  markThingAbsent: (...a: unknown[]) => mock_markThingAbsent(...a),
-  getFileUrls: jest.fn().mockResolvedValue({}),
+  getSnags: (...a: unknown[]) => mock_getSnags(...a),
+  getDocuments: (...a: unknown[]) => mock_getDocuments(...a),
+  getFileUrls: (...a: unknown[]) => mock_getFileUrls(...a),
+  createSnag: jest.fn(),
   createThing: (...a: unknown[]) => mock_createThing(...a),
   createLocation: (...a: unknown[]) => mock_createLocation(...a),
 }));
@@ -84,14 +68,18 @@ const thing = (over: Partial<any>): any => ({
   ...over,
 });
 
-/** Laundry and Deck keep the catalogue small enough to assert on exactly. */
-function arrange(locations = ['Laundry', 'Deck', 'Elsewhere']) {
+
+const mock_reloadLocations = jest.fn().mockResolvedValue(undefined);
+const HOME = { id: 'p', householdId: 'h', name: 'Home' };
+const BACH = { id: 'b', householdId: 'h2', name: 'Bach' };
+
+function arrange(locations = ['Laundry', 'Deck', 'Elsewhere'], properties = [HOME]) {
   (global as any).__household = {
     household: { id: 'h', name: 'Home', createdAt: '2026-01-01T00:00:00Z' },
     profile: { id: 'me', displayName: 'Me' },
     members: [],
-    properties: [{ id: 'p', householdId: 'h', name: 'Home' }],
-    activeProperty: { id: 'p', householdId: 'h', name: 'Home' },
+    properties,
+    activeProperty: HOME,
     setActiveProperty: jest.fn(),
     locations: locations.map((name, i) => ({ id: `l${i}`, propertyId: 'p', name, sortOrder: i + 1 })),
     reloadLocations: mock_reloadLocations,
@@ -100,372 +88,214 @@ function arrange(locations = ['Laundry', 'Deck', 'Elsewhere']) {
   };
 }
 
-const mock_reloadLocations = jest.fn().mockResolvedValue(undefined);
-
 const settle = () => TestRenderer.act(async () => {});
-
 const walk = (node: any): string =>
   (node.children ?? []).map((c: any) => (typeof c === 'string' ? c : walk(c))).join('');
-
 const texts = (r: ReturnType<typeof render>) => r.getAllByType('Text').map(walk);
-
-async function search(r: ReturnType<typeof render>, query: string) {
-  const field = r.root.findAll(
-    (n: any) => typeof n.type === 'string' && n.props?.accessibilityLabel === 'Search the house record',
-    { deep: true }
-  )[0];
-  await TestRenderer.act(async () => field.props.onChangeText(query));
-}
-
-/** The tile for a room. */
-const tile = (r: ReturnType<typeof render>, room: string) =>
-  r.root.findAll(
-    (n: any) => typeof n.type !== 'string' && !!n.props?.onPress
-      && n.props?.accessibilityLabel === `Open ${room}`,
-    { deep: true },
-  )[0];
-
-const tileBackground = (r: ReturnType<typeof render>, room: string) =>
-  StyleSheet.flatten(tile(r, room).props.style).backgroundColor;
-
-/** The colour a host Text reading exactly `text` is drawn in. */
-const colourOf = (r: ReturnType<typeof render>, text: string) =>
-  StyleSheet.flatten(r.getByText(text).props.style).color;
-
-/** The opacity of the bullet row holding `line`, or undefined when it has none. */
-const rowOpacity = (r: ReturnType<typeof render>, line: string) => {
-  const rows = r.getAllByType('View').filter((n: any) => walk(n) === line
-    && StyleSheet.flatten(n.props.style)?.flexDirection === 'row');
-  return StyleSheet.flatten(rows[0].props.style).opacity;
-};
-
-const paint = (id: string, room: string, name: string, notes: string, hex: string) =>
-  thing({ id, name, room, kind: 'finish', notes, spec: { hex } });
-
 const pressable = (r: ReturnType<typeof render>, label: string) =>
   r.root.findAll(
     (n: any) => typeof n.type !== 'string' && n.props?.accessibilityLabel === label && !!n.props?.onPress,
     { deep: true }
   )[0];
-
-/** Every room tile, in the order drawn, by name. */
+const press = (r: ReturnType<typeof render>, label: string) =>
+  TestRenderer.act(async () => { pressable(r, label).props.onPress(); });
+async function search(r: ReturnType<typeof render>, query: string) {
+  const field = r.root.findAll(
+    (n: any) => typeof n.type === 'string' && n.props?.accessibilityLabel === 'Search everything', { deep: true }
+  )[0];
+  await TestRenderer.act(async () => field.props.onChangeText(query));
+  await settle();
+}
+/** Every room tile, in the order drawn. */
 const tiles = (r: ReturnType<typeof render>) => {
-  const labels = r.root.findAll(
-    (n: any) => typeof n.type !== 'string' && !!n.props?.onPress
-      && /^Open .+$/.test(n.props?.accessibilityLabel ?? ''),
-    { deep: true },
-  ).map((n: any) => (n.props.accessibilityLabel as string).slice('Open '.length));
-  // A Pressable renders through more than one composite; keep each label once.
+  const labels = r.root.findAll((n: any) => typeof n.type !== 'string' && !!n.props?.onPress
+    && /, (no items recorded|\d+ items?)$/.test(n.props?.accessibilityLabel ?? ''), { deep: true })
+    .map((n: any) => n.props.accessibilityLabel as string);
   return labels.filter((label, i) => labels.indexOf(label) === i);
 };
-
-const showAllRooms = async (r: ReturnType<typeof render>) => {
-  await TestRenderer.act(async () => pressable(r, 'All rooms').props.onPress());
-};
+async function open() {
+  const r = render(<HouseScreen />);
+  await settle();
+  return r;
+}
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (AsyncStorage as any).__reset();
   arrange();
   mock_getThings.mockResolvedValue([]);
-  mock_getAbsentThings.mockResolvedValue([]);
-  mock_markThingAbsent.mockResolvedValue(undefined);
+  mock_getSnags.mockResolvedValue([]);
+  mock_getDocuments.mockResolvedValue([]);
+  mock_getFileUrls.mockResolvedValue({});
   mock_getLabelReadingsToCheck.mockResolvedValue([]);
   mock_createLocation.mockResolvedValue(undefined);
   mock_reloadLocations.mockResolvedValue(undefined);
 });
 
-describe('HouseScreen', () => {
-  it('arrives furnished rather than empty, in the seeded room order', async () => {
-    // Day one, before anybody has typed a model number. An empty state here is
-    // the failure this whole design exists to avoid: a tab that answers nothing
-    // on the day it ships never gets opened again.
-    const result = render(<HouseScreen />);
-    await settle();
-
-    expect(texts(result)).not.toContain('Nothing recorded yet');
-    // Elsewhere is the location seed's escape hatch — suggesting its contents
-    // would be nonsense, so it gets no tile at all.
-    expect(tiles(result)).toEqual(['Laundry', 'Deck']);
-    // Nothing recorded, so there is nothing to choose between.
-    expect(texts(result)).not.toContain('All rooms');
-  });
-
-  it('draws the rooms without waiting for the photos to be signed', async () => {
-    // A colour-scheme reload once put this tab behind a signing call that took
-    // twenty seconds: "30 recorded" over an empty page, read as the record gone.
-    const { getFileUrls } = require('@snag/app-core/lib/supabase');
-    getFileUrls.mockReturnValueOnce(new Promise(() => {}));
+describe('the rooms', () => {
+  it('shows every room, the fullest first, and says plainly when one is empty', async () => {
     mock_getThings.mockResolvedValue([
-      thing({ id: 'w', name: 'Washing machine', room: 'Laundry', photoPaths: ['h/w.jpg'] }),
+      thing({ id: 'a', room: 'Deck' }), thing({ id: 'b', room: 'Deck' }),
+      // Not items: they are counted in no room.
+      thing({ id: 'c', kind: 'fabric', name: 'Photo of Laundry', room: 'Laundry', spec: { role: 'room' } }),
+      thing({ id: 'd', kind: 'fabric', name: 'Water', spec: { role: 'shutoff', where: 'By the gate' } }),
     ]);
-    const result = render(<HouseScreen />);
-    await settle();
-
-    expect(tiles(result)).toEqual(['Laundry']);
-    expect(texts(result)).toContain('Add a room');
-    expect(texts(result).join(' ')).toContain('1 recorded');
+    const r = await open();
+    // Elsewhere is a place to file something, and is only shown once it holds one.
+    expect(tiles(r)).toEqual(['Deck, 2 items', 'Laundry, no items recorded']);
+    await press(r, 'Deck, 2 items');
+    expect(mock_navigate).toHaveBeenCalledWith('HouseRoom', { room: 'Deck' });
   });
 
-  it('never says "0 recorded" before the record has been read', async () => {
-    mock_getThings.mockReturnValue(new Promise(() => {}));
-    const result = render(<HouseScreen />);
-    await settle();
+  it('draws them before their photos are signed', async () => {
+    mock_getThings.mockResolvedValue([thing({ id: 'a', name: 'Dryer', room: 'Laundry', photoPaths: ['h/a.jpg'] })]);
+    mock_getFileUrls.mockReturnValue(new Promise(() => {}));
+    expect(tiles(await open())).toContain('Laundry, 1 item');
+  });
 
-    expect(texts(result).join(' ')).not.toContain('recorded');
-    expect(tiles(result)).toEqual([]);
-    expect(pressable(result, 'Try again')).toBeUndefined();
+  it('counts nothing before the record has been read', async () => {
+    mock_getThings.mockReturnValue(new Promise(() => {}));
+    const r = await open();
+    expect(tiles(r)).toEqual([]);
+    expect(texts(r).join(' ')).not.toMatch(/No items/);
   });
 
   it('keeps waiting, rather than failing, while there is no place to read yet', async () => {
-    (global as any).__household = { ...(global as any).__household, activeProperty: null };
-    const result = render(<HouseScreen />);
-    await settle();
-
+    (global as any).__household.activeProperty = null;
+    const r = await open();
     expect(mock_getThings).not.toHaveBeenCalled();
-    expect(texts(result)).not.toContain("Couldn't load the house record");
-    expect(tiles(result)).toEqual([]);
+    expect(texts(r)).not.toContain("Couldn't load your records");
   });
 
-  it('says the record could not be read, rather than drawing empty rooms', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
-    mock_getThings.mockRejectedValueOnce(new Error('offline'));
-    const result = render(<HouseScreen />);
+  it('says a read that failed, rather than drawing empty rooms, and tries again', async () => {
+    const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+    mock_getThings.mockRejectedValue(new Error('offline'));
+    const r = await open();
+    expect(texts(r)).toContain("Couldn't load your records");
+    expect(tiles(r)).toEqual([]);
+    mock_getThings.mockResolvedValue([]);
+    await press(r, 'Try again');
     await settle();
-
-    expect(texts(result)).toContain("Couldn't load the house record");
-    expect(tiles(result)).toEqual([]);
-    expect(texts(result)).not.toContain('Not recorded yet');
-
-    mock_getThings.mockResolvedValueOnce([thing({ id: 'w', name: 'Dryer', room: 'Laundry' })]);
-    await TestRenderer.act(async () => pressable(result, 'Try again').props.onPress());
-    expect(tiles(result)).toEqual(['Laundry']);
-    (console.error as jest.Mock).mockRestore();
+    expect(tiles(r)).toHaveLength(2);
+    quiet.mockRestore();
   });
 
-  it("names the place, not the household, for somebody on one place of two", async () => {
-    const bay = { id: 'b', householdId: 'h', name: 'Martins Bay' };
-    (global as any).__household = {
-      ...(global as any).__household,
-      household: { id: 'h', name: '32 Le Roy', createdAt: '2026-01-01T00:00:00Z' },
-      properties: [bay],
-      activeProperty: bay,
-    };
-    const result = render(<HouseScreen />);
-    await settle();
-
-    expect(texts(result)).toContain('Martins Bay');
-    expect(texts(result)).not.toContain('32 Le Roy');
-  });
-
-  it('says a suggestion is not recorded before it names one', async () => {
-    // A tile for a room with nothing recorded names what it probably has —
-    // which is exactly where a suggestion could be read as a record, so the
-    // words come first, and the tile is never painted: it has no paint.
-    const result = render(<HouseScreen />);
-    await settle();
-
-    const all = texts(result);
-    const note = all.indexOf('Not recorded yet');
-    expect(note).toBeGreaterThan(-1);
-    for (const name of ['Washing machine', 'Dryer', 'Water filter', 'Paint']) {
-      expect(all.indexOf(name)).toBeGreaterThan(note);
+  it('opens Whole house, service dates, sharing and the account from the rows under them', async () => {
+    mock_getThings.mockResolvedValue([thing({ room: 'Deck' })]);
+    const r = await open();
+    for (const [label, to] of [['Whole house', ['HouseRoom', { room: null }]], ['Service dates', ['Upkeep']],
+      ['Share records', ['ShareRecords']], ['Add another home', ['Household']], ['Account', ['Profile']]] as const) {
+      await press(r, label);
+      expect(mock_navigate).toHaveBeenLastCalledWith(...to);
     }
-    expect(tileBackground(result, 'Laundry')).toBe(Colors.surface);
   });
 
-  it('shows the recorded rooms, with no count on a tile, and all of them when asked', async () => {
-    mock_getThings.mockResolvedValue([
-      thing({ id: '1', name: 'Washing machine', room: 'Laundry' }),
-      thing({ id: '2', name: 'Dryer', room: 'Laundry' }),
+  it('chooses between homes only when there are two', async () => {
+    expect(pressable(await open(), 'Bach')).toBeUndefined();
+    arrange(['Laundry'], [HOME, BACH]);
+    const r = await open();
+    expect(texts(r)).toEqual(expect.arrayContaining(['Home', 'Bach']));
+  });
+});
+
+describe('the line about something due', () => {
+  it('is absent while nothing is due this week', async () => {
+    mock_getSnags.mockResolvedValue([upkeep({ dueAt: inDays(30) })]);
+    expect(texts(await open()).join(' ')).not.toMatch(/gutters|overdue|are due/i);
+  });
+
+  it('opens the one thing, on the item it is about when there is one', async () => {
+    mock_getSnags.mockResolvedValue([upkeep({ dueAt: inDays(-3), linkedThings: [{ id: 't9' }] as any })]);
+    const r = await open();
+    await press(r, 'Clear the gutters, 3 days overdue');
+    expect(mock_navigate).toHaveBeenCalledWith('ThingDetail', { thingId: 't9' });
+  });
+
+  it('counts several and lists them, soonest first', async () => {
+    mock_getSnags.mockResolvedValue([
+      upkeep({ id: 'b', description: 'Service the car', dueAt: inDays(2) }), upkeep({ id: 'a', dueAt: inDays(-3) }),
     ]);
-    const result = render(<HouseScreen />);
-    await settle();
-
-    expect(tiles(result)).toEqual(['Laundry']);
-    expect(texts(result).some((t) => /\d+ of \d+/.test(t))).toBe(false);
-    const all = texts(result);
-    // Once anything is recorded the tile names the records, and only those —
-    // a bullet each, and not one of what the room still suggests.
-    expect(all).toContain('Dryer');
-    expect(all).toContain('Washing machine');
-    expect(all).not.toContain('Water filter');
-    // The header counts records, never ghosts — the first place the two would
-    // blur is a number that includes both.
-    expect(all).toContain('2 recorded');
-
-    await showAllRooms(result);
-    expect(tiles(result)).toEqual(['Laundry', 'Deck']);
-    // Remembered on this device for the next visit.
-    expect(await AsyncStorage.getItem('snag.house.view')).toBe('all');
-    const again = render(<HouseScreen />);
-    await settle();
-    expect(tiles(again)).toEqual(['Laundry', 'Deck']);
+    const r = await open();
+    await press(r, '2 things are due');
+    const all = texts(r);
+    expect(all.indexOf('Clear the gutters')).toBeLessThan(all.indexOf('Service the car'));
+    await press(r, 'Service the car');
+    expect(mock_navigate).toHaveBeenCalledWith('UpkeepDetail', { snagId: 'b' });
   });
 
-  it('leads with the room holding the most', async () => {
-    // The grid is an index somebody reads to find where the record is, so the
-    // busiest room is first — Deck's two things before Laundry's one, against
-    // the seeded order.
-    mock_getThings.mockResolvedValue([
-      thing({ id: '1', name: 'Dryer', room: 'Laundry' }),
-      thing({ id: '2', name: 'Deck stain', room: 'Deck', kind: 'finish' }),
-      thing({ id: '3', name: 'Heater', room: 'Deck' }),
-    ]);
-    const result = render(<HouseScreen />);
-    await settle();
-
-    expect(tiles(result)).toEqual(['Deck', 'Laundry']);
+  it('never takes the page down', async () => {
+    mock_getSnags.mockRejectedValue(new Error('offline'));
+    expect(tiles(await open())).toHaveLength(2);
   });
+});
 
-  it("paints a tile in its main wall's colour, and never a feature wall's", async () => {
-    // A bedroom painted white with one forest green wall is a white room.
-    arrange(['Hallway', 'Bedroom']);
-    mock_getThings.mockResolvedValue([
-      paint('1', 'Hallway', 'Wan White', 'Main wall', '#E4E2DC'),
-      paint('2', 'Bedroom', 'Half Forest Green', 'Feature wall', '#405341'),
-    ]);
-    const result = render(<HouseScreen />);
-    await settle();
+describe('labels waiting to be checked', () => {
+  const waiting = [{ id: 'r1', thingId: 't1', status: 'read' }];
 
-    expect(tileBackground(result, 'Hallway')).toBe('#E4E2DC');
-    expect(tileBackground(result, 'Bedroom')).toBe(Colors.surface);
-  });
-
-  it('writes in white on a dark wall and in ink on a pale one', async () => {
-    arrange(['Hallway', 'Bedroom']);
-    mock_getThings.mockResolvedValue([
-      paint('1', 'Hallway', 'Wan White', 'Main wall', '#E4E2DC'),
-      paint('2', 'Bedroom', 'Half Forest Green', 'Walls', '#405341'),
-    ]);
-    const result = render(<HouseScreen />);
-    await settle();
-
-    expect(tileBackground(result, 'Bedroom')).toBe('#405341');
-    expect(colourOf(result, 'Bedroom')).toBe(Colors.white);
-    expect(colourOf(result, 'Half Forest Green')).toBe(Colors.white);
-    expect(colourOf(result, 'Hallway')).toBe(Colors.textPrimary);
-  });
-
-  it('lists four and fades them out when a room holds more', async () => {
-    arrange(['Kitchen']);
-    const names = ['Chest freezer', 'Cooktop', 'Dishwasher', 'Fridge', 'Microwave'];
-    mock_getThings.mockResolvedValue(names.map((name, i) => thing({ id: `${i}`, name, room: 'Kitchen' })));
-    const result = render(<HouseScreen />);
-    await settle();
-
-    const all = texts(result);
-    for (const name of names.slice(0, 4)) expect(all).toContain(name);
-    expect(all).not.toContain('Microwave');
-    expect(rowOpacity(result, 'Chest freezer')).toBe(1);
-    expect(rowOpacity(result, 'Fridge')).toBeLessThan(rowOpacity(result, 'Dishwasher'));
-    expect(rowOpacity(result, 'Dishwasher')).toBeLessThan(rowOpacity(result, 'Cooktop'));
-  });
-
-  it('does not fade a list that is all there', async () => {
-    // Fading the last of four would hide a line and claim there was more.
-    arrange(['Kitchen']);
-    const names = ['Chest freezer', 'Cooktop', 'Dishwasher', 'Fridge'];
-    mock_getThings.mockResolvedValue(names.map((name, i) => thing({ id: `${i}`, name, room: 'Kitchen' })));
-    const result = render(<HouseScreen />);
-    await settle();
-
-    for (const name of names) expect(rowOpacity(result, name)).toBeUndefined();
-  });
-
-  it('puts things with no room under Whole house, last and unfurnished', async () => {
-    mock_getThings.mockResolvedValue([
-      thing({ id: '1', name: 'Meter box', room: null }),
-      thing({ id: '2', name: 'Dryer', room: 'Laundry' }),
-    ]);
-    const result = render(<HouseScreen />);
-    await settle();
-
-    const all = tiles(result);
-    expect(all[all.length - 1]).toBe('Whole house');
-  });
-
-  it('opens a room on its own page', async () => {
-    mock_getThings.mockResolvedValue([thing({ id: '1', name: 'Meter box', room: null })]);
-    const result = render(<HouseScreen />);
-    await settle();
-
-    await showAllRooms(result);
-    await TestRenderer.act(async () => pressable(result, 'Open Laundry').props.onPress());
-    expect(mock_navigate).toHaveBeenCalledWith('HouseRoom', { room: 'Laundry' });
-
-    // Whole house is the page for things with no room, so it goes as null
-    // rather than as a room called "Whole house".
-    await TestRenderer.act(async () => pressable(result, 'Open Whole house').props.onPress());
-    expect(mock_navigate).toHaveBeenCalledWith('HouseRoom', { room: null });
-  });
-
-  it('answers a search flat, with no ghosts and no tiles in the result', async () => {
-    // A ghost in a search result is the app offering something it does not
-    // have, to somebody standing in a shop.
-    mock_getThings.mockResolvedValue([
-      thing({ id: '1', name: 'Washing machine', room: 'Laundry', make: 'Fisher & Paykel' }),
-    ]);
-    const result = render(<HouseScreen />);
-    await settle();
-    await search(result, 'wash');
-
-    const all = texts(result);
-    expect(all).toContain('1 found');
-    expect(all).toContain('Washing machine');
-    expect(all.some((t) => t.startsWith('Not recorded yet'))).toBe(false);
-    expect(tiles(result)).toEqual([]);
-    // The record's own count is about the record, not about the answer on
-    // screen, so it stands down while a search is running.
-    expect(all).not.toContain('1 recorded');
-  });
-
-  it('opens a search result on its spec sheet', async () => {
-    mock_getThings.mockResolvedValue([thing({ id: 'w1', name: 'Washing machine', room: 'Laundry' })]);
-    const result = render(<HouseScreen />);
-    await settle();
-    await search(result, 'wash');
-
-    await TestRenderer.act(async () => pressable(result, 'Washing machine').props.onPress());
-    expect(mock_navigate).toHaveBeenCalledWith('ThingDetail', { thingId: 'w1' });
-  });
-
-  // A label read after *Add it* waits on the thing's page. The pill is how
-  // somebody finds out, so it is absent at nought and counts only what is
-  // ready to check — never one still being read.
-  it('says how many labels are waiting to be checked, and nothing at nought', async () => {
-    mock_getThings.mockResolvedValue([
-      thing({ id: '1', name: 'Washing machine', room: 'Laundry' }),
-      thing({ id: '2', name: 'Dryer', room: 'Laundry' }),
-    ]);
-    const none = render(<HouseScreen />);
-    await settle();
-    expect(texts(none).some((t) => /label/.test(t))).toBe(false);
-
-    mock_getLabelReadingsToCheck.mockResolvedValue([
-      { id: 'r1', thingId: '1', status: 'read' },
-      { id: 'r2', thingId: '2', status: 'pending' },
-    ]);
-    const some = render(<HouseScreen />);
-    await settle();
-    expect(texts(some)).toContain('1 label to check');
-    expect(mock_getLabelReadingsToCheck).toHaveBeenCalledWith('p');
-
-    await TestRenderer.act(async () => pressable(some, '1 label to check').props.onPress());
-    expect(mock_navigate).toHaveBeenCalledWith('ThingDetail', { thingId: '1' });
-
-    // And a search result carrying one says so on its row.
-    await search(some, 'wash');
-    expect(texts(some)).toContain('Label to check');
+  it('says how many, opens the first, and says nothing at nought', async () => {
+    expect(texts(await open()).join(' ')).not.toMatch(/label/);
+    mock_getLabelReadingsToCheck.mockResolvedValue(waiting);
+    await press(await open(), '1 label to check');
+    expect(mock_navigate).toHaveBeenCalledWith('ThingDetail', { thingId: 't1' });
   });
 
   it('draws the record when the readings cannot be fetched', async () => {
-    mock_getThings.mockResolvedValue([thing({ id: '1', name: 'Washing machine', room: 'Laundry' })]);
     mock_getLabelReadingsToCheck.mockRejectedValue(new Error('offline'));
-    const result = render(<HouseScreen />);
+    expect(tiles(await open())).toHaveLength(2);
+  });
+
+  it('counts none with label reading off', async () => {
+    delete process.env.EXPO_PUBLIC_LABEL_READING;
+    mock_getLabelReadingsToCheck.mockResolvedValue(waiting);
+    expect(texts(await open()).join(' ')).not.toMatch(/label to check/);
+    process.env.EXPO_PUBLIC_LABEL_READING = 'on';
+  });
+});
+
+describe('searching', () => {
+  it('finds items, facts, shut-offs and documents, and draws no rooms', async () => {
+    mock_getThings.mockResolvedValue([
+      thing({ id: 'a', name: 'Water filter', room: 'Laundry', make: 'Aqua' }),
+      thing({ id: 's', kind: 'fabric', name: 'Water', spec: { role: 'shutoff', where: 'By the gate' } }),
+      thing({ id: 'c', kind: 'fabric', name: 'Photo of water', room: 'Deck', spec: { role: 'room' } }),
+    ]);
+    mock_getDocuments.mockResolvedValue([document({ id: 'd', name: 'Water report' })]);
+    const r = await open();
+    await search(r, 'water');
+    expect(tiles(r)).toEqual([]);
+    expect(texts(r)).not.toContain('Photo of water');
+    await press(r, 'Water filter');
+    expect(mock_navigate).toHaveBeenLastCalledWith('ThingDetail', { thingId: 'a' });
+    await press(r, 'Turn off the water');
+    expect(mock_navigate).toHaveBeenLastCalledWith('ShutOff', { thingId: 's' });
+    await press(r, 'Water report');
+    expect(mock_navigate).toHaveBeenLastCalledWith('DocumentDetail', { documentId: 'd' });
+    await search(r, 'boat');
+    r.getByText('Nothing found for “boat”');
+  });
+
+  it('covers every home, each under its own name', async () => {
+    arrange(['Laundry'], [HOME, BACH]);
+    mock_getThings.mockImplementation(async (id: string) => (id === 'b' ? [thing({ id: 'z', name: 'Rangehood' })] : []));
+    const r = await open();
+    expect(mock_getThings).toHaveBeenCalledTimes(1);
+    await search(r, 'range');
     await settle();
-    expect(texts(result)).toContain('1 recorded');
-    expect(texts(result).some((t) => /label/.test(t))).toBe(false);
+    expect(texts(r)).toEqual(expect.arrayContaining(['Bach', 'Rangehood']));
+  });
+});
+
+describe('adding', () => {
+  it('asks what, and opens the walkthrough for an item with every item to check against', async () => {
+    mock_getThings.mockResolvedValue([
+      thing({ id: 'a', room: 'Deck' }), thing({ id: 'f', kind: 'fabric', name: 'Year built', spec: { role: 'fact' } }),
+    ]);
+    const r = await open();
+    await press(r, 'Add');
+    await press(r, 'An item');
+    const sheet = (global as any).__addSheet;
+    expect(sheet.visible).toBe(true);
+    expect(sheet.recorded.map((t: any) => t.id)).toEqual(['a']);
   });
 
   it('adds a room to the tags everything else uses, not just this tab', async () => {
@@ -489,15 +319,11 @@ describe('HouseScreen', () => {
   });
 
   it('opens a room the place already has, rather than refusing it', async () => {
-    // The Garage was there all along — hidden under *Recorded* while it held
-    // nothing, and the ninth tile of thirteen once it held a weed killer — so
-    // somebody typed it here, and the server's refusal came up as a browser
-    // alert calling it a tag. Now nothing is written and the room opens.
+    // Typing a room that is already here writes nothing and opens it.
     arrange(['Laundry', 'Garage', 'Deck']);
     mock_getThings.mockResolvedValue([thing({ id: 'd', name: 'Dryer', room: 'Laundry' })]);
     const result = render(<HouseScreen />);
     await settle();
-    expect(tile(result, 'Garage')).toBeUndefined();
 
     await TestRenderer.act(async () => pressable(result, 'Add a room').props.onPress());
     const field = result.root.findAll(
@@ -513,7 +339,7 @@ describe('HouseScreen', () => {
   });
 
   it('says which room a new thing went into, with a way there', async () => {
-    // From the grid there is no room on screen, so the toast always offers it.
+    // From the home screen there is no room on screen, so the toast always offers it.
     render(<HouseScreen />);
     await settle();
     const sheet = (global as any).__addSheet;
@@ -560,112 +386,16 @@ describe('HouseScreen', () => {
     expect(mock_reloadLocations).toHaveBeenCalled();
   });
 
-  it('shows a brand-new room rather than swallowing it', async () => {
-    // Nothing is catalogued for a conservatory, and a room with no things and
-    // no ghosts gets no tile — so without the universal paint prompt somebody
-    // would add a room and watch nothing happen.
+  it('shows a room that was just added', async () => {
     arrange(['Laundry', 'Conservatory']);
     const result = render(<HouseScreen />);
     await settle();
 
-    expect(tiles(result)).toContain('Conservatory');
+    expect(tiles(result)).toContain('Conservatory, no items recorded');
   });
 
-  it('leaves out what this house has not got', async () => {
-    mock_getAbsentThings.mockResolvedValue([{ propertyId: 'p', room: 'Laundry', name: 'Dryer' }]);
-    const result = render(<HouseScreen />);
-    await settle();
-
-    expect(tiles(result)).toContain('Laundry');
-    expect(texts(result)).toContain('Washing machine');
-    expect(texts(result)).not.toContain('Dryer');
-  });
-
-  it('groups by room, and offers no other layout and nothing to fold', async () => {
-    // The By room / By kind rail went because the search field above it
-    // already answers "what appliances do we have". The fold went with the
-    // long list it existed to manage: a room is a page now, and a grid of
-    // tiles has nothing to collapse.
-    mock_getThings.mockResolvedValue([
-      thing({ id: '1', name: 'Dryer', room: 'Laundry' }),
-      thing({ id: '2', name: 'Deck stain', room: 'Deck', kind: 'finish' }),
-    ]);
-    const result = render(<HouseScreen />);
-    await settle();
-
-    const all = texts(result);
-    for (const gone of ['By room', 'By kind', 'Collapse all', 'Expand all']) {
-      expect(all).not.toContain(gone);
-    }
-    expect(all).toContain('2 recorded');
-  });
 });
 
-// The rule the whole tab rests on is that a ghost is not a row, and an extract
-// is the third place it could blur — after the header count and the search. A
-// file full of suggestions nobody has confirmed is exactly the record you check
-// in a shop and find nothing behind.
-describe('taking the house record out', () => {
-  const openSheet = async (r: ReturnType<typeof render>) => {
-    const control = r.root.findAll(
-      (n: any) => typeof n.type !== 'string'
-        && n.props?.accessibilityLabel === 'Export the house record'
-        && !!n.props?.onPress,
-      { deep: true },
-    )[0];
-    await TestRenderer.act(async () => control.props.onPress());
-    return r.root.findAll(
-      (n: any) => typeof n.type !== 'string' && typeof n.props?.onExport === 'function',
-    )[0];
-  };
-
-  beforeEach(() => {
-    mock_writeExport.mockClear();
-    mock_writeExport.mockResolvedValue({ fileName: 'house.csv', path: null });
-  });
-
-  it('carries recorded things and not one ghost', async () => {
-    arrange(['Laundry', 'Deck', 'Elsewhere']);
-    mock_getThings.mockResolvedValue([
-      thing({ id: 't1', name: 'Dryer', room: 'Laundry' }),
-    ]);
-    mock_getAbsentThings.mockResolvedValue([]);
-
-    const r = render(<HouseScreen />);
-    await settle();
-
-    const sheet = await openSheet(r);
-    await TestRenderer.act(async () => sheet.props.onExport('all', 'csv'));
-
-    const [table] = mock_writeExport.mock.calls[0];
-    // The Laundry's catalogue suggests several things; exactly one is recorded.
-    expect(table.rows).toHaveLength(1);
-    expect(table.rows[0]).toContain('Dryer');
-    expect(table.name).toBe('Home house');
-  });
-});
-
-/** Label reading as v1 ships it: off (lib/labelReading.ts). */
-function withLabelReadingOff() {
-  beforeEach(() => { process.env.EXPO_PUBLIC_LABEL_READING = 'off'; });
-  afterEach(() => { process.env.EXPO_PUBLIC_LABEL_READING = 'on'; });
-}
-
-describe('with label reading off, as v1 ships', () => {
-  withLabelReadingOff();
-
-  it('counts no labels to check, even with readings waiting', async () => {
-    mock_getThings.mockResolvedValue([thing({ id: '1', name: 'Washing machine', room: 'Laundry' })]);
-    mock_getLabelReadingsToCheck.mockResolvedValue([{ id: 'r1', thingId: '1', status: 'read' }]);
-    const result = render(<HouseScreen />);
-    await settle();
-    expect(texts(result).some((t) => /label/i.test(t))).toBe(false);
-    expect(mock_getLabelReadingsToCheck).not.toHaveBeenCalled();
-  });
-});
-
-// The tour's *Try it*, sent here by the list: the rooms sheet, or the
-// walkthrough, opened once.
 describe('what the tour asked for', () => {
   it('opens Add a room', async () => {
     const result = render(

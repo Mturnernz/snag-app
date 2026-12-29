@@ -41,6 +41,6 @@ export function howOften(job: Snag): string | null {
 /** What to say once a job is ticked: when it comes round again. */
 export function doneWords(job: Snag): string {
   return job.status !== 'done' && job.dueAt
-    ? `Done — next due ${formatDayFirst(dayKey(job.dueAt))}`
+    ? `Done. Next due ${formatDayFirst(dayKey(job.dueAt))}`
     : 'Done';
 }

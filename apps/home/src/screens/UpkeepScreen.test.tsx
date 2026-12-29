@@ -51,15 +51,14 @@ it('reads only what comes round, at the home being shown', async () => {
   const r = await open([upkeep({ dueAt: new Date(Date.now() - 3 * 86_400_000).toISOString() })]);
   expect(mock_getSnags).toHaveBeenCalledWith({ propertyId: 'p', kind: 'upkeep', status: ['open', 'doing'] });
   r.getByText('Due now');
-  r.getByText('1 due now');
-  r.getByText('3 days overdue · Outside · every 6 months');
+  r.getByText('3 days overdue, Outside, every 6 months');
   await act(() => by(r, 'Clear the gutters').props.onPress());
   expect(mock_nav.navigate).toHaveBeenCalledWith('UpkeepDetail', { snagId: 'u1' });
 });
 
 it('opens the calendar of it', async () => {
   const r = await open([]);
-  await act(() => by(r, 'Schedule').props.onPress());
+  await act(() => by(r, 'See them by month').props.onPress());
   expect(mock_nav.navigate).toHaveBeenCalledWith('Schedule');
 });
 
@@ -68,7 +67,7 @@ it('ticks one off, and moves it to when it comes round again', async () => {
   mock_setSnagStatus.mockResolvedValue(upkeep({ dueAt: '2099-06-01T00:00:00.000Z' }));
   await act(() => by(r, 'Mark Clear the gutters done').props.onPress());
   expect(mock_setSnagStatus).toHaveBeenCalledWith('u1', 'done');
-  expect(mock_toast).toHaveBeenCalledWith('Done — next due 01/06/2099');
+  expect(mock_toast).toHaveBeenCalledWith('Done. Next due 01/06/2099');
   r.getByText('Coming up');
   expect(r.queryByText('Due now')).toBeNull();
 });
@@ -83,23 +82,23 @@ it('leaves it where it was when the tick is refused', async () => {
 
 it('says a read that failed, rather than that there is nothing', async () => {
   const r = await open(new Error('offline'));
-  r.getByText("Couldn't load your upkeep");
-  expect(r.queryByText('Nothing comes round yet')).toBeNull();
+  r.getByText("Couldn't load the service dates");
+  expect(r.queryByText('No service dates yet')).toBeNull();
 });
 
 describe('adding one', () => {
   async function sheet() {
     const r = await open([]);
-    r.getByText('Nothing comes round yet');
-    await act(() => by(r, 'Add upkeep').props.onPress());
+    r.getByText('No service dates yet');
+    await act(() => by(r, 'Add a service date').props.onPress());
     return r;
   }
 
   it('is one write carrying its date and its repeat, a round from today', async () => {
     const r = await sheet();
     mock_createSnag.mockResolvedValue(upkeep());
-    await act(() => by(r, 'What comes round?').props.onChangeText('Smoke alarm batteries'));
-    await act(() => by(r, 'Add it').props.onPress());
+    await act(() => by(r, 'What needs doing?').props.onChangeText('Smoke alarm batteries'));
+    await act(() => by(r, 'Save').props.onPress());
     expect(mock_createSnag).toHaveBeenCalledTimes(1);
     const sent = mock_createSnag.mock.calls[0][0];
     expect(sent).toMatchObject({ propertyId: 'p', description: 'Smoke alarm batteries', room: null, repeatDays: 180 });
@@ -110,17 +109,17 @@ describe('adding one', () => {
 
   it('writes nothing without words, and says what it wants', async () => {
     const r = await sheet();
-    await act(() => by(r, 'Add it').props.onPress());
+    await act(() => by(r, 'Save').props.onPress());
     expect(mock_createSnag).not.toHaveBeenCalled();
-    r.getByText('Say what comes round');
+    r.getByText('Enter what needs doing.');
   });
 
   it('stays open with the reason when it is refused', async () => {
     const r = await sheet();
     mock_createSnag.mockRejectedValue(new Error('That place has gone'));
-    await act(() => by(r, 'What comes round?').props.onChangeText('Gutters'));
-    await act(() => by(r, 'Add it').props.onPress());
+    await act(() => by(r, 'What needs doing?').props.onChangeText('Gutters'));
+    await act(() => by(r, 'Save').props.onPress());
     r.getByText('That place has gone');
-    expect(by(r, 'What comes round?').props.value).toBe('Gutters');
+    expect(by(r, 'What needs doing?').props.value).toBe('Gutters');
   });
 });

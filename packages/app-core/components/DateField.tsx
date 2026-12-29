@@ -4,7 +4,7 @@ import { Text, TextInput } from './Text';
 import { useEdgeInsets } from '../hooks/useEdgeInsets';
 
 import Icon from './Icon';
-import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET, FIELD_LINE } from '../constants/theme';
 import { dayKey, formatDayFirst, monthGrid, parseLooseDate } from '@snag/supabase-queries';
 
 const MONTH_NAMES = [
@@ -301,6 +301,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     textTransform: 'uppercase',
     marginBottom: Spacing.xs,
+    // An app that outlines its boxes words its labels as sentences too.
+    ...(FIELD_LINE ? {
+      fontSize: 14, color: Colors.textPrimary, letterSpacing: 0, textTransform: 'none',
+    } : null),
   },
   row: {
     flexDirection: 'row',
@@ -308,6 +312,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.sunken,
     borderRadius: Radius.input,
     paddingRight: Spacing.xs,
+    ...(FIELD_LINE ? { backgroundColor: Colors.surface, borderWidth: 1, borderColor: FIELD_LINE, minHeight: 52 } : null),
   },
   input: {
     // On web a TextInput is an <input> with an intrinsic ~20-character width

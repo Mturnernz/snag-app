@@ -15,6 +15,7 @@ export const config: AppConfig = {
     Profile: ['person', 'person-fill'],
   },
   dockFallback: { label: 'New job', route: 'Snags', params: () => ({ newJob: Date.now() }) },
+  accountPlace: 'the You tab',
   roomsChangeLater: 'any job, where you pick its room',
   tour: {
     stepId: 'tour',

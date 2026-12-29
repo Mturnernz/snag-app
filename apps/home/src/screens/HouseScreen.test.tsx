@@ -514,3 +514,66 @@ describe('what the tour asked for', () => {
     expect((global as any).__addSheet.visible).toBe(true);
   });
 });
+
+describe('the list in place of the cards', () => {
+  const rows = [
+    thing({ id: 'w', name: 'Washing machine', make: 'LG', room: 'Laundry' }),
+    thing({ id: 't', kind: 'tile', name: 'Floor tile', make: 'Tile Depot', room: 'Laundry' }),
+    thing({ id: 'm', kind: 'fitting', name: 'Mixer', room: 'Laundry' }),
+    thing({ id: 'b', kind: 'consumable', name: 'Washing powder', room: 'Laundry' }),
+    thing({ id: 'd', name: 'Barbecue', room: 'Deck' }),
+  ];
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    mock_getThings.mockResolvedValue(rows);
+  });
+  /** Both views are measured before one goes, and nothing here answers a measurement. */
+  const turned = () => TestRenderer.act(async () => { await new Promise((done) => { setTimeout(done, 400); }); });
+  /** Each word looked for after the one before it: the sheets name the rooms too. */
+  const after = (all: string[], ...words: string[]) => words.reduce<number[]>(
+    (found, word) => [...found, all.indexOf(word, (found[found.length - 1] ?? -1) + 1)], [],
+  );
+
+  it('names each room, then its appliances, then its fixtures and finishes', async () => {
+    const r = await open();
+    expect(texts(r)).not.toContain('Fixtures and finishes');
+    await press(r, 'Show as a list');
+    await turned();
+    const at = after(texts(r), 'Laundry', 'Appliances', 'Washing machine', 'Fixtures and finishes', 'Mixer', 'Floor tile',
+      'Consumables', 'Washing powder', 'Deck', 'Barbecue');
+    expect(at).not.toContain(-1);
+    // The cards have gone, and the way back is where the way here was.
+    expect(texts(r)).not.toContain('4 items');
+    await press(r, 'Show as cards');
+    await turned();
+    expect(texts(r)).toContain('4 items');
+  });
+
+  it('opens a room and an item, and still adds a room', async () => {
+    const r = await open();
+    await press(r, 'Show as a list');
+    await turned();
+    await press(r, 'Laundry, 4 items');
+    expect(mock_navigate).toHaveBeenCalledWith('HouseRoom', { room: 'Laundry' });
+    await press(r, 'Washing machine, LG');
+    expect(mock_navigate).toHaveBeenCalledWith('ThingDetail', { thingId: 'w' });
+    expect(pressable(r, 'Add a room')).toBeDefined();
+  });
+
+  it('is remembered on this device', async () => {
+    const r = await open();
+    await press(r, 'Show as a list');
+    await turned();
+    const again = await open();
+    expect(pressable(again, 'Show as cards')).toBeDefined();
+    expect(texts(again)).toContain('Fixtures and finishes');
+  });
+
+  it('is not offered over a search, or with no room to list', async () => {
+    const r = await open();
+    await search(r, 'washing');
+    expect(pressable(r, 'Show as a list')).toBeUndefined();
+    mock_getThings.mockResolvedValue([]);
+    expect(pressable(await open(), 'Show as a list')).toBeUndefined();
+  });
+});

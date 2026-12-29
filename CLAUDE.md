@@ -89,13 +89,20 @@ kept Bone & Glass and must not change by a pixel.
   rename keeps its place. `home.locations.sort_order` is untouched, because Snag groups its list by it. A room the saved order has never
   seen goes where it usually would. No tile may move in the tree while one is held: a touch belongs to the
   element it began on.
+- **The rooms are cards or a list** (`useRecordsView`, the owner's decision), changed by a round button halfway down
+  the right side whose icon is the view it goes to. The list is each room, then *Appliances*, *Fixtures and finishes*,
+  *Consumables* and *Other items*. Remembered per device. **The room being looked at stays put both ways**, never the
+  top of the page (`roomInView`, `scrollToRoom`); changing straight back returns to the same pixel. The change is
+  *little boxes*, chosen from three: each picture turns over as a box and lands by its name. It is the browser's
+  (`turnRooms.web.ts`), played on copies laid over the page; with reduced motion, or on a native build, the views
+  just change. A room must stay a direct child of the list's outer view, or it cannot unfold on its own.
 - **Ghosts are gone from the rooms.** An empty room says *No items recorded*; the add walkthrough still
   suggests what a room usually has. No screen reads or writes `absent_things` any more.
 - **Share records** makes one PDF of what was chosen, with the documents themselves at the end
   (`attachPapers`, `pdf-lib` fetched only then). One that will not open is named, never fatal.
 - **It is quiet**: nothing is sent to a phone, and the due line is the only prompt.
 
-`record.test.ts` pins what is an item and the history; `roomOrder.test.ts` the order and where a tile lands; `ShutOffsSheet.test.tsx`,
+`recordsView.test.ts` pins which room is kept in view; `record.test.ts` pins what is an item and the history; `roomOrder.test.ts` the order and where a tile lands; `ShutOffsSheet.test.tsx`,
 `ShareRecordsScreen.test.tsx` and the screens' own specs the rest.
 
 #### Finishes and fittings

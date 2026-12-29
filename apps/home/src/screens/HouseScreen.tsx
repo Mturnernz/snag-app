@@ -32,19 +32,23 @@ import VehicleView, { type VehicleSheet } from '../components/VehicleView';
 import { DocumentRecordRow } from '../components/DocumentRow';
 import PictureView from '../components/PictureView';
 import RoomGrid from '../components/RoomGrid';
+import RoomList from '../components/RoomList';
+import ViewSwitch from '../components/ViewSwitch';
 import { NO_OUTLINE } from '../components/noOutline';
 import {
   AddPill, GUTTER, HomeChips, iconPicture, RecordRow, Section,
 } from '../components/RecordParts';
 import { useAddThing } from '../hooks/useAddThing';
+import { useRecordsView } from '../hooks/useRecordsView';
 import { useVehicles } from '../hooks/useVehicles';
 import { noteFound } from '../lib/notes';
 import { documentsAt } from '../lib/documentsAt';
 import { labelsToCheck } from '../lib/labelChecks';
 import {
-  countItems, itemLine, itemPicture, itemsOf, ownerOf, roleOf, roomPicture, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
+  countItems, itemLine, itemPicture, itemsOf, ownerOf, roleOf, roomPicture, roomSide, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
 } from '../lib/record';
 import { arrangeRooms, readRoomOrder, readRoomOrderHere, saveRoomOrder } from '../lib/roomOrder';
+import type { RecordsView } from '../lib/recordsView';
 import { dueNow } from '../lib/upkeep';
 import { hasOwnPlace, isVehicle, vehicleJobTitle, vehicleLine, VEHICLES, VEHICLE_TYPES, type VehicleType } from '../lib/vehicles';
 import type { HouseDocument, RootStackParamList, Snag, Thing } from '../types';
@@ -60,6 +64,9 @@ interface Found { id: string; name: string; things: Thing[]; documents: HouseDoc
  * nothing here counts how much is left to do. What is about the house as a whole,
  * and the account, are rows on Documents. One line appears when a service
  * date is within a week or past; nothing is sent to anybody's phone.
+ *
+ * The round button at the side changes the cards for a list of what is in each
+ * room (`useRecordsView`), and is remembered on this device.
  *
  * A boat, car or caravan chosen along the top has its one page here instead.
  */
@@ -236,6 +243,20 @@ export default function HouseScreen() {
     () => new Map(rooms.map((room) => [room.name, roomPicture(room.name, things)])),
     [rooms, things],
   );
+  const views = useRecordsView({
+    scroll: scroll.current,
+    scrollTo: (y) => {
+      page.current?.scrollTo({ y, animated: false });
+      scroll.current.y = y;
+    },
+    sideOf: (key) => roomSide(pictures.get(rooms.find((room) => room.key === key)?.name ?? '')),
+  });
+  const onVehicle = !!vehicle;
+  const { stop } = views;
+  // The rooms have left the page: whatever was turning has nothing to turn into.
+  useEffect(stop, [stop, searching, onVehicle, placeId]);
+  const drawn = (which: RecordsView) => views.view === which || views.leaving === which;
+  const slot = (which: RecordsView) => (views.leaving && views.view === which ? styles.coming : null);
   const homes: Found[] = searching && activeProperty
     ? [{ id: activeProperty.id, name: activeProperty.name, things, documents }, ...(others ?? [])]
     : [];
@@ -295,184 +316,198 @@ export default function HouseScreen() {
         </View>
       </View>
 
-      <ScrollView
-        ref={page}
-        scrollEnabled={!moving}
-        scrollEventThrottle={16}
-        onScroll={(e) => { scroll.current.y = e.nativeEvent.contentOffset.y; }}
-        onLayout={(e) => { scroll.current.view = e.nativeEvent.layout.height; }}
-        onContentSizeChange={(_w, h) => { scroll.current.content = h; }}
-        contentContainerStyle={{ paddingBottom: Math.max(clearance, 64) + GUTTER, flexGrow: 1 }}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={(
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={async () => {
-              setRefreshing(true);
-              await load();
-              setRefreshing(false);
-            }}
-            tintColor={Colors.primary}
-          />
-        )}
-      >
-        {searching ? null : <HomeChips onAdd={() => setOpen('record')} />}
-
-        {state === 'loading' ? (
-          <ActivityIndicator color={Colors.primary} style={styles.waiting} accessibilityLabel="Loading" />
-        ) : state === 'failed' ? (
-          // Empty rooms here would say nothing was ever recorded.
-          <EmptyState
-            icon="alert-circle-outline"
-            title="Couldn't load your records"
-            message="Check your connection. Nothing has been lost."
-            actionLabel="Try again"
-            onAction={() => {
-              setState('loading');
-              void load();
-            }}
-          />
-        ) : searching ? (
-          <View style={styles.results}>
-            {results.map((home) => (
-              <Section key={home.id} title={properties.length > 1 ? home.name : 'Found'} first>
-                {home.things.map((thing) => {
-                  const role = roleOf(thing);
-                  if (role === 'shutoff') {
-                    return (
-                      <RecordRow
-                        key={thing.id}
-                        picture={iconPicture((SHUT_OFFS[thing.name ?? ''] ?? OTHER_SHUT_OFF).icon)}
-                        title={`Turn off the ${(thing.name ?? '').toLowerCase()}`}
-                        detail={thing.spec.where}
-                        onPress={() => navigation.navigate('ShutOff', { thingId: thing.id })}
-                      />
-                    );
-                  }
-                  const owner = ownerOf(thing, home.things);
-                  if (role === 'vehicle' || (role === 'fact' && owner)) {
-                    const its = role === 'vehicle' ? thing : owner!;
-                    return (
-                      <RecordRow
-                        key={thing.id}
-                        picture={itemPicture(its)}
-                        url={urls[its.photoPaths[0] ?? '']}
-                        title={role === 'vehicle' ? thing.name ?? '' : `${thing.name}, ${thing.notes}`}
-                        detail={role === 'vehicle' ? [vehicleLine(its), its.serial].filter(Boolean).join(', ') : its.name}
-                        onPress={() => {
-                          setQuery('');
-                          show(its);
-                        }}
-                      />
-                    );
-                  }
-                  if (role === 'fact') {
-                    return (
-                      <RecordRow
-                        key={thing.id}
-                        picture={iconPicture('house')}
-                        title={thing.name ?? ''}
-                        detail={thing.notes}
-                        onPress={() => {
-                          // Whole house is the home being shown, so that has to be this one.
-                          show(null);
-                          setActiveProperty(home.id);
-                          navigation.navigate('HouseRoom', { room: null });
-                        }}
-                      />
-                    );
-                  }
-                  return (
-                    <RecordRow
-                      key={thing.id}
-                      picture={itemPicture(thing)}
-                      url={urls[thing.photoPaths[0] ?? '']}
-                      title={thing.name || itemLine(thing)}
-                      detail={noteFound(thing, query) ?? (itemLine(thing) || owner?.name)}
-                      onPress={() => navigation.navigate('ThingDetail', { thingId: thing.id })}
-                    />
-                  );
-                })}
-                {home.documents.map((document) => (
-                  <DocumentRecordRow
-                    key={document.id}
-                    document={document}
-                    onPress={() => navigation.navigate('DocumentDetail', { documentId: document.id })}
-                  />
-                ))}
-              </Section>
-            ))}
-            {results.length === 0 ? (
-              <View style={styles.none}>
-                <Text style={styles.noneTitle}>Nothing found for “{query.trim()}”</Text>
-                <Text style={styles.noneText}>Try a room, a brand or part of a model number.</Text>
-              </View>
-            ) : null}
+      <View ref={views.frame} collapsable={false} style={styles.frame}>
+        <ScrollView
+          ref={page}
+          scrollEnabled={!moving && !views.leaving}
+          scrollEventThrottle={16}
+          onScroll={(e) => { scroll.current.y = e.nativeEvent.contentOffset.y; }}
+          onLayout={(e) => { scroll.current.view = e.nativeEvent.layout.height; }}
+          onContentSizeChange={(_w, h) => { scroll.current.content = h; }}
+          contentContainerStyle={{ paddingBottom: Math.max(clearance, 64) + GUTTER, flexGrow: 1 }}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={(
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={async () => {
+                setRefreshing(true);
+                await load();
+                setRefreshing(false);
+              }}
+              tintColor={Colors.primary}
+            />
+          )}
+        >
+          <View ref={views.header} collapsable={false}>
+            {searching ? null : <HomeChips onAdd={() => setOpen('record')} />}
+            {state === 'ready' && !searching ? notices() : null}
           </View>
-        ) : (
-          <>
-            {due.length > 0 ? (
-              <Quiet
-                late
-                words={due.length === 1
-                  ? `${dueTitle(due[0])}, ${(describeDue(due[0]) ?? '').replace(/^D/, 'd')}`
-                  : `${due.length} things are due`}
-                onPress={() => (due.length === 1 ? openDue(due[0]) : setOpen('due'))}
-              />
-            ) : null}
-            {labels.length > 0 ? (
-              <Quiet
-                words={labels.length === 1 ? '1 label to check' : `${labels.length} labels to check`}
-                onPress={() => navigation.navigate('ThingDetail', { thingId: labels[0] })}
-              />
-            ) : null}
 
-            {vehicle && activeProperty ? (
-              <VehicleView
-                key={vehicle.id}
-                vehicle={vehicle}
-                home={activeProperty}
-                things={things}
-                documents={documents}
-                jobs={jobs}
-                urls={urls}
-                names={names}
-                open={sheet}
-                setOpen={setSheet}
-                onChanged={async () => { await Promise.all([load(), reloadVehicles()]); }}
-                onDeleted={() => {
-                  show(null);
-                  void reloadVehicles();
-                  void load();
-                }}
-                onAddDocument={() => setOpen('document')}
-                onAllDocuments={() => navigation.navigate('Main', { screen: 'Documents' })}
-              />
-            ) : <View style={styles.rooms}>
-              <RoomGrid
-                rooms={rooms}
-                renderRoom={roomTile}
-                labelOf={(room) => `${room.name}, ${countItems(room.recorded.length).toLowerCase()}`}
-                // The first room is drawn across the page when it has a picture to draw.
-                isWide={(room) => {
-                  const picture = pictures.get(room.name);
-                  return !!(picture?.path || picture?.drawing);
-                }}
-                wideExtra={WIDE_HEIGHT - PICTURE_HEIGHT}
-                onOpen={(room) => navigation.navigate('HouseRoom', { room: room.room })}
-                onReorder={(keys) => {
-                  orderSeq.current += 1;
-                  setOrder(keys);
-                  if (placeId) void saveRoomOrder(profile.id, placeId, keys);
-                }}
-                onDragChange={setMoving}
-                scrollBy={scrollBy}
-                last={<AddRoomTile onPress={() => setOpen('room')} />}
-              />
-            </View>}
-          </>
-        )}
-      </ScrollView>
+          {state === 'loading' ? (
+            <ActivityIndicator color={Colors.primary} style={styles.waiting} accessibilityLabel="Loading" />
+          ) : state === 'failed' ? (
+            // Empty rooms here would say nothing was ever recorded.
+            <EmptyState
+              icon="alert-circle-outline"
+              title="Couldn't load your records"
+              message="Check your connection. Nothing has been lost."
+              actionLabel="Try again"
+              onAction={() => {
+                setState('loading');
+                void load();
+              }}
+            />
+          ) : searching ? (
+            <View style={styles.results}>
+              {results.map((home) => (
+                <Section key={home.id} title={properties.length > 1 ? home.name : 'Found'} first>
+                  {home.things.map((thing) => {
+                    const role = roleOf(thing);
+                    if (role === 'shutoff') {
+                      return (
+                        <RecordRow
+                          key={thing.id}
+                          picture={iconPicture((SHUT_OFFS[thing.name ?? ''] ?? OTHER_SHUT_OFF).icon)}
+                          title={`Turn off the ${(thing.name ?? '').toLowerCase()}`}
+                          detail={thing.spec.where}
+                          onPress={() => navigation.navigate('ShutOff', { thingId: thing.id })}
+                        />
+                      );
+                    }
+                    const owner = ownerOf(thing, home.things);
+                    if (role === 'vehicle' || (role === 'fact' && owner)) {
+                      const its = role === 'vehicle' ? thing : owner!;
+                      return (
+                        <RecordRow
+                          key={thing.id}
+                          picture={itemPicture(its)}
+                          url={urls[its.photoPaths[0] ?? '']}
+                          title={role === 'vehicle' ? thing.name ?? '' : `${thing.name}, ${thing.notes}`}
+                          detail={role === 'vehicle' ? [vehicleLine(its), its.serial].filter(Boolean).join(', ') : its.name}
+                          onPress={() => {
+                            setQuery('');
+                            show(its);
+                          }}
+                        />
+                      );
+                    }
+                    if (role === 'fact') {
+                      return (
+                        <RecordRow
+                          key={thing.id}
+                          picture={iconPicture('house')}
+                          title={thing.name ?? ''}
+                          detail={thing.notes}
+                          onPress={() => {
+                            // Whole house is the home being shown, so that has to be this one.
+                            show(null);
+                            setActiveProperty(home.id);
+                            navigation.navigate('HouseRoom', { room: null });
+                          }}
+                        />
+                      );
+                    }
+                    return (
+                      <RecordRow
+                        key={thing.id}
+                        picture={itemPicture(thing)}
+                        url={urls[thing.photoPaths[0] ?? '']}
+                        title={thing.name || itemLine(thing)}
+                        detail={noteFound(thing, query) ?? (itemLine(thing) || owner?.name)}
+                        onPress={() => navigation.navigate('ThingDetail', { thingId: thing.id })}
+                      />
+                    );
+                  })}
+                  {home.documents.map((document) => (
+                    <DocumentRecordRow
+                      key={document.id}
+                      document={document}
+                      onPress={() => navigation.navigate('DocumentDetail', { documentId: document.id })}
+                    />
+                  ))}
+                </Section>
+              ))}
+              {results.length === 0 ? (
+                <View style={styles.none}>
+                  <Text style={styles.noneTitle}>Nothing found for “{query.trim()}”</Text>
+                  <Text style={styles.noneText}>Try a room, a brand or part of a model number.</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : (
+            <>
+              {vehicle && activeProperty ? (
+                <VehicleView
+                  key={vehicle.id}
+                  vehicle={vehicle}
+                  home={activeProperty}
+                  things={things}
+                  documents={documents}
+                  jobs={jobs}
+                  urls={urls}
+                  names={names}
+                  open={sheet}
+                  setOpen={setSheet}
+                  onChanged={async () => { await Promise.all([load(), reloadVehicles()]); }}
+                  onDeleted={() => {
+                    show(null);
+                    void reloadVehicles();
+                    void load();
+                  }}
+                  onAddDocument={() => setOpen('document')}
+                  onAllDocuments={() => navigation.navigate('Main', { screen: 'Documents' })}
+                />
+              ) : <View style={styles.rooms}>
+                {drawn('cards') ? (
+                  <View style={slot('cards')} aria-hidden={!!slot('cards')}>
+                    <View ref={views.cardsRoot} collapsable={false}>
+                    <RoomGrid
+                      rooms={rooms}
+                      renderRoom={roomTile}
+                      labelOf={(room) => `${room.name}, ${countItems(room.recorded.length).toLowerCase()}`}
+                      // The first room is drawn across the page when it has a picture to draw.
+                      isWide={(room) => {
+                        const picture = pictures.get(room.name);
+                        return !!(picture?.path || picture?.drawing);
+                      }}
+                      wideExtra={WIDE_HEIGHT - PICTURE_HEIGHT}
+                      onOpen={(room) => navigation.navigate('HouseRoom', { room: room.room })}
+                      onReorder={(keys) => {
+                        orderSeq.current += 1;
+                        setOrder(keys);
+                        if (placeId) void saveRoomOrder(profile.id, placeId, keys);
+                      }}
+                      onDragChange={setMoving}
+                      scrollBy={scrollBy}
+                      last={<AddRoomTile onPress={() => setOpen('room')} />}
+                    />
+                    </View>
+                  </View>
+                ) : null}
+                {drawn('list') ? (
+                  <View style={slot('list')} aria-hidden={!!slot('list')}>
+                    <View ref={views.listRoot} collapsable={false}>
+                      <RoomList
+                        rooms={rooms}
+                        items={items}
+                        pictures={pictures}
+                        urls={urls}
+                        onOpenRoom={(room) => navigation.navigate('HouseRoom', { room: room.room })}
+                        onOpenThing={(thing) => navigation.navigate('ThingDetail', { thingId: thing.id })}
+                        onAddRoom={() => setOpen('room')}
+                        spot={views.spot('list')}
+                      />
+                    </View>
+                  </View>
+                ) : null}
+              </View>}
+            </>
+          )}
+        </ScrollView>
+      </View>
+      {state === 'ready' && !searching && !vehicle && !moving && rooms.length > 0 ? (
+        <ViewSwitch view={views.view} onPress={views.change} />
+      ) : null}
 
       <Sheet visible={open === 'add' && !!vehicle} title={`Add to ${vehicle?.name}`} onClose={() => setOpen(null)}>
         <View>
@@ -623,25 +658,51 @@ export default function HouseScreen() {
     </View>
   );
 
-  function roomTile(room: HouseRoom, across: boolean) {
+  /** What is waiting, above the rooms in either view. */
+  function notices() {
+    return (
+      <>
+        {due.length > 0 ? (
+          <Quiet
+            late
+            words={due.length === 1
+              ? `${dueTitle(due[0])}, ${(describeDue(due[0]) ?? '').replace(/^D/, 'd')}`
+              : `${due.length} things are due`}
+            onPress={() => (due.length === 1 ? openDue(due[0]) : setOpen('due'))}
+          />
+        ) : null}
+        {labels.length > 0 ? (
+          <Quiet
+            words={labels.length === 1 ? '1 label to check' : `${labels.length} labels to check`}
+            onPress={() => navigation.navigate('ThingDetail', { thingId: labels[0] })}
+          />
+        ) : null}
+      </>
+    );
+  }
+
+  function roomTile(room: HouseRoom & { key: string }, across: boolean) {
     const picture = pictures.get(room.name)!;
     const paints = [...new Set(room.recorded.map((t) => (t.kind === 'finish' ? swatchColour(t.spec) : null)))]
       .filter((hex): hex is string => !!hex).slice(0, 3);
+    const spot = views.spot('cards');
     return (
-      <>
-        <PictureView
-          picture={picture}
-          url={urls[picture.path ?? '']}
-          iconSize={28}
-          named
-          style={[styles.picture, across && styles.pictureWide]}
-        />
+      <View ref={spot(room.key, 'whole')} collapsable={false}>
+        <View ref={spot(room.key, 'picture')} collapsable={false}>
+          <PictureView
+            picture={picture}
+            url={urls[picture.path ?? '']}
+            iconSize={28}
+            named
+            style={[styles.picture, across && styles.pictureWide]}
+          />
+        </View>
         <View style={styles.tileHead}>
           <Text style={styles.tileName} numberOfLines={1}>{room.name}</Text>
           {paints.map((hex) => <View key={hex} style={[styles.paint, { backgroundColor: hex }]} />)}
         </View>
         <Text style={styles.tileCount}>{countItems(room.recorded.length)}</Text>
-      </>
+      </View>
     );
   }
 }
@@ -674,6 +735,9 @@ const WIDE_HEIGHT = 212;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.background },
+  frame: { flex: 1, minHeight: 0 },
+  // The view coming in: laid out where it will be, so it can be measured, and not seen.
+  coming: { position: 'absolute', top: 18, left: 16, right: 16, height: 0, overflow: 'hidden', opacity: 0 },
   top: { paddingHorizontal: 16, paddingBottom: 10, backgroundColor: Colors.background, zIndex: 2 },
   search: {
     height: 60, borderRadius: 30, borderWidth: 1, borderColor: Colors.hairline, backgroundColor: Colors.white,

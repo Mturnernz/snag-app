@@ -102,6 +102,14 @@ export function roomPicture(room: string, things: Thing[]): Picture {
   };
 }
 
+/** The other sides of a room's picture, when it is drawn as a box: its colour, or one from its drawing. */
+const DRAWING_SIDES: Partial<Record<DrawingName, string>> = {
+  kitchen: '#4C7262', laundry: '#8D9A9B', bathroom: '#6B98A4', bedroom: '#8A7F9C', living: '#C08F34',
+  garage: '#8C9290', outside: '#5F8A55',
+};
+export const roomSide = (picture: Picture | undefined) => (
+  (picture?.drawing && DRAWING_SIDES[picture.drawing.name]) ?? picture?.colour ?? '#6F7B80');
+
 const ITEM_DRAWINGS: [RegExp, DrawingName][] = [
   [/\bdish\s?(washer|drawer)/i, 'dishwasher'],
   [/\brange\s?hood\b|\bextractor\b/i, 'rangehood'],

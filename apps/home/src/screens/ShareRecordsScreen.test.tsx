@@ -83,6 +83,30 @@ it('sends only what was chosen, each row with its own documents and work', async
   expect(mock_share).toHaveBeenCalledTimes(1);
 });
 
+it('leaves private documents out, file and name, until they are asked for', async () => {
+  mock_getThings.mockResolvedValue([item()]);
+  mock_getDocuments.mockResolvedValue([
+    document({ id: 'l', name: 'LIM report', kind: 'council', wholeHouse: true }),
+    document({ id: 's', name: 'Settlement statement', kind: 'ownership', wholeHouse: true, private: true }),
+  ]);
+  let r!: RenderResult;
+  await act(() => { r = render(<ShareRecordsScreen />); });
+  expect(by(r, 'Include private documents')).toBeUndefined();
+  await act(() => by(r, 'Choose everything').props.onPress());
+  await later();
+  const sent = () => ({
+    files: (mock_attach.mock.calls.at(-1)![1] as { name: string }[]).map((p) => p.name),
+    words: (mock_render.mock.calls.at(-1)![0] as { rows: string[][] }).rows.join(),
+  });
+  expect(sent().files).toEqual(['LIM report']);
+  expect(sent().words).not.toContain('Settlement');
+  r.getByText('1 left out');
+  await act(() => by(r, 'Include private documents').props.onPress());
+  await later();
+  expect(sent().files).toEqual(['LIM report', 'Settlement statement']);
+  expect(sent().words).toContain('Settlement statement');
+});
+
 it('names a document that could not be attached', async () => {
   mock_getThings.mockResolvedValue([item()]);
   mock_getDocuments.mockResolvedValue([document({ things: [{ id: 'oven', name: 'Oven' }] as any })]);

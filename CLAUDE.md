@@ -215,6 +215,13 @@ so **Schedule left the tab bar** and opens from the calendar in Upkeep's header.
   save that looked failed may have landed.
 - **`coveredUntil`** shows a warranty's or receipt's end date on the item. It is never copied to
   `things.warranty_until`, and a date typed there wins.
+- **Plans and reports are kinds of their own** (the owner's decision, `20270101090000`). A *Plan* is drawings,
+  calculations, a specification, a survey or a drain plan; a *Report* is what somebody found by looking, such as a
+  building inspection. *Council* keeps consents, council inspections, code compliance certificates and LIMs, and
+  *Certificate* keeps producer statements and records of work. `receipt` reads *Receipt or invoice*.
+- **Private to us** (`documents.private`) is about sharing, never about who sees it: everybody on the home still
+  does. *Share records* leaves those out, by file and by name, with one row to include them. Nothing marks one
+  private but a person, and sharing one document from its own page is not stopped.
 - The kinds are in three places that a test holds together: the type, the check constraint, and
   `read-document/document.ts` (all but `note`, which is written rather than read).
 

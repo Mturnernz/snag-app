@@ -2341,17 +2341,20 @@ export type FileTags = Record<string, FileTag>;
 
 /** What a document is. Held by a check in `home.documents`, so add to both. */
 export type DocumentKind =
-  | 'receipt' | 'warranty' | 'manual' | 'certificate' | 'insurance' | 'council' | 'ownership' | 'note' | 'other';
+  | 'receipt' | 'warranty' | 'manual' | 'certificate' | 'report' | 'plan' | 'insurance' | 'council' | 'ownership'
+  | 'note' | 'other';
 
 export const DOCUMENT_KINDS: DocumentKind[] = [
-  'receipt', 'warranty', 'manual', 'certificate', 'insurance', 'council', 'ownership', 'note', 'other',
+  'receipt', 'warranty', 'manual', 'certificate', 'report', 'plan', 'insurance', 'council', 'ownership', 'note', 'other',
 ];
 
 export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
-  receipt: 'Receipt',
+  receipt: 'Receipt or invoice',
   warranty: 'Warranty',
   manual: 'Manual',
   certificate: 'Certificate',
+  report: 'Report',
+  plan: 'Plan',
   insurance: 'Insurance',
   council: 'Council',
   ownership: 'Ownership',
@@ -2361,10 +2364,12 @@ export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
 
 /** The same words as a filter over the list. */
 export const DOCUMENT_KIND_PLURALS: Record<DocumentKind, string> = {
-  receipt: 'Receipts',
+  receipt: 'Receipts and invoices',
   warranty: 'Warranties',
   manual: 'Manuals',
   certificate: 'Certificates',
+  report: 'Reports',
+  plan: 'Plans',
   insurance: 'Insurance',
   council: 'Council',
   ownership: 'Ownership',
@@ -2405,6 +2410,8 @@ export interface HouseDocument {
   photoPaths: string[];
   documentPaths: string[];
   wholeHouse: boolean;
+  /** Left out of what is shared. Everybody on the home still sees it. */
+  private: boolean;
   things: DocumentThing[];
   createdAt: string;
 }

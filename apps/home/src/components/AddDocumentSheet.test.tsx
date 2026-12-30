@@ -92,7 +92,7 @@ it('two photographed pages are read together and saved as one document', async (
   expect(mock_create).toHaveBeenCalledWith({
     propertyId: 'p', kind: 'receipt', name: 'Oven receipt', fromName: 'Harvey Norman', dated: '2026-08-04',
     amount: 1299, endsOn: null, notes: null, photoPaths: ['h/1.jpg', 'h/2.jpg'], documentPaths: [],
-    wholeHouse: false, thingIds: ['oven'], fromThingId: null,
+    wholeHouse: false, thingIds: ['oven'], fromThingId: null, private: false,
   });
   expect(onAdded).toHaveBeenCalledWith('d9');
 });

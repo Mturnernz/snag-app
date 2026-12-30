@@ -20,7 +20,7 @@ const thing = (over: Partial<Thing>): Thing => ({
 
 const doc = (over: Partial<HouseDocument>): HouseDocument => ({
   id: 'd', householdId: 'h', propertyId: 'p', kind: 'receipt', name: 'Receipt', fromName: null, dated: null,
-  amount: null, endsOn: null, notes: null, photoPaths: ['h/a.jpg'], documentPaths: [], wholeHouse: false,
+  amount: null, endsOn: null, notes: null, photoPaths: ['h/a.jpg'], documentPaths: [], wholeHouse: false, private: false,
   things: [], createdAt: '2026-12-01T00:00:00Z', ...over,
 });
 const on = (t: Thing) => ({ id: t.id, name: t.name, make: t.make, model: t.model, room: t.room, kind: t.kind });
@@ -35,8 +35,9 @@ describe('what the reader is asked', () => {
     // A note is written, never read off a page.
     expect([...READER_KINDS]).toEqual(DOCUMENT_KINDS.filter((k) => k !== 'note'));
     const dir = join(__dirname, '../../../supabase/migrations');
-    const sql = readFileSync(join(dir, readdirSync(dir).find((f) => f.includes('a_document_is_a_record'))!), 'utf8');
-    const held = sql.match(/constraint documents_kind check \(\s*kind in \(([^)]*)\)/)![1];
+    // The last migration to say so is the one the database holds.
+    const held = readdirSync(dir).sort().map((f) => readFileSync(join(dir, f), 'utf8'))
+      .flatMap((sql) => [...sql.matchAll(/constraint documents_kind check \(\s*kind in \(([^)]*)\)/g)]).at(-1)![1];
     expect(held.match(/'(\w+)'/g)!.map((k) => k.slice(1, -1))).toEqual(DOCUMENT_KINDS);
   });
 

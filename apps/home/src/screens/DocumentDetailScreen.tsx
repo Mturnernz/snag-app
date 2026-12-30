@@ -165,6 +165,7 @@ export default function DocumentDetailScreen() {
     { label: 'Date', value: formatExactDate(document.dated) },
     { label: 'Cost', value: formatMoney(document.amount) },
     { label: endsOnLabel(document.kind), value: formatExactDate(document.endsOn) },
+    { label: 'Sharing', value: document.private ? 'Private to us' : null },
   ].filter((fact) => fact.value);
   const photos = document.photoPaths.map((path) => urls[path]).filter(Boolean);
   const view = (path: string) => {

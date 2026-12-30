@@ -68,8 +68,20 @@ it('an emptied box is saved as nothing', async () => {
   await press(r, 'Save');
   expect(mock_update).toHaveBeenCalledWith('d1', {
     kind: 'receipt', name: 'Oven receipt', fromName: null, dated: '2026-08-04', amount: 1299, endsOn: null, notes: null,
+    private: false,
   });
   expect(mock_get).toHaveBeenCalledTimes(2);
+});
+
+it('is marked private from its details, and says so', async () => {
+  const r = await open(document({ things: [onOven] }));
+  await press(r, 'Edit this document');
+  await press(r, 'Edit the details');
+  await press(r, 'Private to us');
+  await press(r, 'Save');
+  expect(mock_update.mock.calls[0][1]).toMatchObject({ private: true });
+  cleanup();
+  (await open(document({ private: true, things: [onOven] }))).getByText('Private to us');
 });
 
 it('changing what it is for is one write, and whole house lets go of the items', async () => {

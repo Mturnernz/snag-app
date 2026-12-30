@@ -19,6 +19,7 @@ import { useVehicles } from '../hooks/useVehicles';
 import { attachPapers } from '../lib/attachPapers';
 import { itemLine, itemPicture, itemsOf, roleOf } from '../lib/record';
 import { HOUSE, papersFor, recordTable, vehicleParts, vehicleTable, type VehiclePart } from '../lib/shareRecords';
+import { vehicleDocuments } from '../lib/vehicles';
 import type { RootStackParamList, Snag } from '../types';
 
 const size = (bytes: number) => (bytes < 1_000_000
@@ -33,9 +34,12 @@ export default function ShareRecordsScreen() {
   const { household } = useHousehold();
   const { showToast } = useToast();
   const { vehicle } = useVehicles();
-  const { place, things, documents, urls } = usePlace(navigation, { papers: true });
+  const { place, things, documents: kept, urls } = usePlace(navigation, { papers: true });
   const [jobs, setJobs] = useState<Snag[]>([]);
   const [attach, setAttach] = useState(true);
+  // Private documents are left out, by name as well as by file, until somebody says otherwise.
+  const [withPrivate, setWithPrivate] = useState(false);
+  const documents = useMemo(() => kept.filter((d) => withPrivate || !d.private), [kept, withPrivate]);
   const placeId = place?.id;
   useEffect(() => {
     if (!vehicle || !placeId) return;
@@ -58,6 +62,10 @@ export default function ShareRecordsScreen() {
     if (holds) return picked.has('documents') ? holds.papers : [];
     return papersFor(chosen, documents, picked.has(HOUSE));
   }, [holds, chosen, documents, picked]);
+  /** The private ones the choice would otherwise have sent. */
+  const held = useMemo(() => (vehicle ? vehicleDocuments(vehicle, things ?? [], kept) : kept.filter(
+    (d) => (picked.has(HOUSE) && d.wholeHouse) || d.things.some((t) => picked.has(t.id)),
+  )).filter((d) => d.private).length, [vehicle, things, kept, picked]);
   const count = picked.size;
   const table = () => (vehicle && holds
     ? vehicleTable(vehicle, holds, (part: VehiclePart) => picked.has(part))
@@ -136,6 +144,15 @@ export default function ShareRecordsScreen() {
                 detail={`${papers.length} document${papers.length === 1 ? '' : 's'}`}
                 selected={attach}
                 onPress={() => setAttach(!attach)}
+              />
+            ) : null}
+            {held > 0 && count > 0 ? (
+              <RecordRow
+                picture={iconPicture('document')}
+                title="Include private documents"
+                detail={withPrivate ? `${held} will be sent` : `${held} left out`}
+                selected={withPrivate}
+                onPress={() => setWithPrivate(!withPrivate)}
               />
             ) : null}
             {holds ? holds.rows.map((row) => (

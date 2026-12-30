@@ -1,4 +1,4 @@
-import type { DocumentDetails, DocumentReading } from '@snag/supabase-queries';
+import type { DocumentReading, SavedDetails } from '@snag/supabase-queries';
 import { formatDayFirst, parseLooseDate, thingHeadline } from '@snag/supabase-queries';
 
 import { DOCUMENT_KIND_LABELS, type DocumentKind, type HouseDocument, type Thing } from '../types';
@@ -12,6 +12,7 @@ export interface DocumentDraft {
   amount: string;
   endsOn: string;
   notes: string;
+  private: boolean;
 }
 
 /** What it is for. Neither is *To sort*. */
@@ -21,7 +22,7 @@ export interface DocumentFor {
 }
 
 export const EMPTY_DRAFT: DocumentDraft = {
-  kind: null, name: '', fromName: '', dated: '', amount: '', endsOn: '', notes: '',
+  kind: null, name: '', fromName: '', dated: '', amount: '', endsOn: '', notes: '', private: false,
 };
 
 export function draftOf(document: HouseDocument): DocumentDraft {
@@ -33,6 +34,7 @@ export function draftOf(document: HouseDocument): DocumentDraft {
     amount: document.amount === null ? '' : String(document.amount),
     endsOn: formatDayFirst(document.endsOn),
     notes: document.notes ?? '',
+    private: document.private,
   };
 }
 
@@ -64,7 +66,7 @@ export function boxesFor(draft: DocumentDraft): { fromName: boolean; dated: bool
 /** What to save, or what is still wrong in words. */
 export function detailsFrom(
   draft: DocumentDraft, about: Thing[]
-): { details: DocumentDetails } | { problem: string } {
+): { details: SavedDetails } | { problem: string } {
   const kind = draft.kind ?? 'other';
   const dated = parseLooseDate(draft.dated);
   if (dated === undefined) return { problem: 'That date can’t be read. Try 8/11/2026.' };
@@ -75,9 +77,9 @@ export function detailsFrom(
   if (draft.amount.trim() && amount === null) return { problem: 'The amount can’t be read. Try 1299 or 1299.50.' };
 
   // Left without a name, it is called what it plainly is.
-  const what = DOCUMENT_KIND_LABELS[kind].toLowerCase();
+  const what = kind === 'receipt' ? 'receipt' : DOCUMENT_KIND_LABELS[kind].toLowerCase();
   const name = draft.name.trim()
-    || (kind !== 'other' ? (about.length === 1 ? `${thingHeadline(about[0])} ${what}` : DOCUMENT_KIND_LABELS[kind]) : '');
+    || (kind !== 'other' ? (about.length === 1 ? `${thingHeadline(about[0])} ${what}` : what[0].toUpperCase() + what.slice(1)) : '');
   if (!name) return { problem: 'Give it a name.' };
 
   return {
@@ -89,6 +91,7 @@ export function detailsFrom(
       amount,
       endsOn,
       notes: draft.notes.trim() || null,
+      private: draft.private,
     },
   };
 }

@@ -651,7 +651,7 @@ export { GST_RATE } from '@snag/shared-types';
 export const getDocuments = (propertyId: string) => queries.getDocuments(supabase, propertyId);
 export const getDocument = (documentId: string) => queries.getDocument(supabase, documentId);
 export const createDocument = (input: queries.NewDocument) => queries.createDocument(supabase, input);
-export const updateDocument = (documentId: string, details: queries.DocumentDetails) =>
+export const updateDocument = (documentId: string, details: queries.SavedDetails) =>
   queries.updateDocument(supabase, documentId, details);
 export const setDocumentFor = (documentId: string, wholeHouse: boolean, thingIds: string[]) =>
   queries.setDocumentFor(supabase, documentId, wholeHouse, thingIds);

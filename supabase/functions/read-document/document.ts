@@ -9,7 +9,7 @@ const nullableText = { type: ['string', 'null'] };
 const texts = { type: 'array', items: { type: 'string' } };
 
 export const DOCUMENT_KINDS = [
-  'receipt', 'warranty', 'manual', 'certificate', 'insurance', 'council', 'ownership', 'other',
+  'receipt', 'warranty', 'manual', 'certificate', 'report', 'plan', 'insurance', 'council', 'ownership', 'other',
 ] as const;
 
 export const DOCUMENT_SCHEMA = {
@@ -36,7 +36,7 @@ export const DOCUMENT_SYSTEM = `You read one document for a New Zealand househol
 Somebody will check every field, but a wrong date or model number they miss is one they rely on years later. Transcribe what is printed; never work out, estimate or remember. Use null, or an empty list, for anything the document does not state.
 
 - legible: false if you cannot make out what the document says.
-- kind: "receipt" for a receipt, invoice or proof of purchase, including one for a repair or service. "warranty" for a warranty or guarantee. "manual" for instructions or a user guide. "certificate" for a certificate of compliance, inspection or producer statement, a warrant of fitness, a vehicle or trailer registration, an electrical warrant or a self-containment certificate. "insurance" for a policy, schedule or renewal. "council" for consents, code compliance certificates, LIM reports, plans and rates. "ownership" for a purchase agreement or title. Otherwise "other".
+- kind: "receipt" for a receipt, invoice or proof of purchase, including one for a repair or service. "warranty" for a warranty or guarantee. "manual" for instructions or a user guide. "certificate" for a certificate of compliance, a producer statement, a record of work, a warrant of fitness, a vehicle or trailer registration, an electrical warrant or a self-containment certificate. "report" for what somebody found or advised after looking: a building, pest or drain inspection, a valuation, an engineer's or surveyor's letter. "plan" for drawings and what goes with them: an architect's or engineer's drawings, calculations or specification, a survey, a drainage or kitchen plan. "insurance" for a policy, schedule or renewal. "council" for consents, council inspections, code compliance certificates, LIM reports and rates. "ownership" for a purchase agreement or title. Otherwise "other".
 - name: two to five plain words saying what it is, starting with the item if it is about one: "Dishwasher receipt", "Heat pump warranty", "Home insurance policy", "Car warrant of fitness", "Trailer registration". No dates, numbers or business names.
 - from: the business or body that issued it, written the way it writes its own name.
 - dated: the date of purchase, issue or work, as YYYY-MM-DD. New Zealand documents write dates day first. Not a manual's print date.

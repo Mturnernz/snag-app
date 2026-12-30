@@ -109,6 +109,13 @@ begin
     raise exception 'The edit did not take: %', v_view;
   end if;
 
+  -- A plan and a report are kinds, and private is kept by an edit that does not mention it.
+  perform home.update_document(v_receipt, 'Receipt', 'plan', null, null, null, '2029-01-01', null, true);
+  perform home.update_document(v_receipt, 'Receipt', 'report', null, null, null, '2029-01-01', null);
+  select * into v_view from home.documents_with_details where id = v_receipt;
+  if v_view.kind <> 'report' or not v_view.private then raise exception 'Private did not hold: %', v_view; end if;
+  if (select private from home.documents where id = v_loose) then raise exception 'Private is only ever chosen'; end if;
+
   -- Deleting the item keeps the paper.
   delete from home.things where id = v_washer;
   select * into v_view from home.documents_with_details where id = v_receipt;

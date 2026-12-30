@@ -33,6 +33,7 @@ function mapDocument(row: Row): HouseDocument {
     photoPaths: row.photo_paths ?? [],
     documentPaths: row.document_paths ?? [],
     wholeHouse: row.whole_house ?? false,
+    private: row.private ?? false,
     things: (row.things ?? []) as DocumentThing[],
     createdAt: row.created_at,
   };
@@ -65,7 +66,13 @@ export interface DocumentDetails {
   notes: string | null;
 }
 
+/** The details as the form saves them: a reading never says whether a paper is private. */
+export interface SavedDetails extends DocumentDetails {
+  private: boolean;
+}
+
 export interface NewDocument extends DocumentDetails {
+  private?: boolean;
   propertyId: string;
   photoPaths: string[];
   documentPaths: string[];
@@ -91,13 +98,14 @@ export async function createDocument(client: SupabaseClient, input: NewDocument)
     p_whole_house: input.wholeHouse,
     p_thing_ids: input.thingIds,
     p_from_thing_id: input.fromThingId ?? null,
+    p_private: input.private ?? false,
   });
   return unwrap<Row>(data, error, "Couldn't save that document").id;
 }
 
 /** Every box is sent, so an emptied one clears. */
 export async function updateDocument(
-  client: SupabaseClient, documentId: string, details: DocumentDetails
+  client: SupabaseClient, documentId: string, details: SavedDetails
 ): Promise<void> {
   const { error } = await client.rpc('update_document', {
     p_document_id: documentId,
@@ -108,6 +116,7 @@ export async function updateDocument(
     p_amount: details.amount,
     p_ends_on: details.endsOn,
     p_notes: details.notes,
+    p_private: details.private,
   });
   if (error) throw asError(error, "Couldn't save that document");
 }

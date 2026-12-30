@@ -217,6 +217,21 @@ describe('the rooms', () => {
     await AsyncStorage.clear();
   });
 
+  it('lists an item’s documents under it, and never again under Documents', async () => {
+    mock_getThings.mockResolvedValue([thing({ id: 'a', name: 'Dryer', room: 'Laundry' })]);
+    mock_getDocuments.mockResolvedValue([document({
+      id: 'r', name: 'Dryer receipt', rooms: [{ id: 'x', name: 'Laundry' }],
+      things: [{ id: 'a', name: 'Dryer', make: null, model: null, room: 'Laundry', kind: 'appliance' }],
+    })]);
+    const r = await open();
+    await press(r, 'Show as a list');
+    expect(r.getAllByText('Dryer receipt')).toHaveLength(1);
+    expect(r.queryByText('Documents')).toBeNull();
+    await press(r, 'Dryer receipt, Receipt or invoice, 4 Aug 2026');
+    expect(mock_navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'r' });
+    await AsyncStorage.clear();
+  });
+
   it('draws them before their photos are signed', async () => {
     mock_getThings.mockResolvedValue([thing({ id: 'a', name: 'Dryer', room: 'Laundry', photoPaths: ['h/a.jpg'] })]);
     mock_getFileUrls.mockReturnValue(new Promise(() => {}));

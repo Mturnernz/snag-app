@@ -20,6 +20,9 @@ export const iconPicture = (icon: IconName): Picture => ({
   path: null, drawing: null, colour: null, colourName: null, icon,
 });
 
+/** What hangs under a row starts where its words do. */
+export const PAPERS_UNDER_ROW = { marginLeft: 76 };
+
 /** One line of a list: a picture, a name, a fact under it and a chevron. */
 export function RecordRow({
   picture, url, title, detail, onPress, accessibilityLabel, accessory, selected,

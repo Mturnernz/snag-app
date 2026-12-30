@@ -147,6 +147,31 @@ describe('its documents', () => {
     expect(texts(await open('Kitchen'))).toContain('Waterproofing');
     expect(texts(await open('Hallway'))).not.toContain('Documents');
   });
+
+  it('puts one about an item under that item, once, with the files that have no details', async () => {
+    const dryer = { id: 'dry', name: 'Dryer', make: null, model: null, room: 'Laundry', kind: 'appliance' };
+    mock_getThings.mockResolvedValue([
+      thing({ id: 'dry', name: 'Dryer', room: 'Laundry', documentPaths: ['h/docs/1757800000000-12-Dryer manual.pdf'] }),
+      thing({ id: 'tile', name: 'Floor Tile', kind: 'tile', room: 'Laundry' }),
+    ]);
+    mock_getDocuments.mockResolvedValue([
+      paper({ id: 'r', name: 'Dryer receipt', things: [dryer] }),
+      paper({ id: 't', name: 'Tile warranty', kind: 'warranty', dated: null, rooms: [], things: [{ ...dryer, id: 'tile' }] }),
+      paper({ id: 'n', name: 'Belt replaced', kind: 'note', photoPaths: [], rooms: [], things: [dryer] }),
+    ]);
+    const r = await open('Laundry');
+    const all = texts(r);
+    expect(all.filter((one) => one === 'Dryer receipt')).toHaveLength(1);
+    expect(all.indexOf('Dryer receipt')).toBeGreaterThan(all.indexOf('Dryer'));
+    expect(all).toContain('Dryer manual.pdf');
+    // Work done is the item's history, and nothing is left for a heading of its own.
+    expect(all).not.toContain('Belt replaced');
+    expect(all).not.toContain('Documents');
+    await TestRenderer.act(async () => { pressable(r, 'Dryer receipt, Receipt or invoice, 4 Aug 2026').props.onPress(); });
+    expect(mock_navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'r' });
+    await TestRenderer.act(async () => { pressable(r, 'Tile warranty, Warranty').props.onPress(); });
+    expect(mock_navigate).toHaveBeenLastCalledWith('DocumentDetail', { documentId: 't' });
+  });
 });
 
 describe('reading a room', () => {

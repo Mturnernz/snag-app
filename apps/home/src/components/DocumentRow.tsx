@@ -1,9 +1,14 @@
 import React from 'react';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { describeDocumentFor, documentName, formatExactDate, thingHeadline } from '@snag/supabase-queries';
-import type { IconName } from '@snag/app-core/components/Icon';
+import Icon, { type IconName } from '@snag/app-core/components/Icon';
+import { Text } from '@snag/app-core/components/Text';
+import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
 
-import { DOCUMENT_KIND_LABELS, type DocumentKind, type HouseDocument } from '../types';
+import { openFile } from '../lib/openFile';
+import { papersOf } from '../lib/record';
+import { DOCUMENT_KIND_LABELS, type DocumentKind, type HouseDocument, type Thing } from '../types';
 import { iconPicture, OutlineButton, RecordRow } from './RecordParts';
 
 export const documentIcon = (kind: DocumentKind): IconName => (
@@ -14,13 +19,14 @@ export const documentIcon = (kind: DocumentKind): IconName => (
 export function DocumentRecordRow({ document, onPress, hideFor = false, accessory }: {
   document: HouseDocument; onPress: () => void; hideFor?: boolean; accessory?: React.ReactNode;
 }) {
+  // Its own date always, because that is what the list is in order of.
   const ends = document.endsOn
-    ? `${document.kind === 'insurance' ? 'renews' : 'until'} ${formatExactDate(document.endsOn)}`
-    : formatExactDate(document.dated);
+    ? `${document.kind === 'insurance' ? 'renews' : 'until'} ${formatExactDate(document.endsOn)}` : null;
   const about = describeDocumentFor(document);
   const detail = [
     hideFor ? DOCUMENT_KIND_LABELS[document.kind] : null,
     hideFor ? document.fromName : about || 'No room or item chosen',
+    formatExactDate(document.dated),
     ends,
   ].filter(Boolean).join(', ');
   return (
@@ -31,6 +37,48 @@ export function DocumentRecordRow({ document, onPress, hideFor = false, accessor
       onPress={onPress}
       accessory={accessory}
     />
+  );
+}
+
+/**
+ * An item's documents, under its row: each opens. A file with no details of its
+ * own yet is one too, and opens as the file. Draws nothing when there are none.
+ */
+export function ItemPapers({ thing, documents, onOpen, style }: {
+  thing: Thing;
+  documents: HouseDocument[];
+  onOpen: (document: HouseDocument) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const rows = [
+    ...papersOf(thing, documents).map((d) => ({
+      key: d.id, name: d.name, icon: documentIcon(d.kind), press: () => onOpen(d),
+      detail: [DOCUMENT_KIND_LABELS[d.kind], formatExactDate(d.dated)].filter(Boolean).join(', '),
+    })),
+    ...thing.documentPaths.map((path) => ({
+      key: path, name: documentName(path), icon: 'document' as IconName, press: () => { void openFile(path); },
+      detail: '',
+    })),
+  ];
+  if (rows.length === 0) return null;
+  return (
+    <View style={[styles.papers, style]}>
+      {rows.map(({ key, name, icon, detail, press }) => (
+        <Pressable
+          key={key}
+          onPress={press}
+          style={styles.paper}
+          accessibilityRole="button"
+          accessibilityLabel={[name, detail].filter(Boolean).join(', ')}
+        >
+          <Icon name={icon} size={18} color={Colors.textMuted} />
+          <View style={styles.words}>
+            <Text style={styles.name} numberOfLines={2}>{name}</Text>
+            {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
+          </View>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -59,3 +107,12 @@ export function LooseFileRow({ path, thing, onOpen, onDetails, trailing }: {
     />
   );
 }
+
+const styles = StyleSheet.create({
+  // The line down the side says whose they are.
+  papers: { borderLeftWidth: 1, borderLeftColor: Colors.hairline, paddingLeft: 12, marginBottom: 6 },
+  paper: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: MIN_TOUCH_TARGET, paddingVertical: 4 },
+  words: { flex: 1, minWidth: 0 },
+  name: { fontSize: 15, lineHeight: 20, fontWeight: Typography.medium, color: Colors.textPrimary },
+  detail: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
+});

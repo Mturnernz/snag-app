@@ -208,6 +208,14 @@ export const countRoom = (items: number, papers: number) => (items === 0 && pape
 export const papersInRoom = (documents: HouseDocument[], room: string) =>
   documents.filter((d) => d.rooms.some((one) => one.name === room));
 
+/** An item's own documents. Work somebody typed in is its history, not its paperwork. */
+export const papersOf = (thing: Thing, documents: HouseDocument[]) =>
+  documents.filter((d) => !isWorkDone(d) && d.things.some((one) => one.id === thing.id));
+
+/** The documents not already drawn under one of these items. */
+export const papersNotUnder = (items: Thing[], documents: HouseDocument[]) =>
+  documents.filter((d) => !items.some((thing) => d.things.some((one) => one.id === thing.id)));
+
 export const countItems = (n: number) => (n === 0 ? 'No items recorded' : n === 1 ? '1 item' : `${n} items`);
 
 /** The line under an item's name: its make and model, where a paint went, or its room. */

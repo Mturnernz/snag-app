@@ -6,8 +6,9 @@ import { Text } from '@snag/app-core/components/Text';
 import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
 
 import { finishesOf, finishOf } from '../lib/finishes';
-import { countItems, countRoom, itemLine, papersInRoom, type Picture } from '../lib/record';
+import { countItems, countRoom, itemLine, papersInRoom, papersNotUnder, type Picture } from '../lib/record';
 import { DOCUMENT_KIND_LABELS, type HouseDocument, type Thing } from '../types';
+import { ItemPapers } from './DocumentRow';
 import PictureView from './PictureView';
 import { LinkButton } from './RecordParts';
 
@@ -24,7 +25,8 @@ export interface ListedRoom extends HouseRoom { key: string }
 
 /**
  * The rooms as words: each room, and under it its appliances, its finishes, its
- * fittings and its documents, each under a heading of its own. The same rooms in the same order as the cards.
+ * fittings and its documents, each under a heading of its own. A document about an
+ * item listed here is under that item instead. The same rooms, in the cards' order.
  *
  * **Every room is a direct child of the one outer view**, because the animation
  * between the two views unfolds them one at a time (`turnRooms.web.ts`).
@@ -52,6 +54,7 @@ export default function RoomList({
       {rooms.map((room, i) => {
         const picture = pictures.get(room.name)!;
         const papers = papersInRoom(documents, room.name);
+        const rest = papersNotUnder(room.recorded, papers);
         return (
           <View key={room.key} ref={spot(room.key, 'whole')} style={[styles.room, i > 0 && styles.line]}>
             <Pressable
@@ -76,28 +79,30 @@ export default function RoomList({
                     const detail = thing.name ? itemLine(thing, true) : '';
                     const colour = thing.kind === 'finish' ? finishOf(finishes, thing.id)?.colour : null;
                     return (
-                      <Pressable
-                        key={thing.id}
-                        onPress={() => onOpenThing(thing)}
-                        style={styles.item}
-                        accessibilityRole="button"
-                        accessibilityLabel={[name, detail].filter(Boolean).join(', ')}
-                      >
-                        <View style={styles.itemHead}>
-                          <Text style={styles.itemName} numberOfLines={2}>{name}</Text>
-                          {colour ? <View style={[styles.paint, { backgroundColor: colour }]} /> : null}
-                        </View>
-                        {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
-                      </Pressable>
+                      <View key={thing.id}>
+                        <Pressable
+                          onPress={() => onOpenThing(thing)}
+                          style={styles.item}
+                          accessibilityRole="button"
+                          accessibilityLabel={[name, detail].filter(Boolean).join(', ')}
+                        >
+                          <View style={styles.itemHead}>
+                            <Text style={styles.itemName} numberOfLines={2}>{name}</Text>
+                            {colour ? <View style={[styles.paint, { backgroundColor: colour }]} /> : null}
+                          </View>
+                          {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
+                        </Pressable>
+                        <ItemPapers thing={thing} documents={documents} onOpen={onOpenDocument} />
+                      </View>
                     );
                   })}
                 </View>
               );
             })}
-            {papers.length > 0 ? (
+            {rest.length > 0 ? (
               <View style={styles.sort}>
                 <Text style={styles.sortTitle}>Documents</Text>
-                {papers.map((document) => (
+                {rest.map((document) => (
                   <Pressable
                     key={document.id}
                     onPress={() => onOpenDocument(document)}

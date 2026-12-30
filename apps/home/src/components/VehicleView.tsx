@@ -18,18 +18,18 @@ import { copyToClipboard } from '@snag/app-core/lib/clipboard';
 import { createDocument, deleteStoredFiles, updateThing } from '@snag/app-core/lib/supabase';
 
 import { clearVehicleDate, deleteVehicle, finishJob, setVehicleDate } from '../lib/dates';
-import { dayWords, isWorkDone, itemLine, itemPicture } from '../lib/record';
+import { dayWords, isWorkDone, itemLine, itemPicture, papersNotUnder } from '../lib/record';
 import { dueNow } from '../lib/upkeep';
 import {
   datesOf, hasOwnPlace, partsOf, spent, typeOf, vehicleDocuments, vehicleFacts, vehicleHistory, vehicleLine, VEHICLES,
   type VehicleDate,
 } from '../lib/vehicles';
 import type { HouseDocument, RootStackParamList, Snag, Thing } from '../types';
-import { DocumentRecordRow } from './DocumentRow';
+import { DocumentRecordRow, ItemPapers } from './DocumentRow';
 import FactSheet from './FactSheet';
 import HistoryStrip from './HistoryStrip';
 import PictureView from './PictureView';
-import { GUTTER, iconPicture, LinkButton, RecordRow, Section, SolidButton } from './RecordParts';
+import { GUTTER, iconPicture, LinkButton, PAPERS_UNDER_ROW, RecordRow, Section, SolidButton } from './RecordParts';
 import { PartSheet, VehicleDateSheet, VehicleForm } from './VehicleSheets';
 import WorkDoneSheet, { type WorkDone } from './WorkDoneSheet';
 
@@ -86,6 +86,8 @@ export default function VehicleView({
     () => vehicleDocuments(vehicle, things, documents).filter((d) => !isWorkDone(d)),
     [vehicle, things, documents],
   );
+  /** One about a part is under that part. */
+  const rest = papersNotUnder(parts, papers);
   const history = useMemo(() => vehicleHistory(vehicle, things, documents), [vehicle, things, documents]);
   const total = spent(history);
   const picture = itemPicture(vehicle);
@@ -237,20 +239,27 @@ export default function VehicleView({
 
       <Section title="Parts and gear">
         {parts.map((part) => (
-          <RecordRow
-            key={part.id}
-            picture={part.photoPaths[0] ? itemPicture(part) : iconPicture('wrench')}
-            url={urls[part.photoPaths[0] ?? '']}
-            title={thingHeadline(part)}
-            detail={part.name ? itemLine(part) || null : null}
-            onPress={() => navigation.navigate('ThingDetail', { thingId: part.id })}
-          />
+          <View key={part.id}>
+            <RecordRow
+              picture={part.photoPaths[0] ? itemPicture(part) : iconPicture('wrench')}
+              url={urls[part.photoPaths[0] ?? '']}
+              title={thingHeadline(part)}
+              detail={part.name ? itemLine(part) || null : null}
+              onPress={() => navigation.navigate('ThingDetail', { thingId: part.id })}
+            />
+            <ItemPapers
+              thing={part}
+              documents={documents}
+              onOpen={(document) => navigation.navigate('DocumentDetail', { documentId: document.id })}
+              style={PAPERS_UNDER_ROW}
+            />
+          </View>
         ))}
         <LinkButton label="Add a part" onPress={() => setOpen('part')} />
       </Section>
 
       <Section title="Documents">
-        {papers.slice(0, 3).map((document) => (
+        {rest.slice(0, 3).map((document) => (
           <DocumentRecordRow
             key={document.id}
             document={document}
@@ -258,7 +267,7 @@ export default function VehicleView({
             onPress={() => navigation.navigate('DocumentDetail', { documentId: document.id })}
           />
         ))}
-        {papers.length > 3
+        {rest.length > 3
           ? <LinkButton label={`See all ${papers.length} documents`} onPress={onAllDocuments} />
           : <LinkButton label="Add a document" onPress={onAddDocument} />}
       </Section>

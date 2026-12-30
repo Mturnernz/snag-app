@@ -1,5 +1,5 @@
 import {
-  coveredUntil, describeDocumentFor, isToSort, looseFiles, matchDocument, parseDocumentReading,
+  byDate, coveredUntil, describeDocumentFor, isToSort, looseFiles, matchDocument, parseDocumentReading,
   readDocument, searchDocuments, searchLooseFiles,
 } from '../src';
 import type { HouseDocument, Thing } from '@snag/shared-types';
@@ -28,6 +28,15 @@ const on = (t: Thing) => ({ id: t.id, name: t.name, make: t.make, model: t.model
 const said = (over: Record<string, unknown> = {}) => ({
   legible: true, kind: 'receipt', name: 'Dishwasher receipt', from: 'Noel Leeming', dated: '2026-08-01',
   amount: 1299, endsOn: null, models: ['SMS6HAI01A'], serials: [], item: 'dishwasher', wholeHouse: false, ...over,
+});
+
+it('orders documents by their own date, newest first, the undated last', () => {
+  const list = [
+    doc({ id: 'none' }), doc({ id: 'old', dated: '2005-03-01' }), doc({ id: 'new', dated: '2026-08-04' }),
+    doc({ id: 'same', dated: '2026-08-04' }), doc({ id: 'none2' }),
+  ];
+  expect(byDate(list).map((d) => d.id)).toEqual(['new', 'same', 'old', 'none', 'none2']);
+  expect(list[0].id).toBe('none');
 });
 
 describe('what the reader is asked', () => {

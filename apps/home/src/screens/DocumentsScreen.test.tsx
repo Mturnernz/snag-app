@@ -72,7 +72,7 @@ it('searches every fact, and filters by type', async () => {
     // The search box is there once the list is long enough to need it.
     ...[...Array(8)].map((_, i) => document({ id: `x${i}`, name: `Paper ${i}`, kind: 'manual', things: [on], fromName: 'LG' })),
   ]);
-  r.getByText('Whole house, renews 1 Sep 2027');
+  r.getByText('Whole house, 4 Aug 2026, renews 1 Sep 2027');
   await act(() => by(r, 'Choose a type').props.onPress());
   await act(() => by(r, 'Insurance').props.onPress());
   r.getByText('Insurance');

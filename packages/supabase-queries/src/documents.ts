@@ -40,14 +40,22 @@ function mapDocument(row: Row): HouseDocument {
   };
 }
 
-/** Every document at a place, newest first. */
+/**
+ * By the date on the paper, newest first, and the undated last. Two of one day
+ * keep the order they came in.
+ */
+export const byDate = (documents: HouseDocument[]): HouseDocument[] => [...documents].sort(
+  (a, b) => (b.dated ?? '').localeCompare(a.dated ?? ''),
+);
+
+/** Every document at a place, by its date (`byDate`), then by when it was added. */
 export async function getDocuments(client: SupabaseClient, propertyId: string): Promise<HouseDocument[]> {
   const { data, error } = await client
     .from('documents_with_details').select('*')
     .eq('property_id', propertyId)
     .order('created_at', { ascending: false });
   if (error) throw asError(error, "Couldn't load your documents");
-  return (data ?? []).map(mapDocument);
+  return byDate((data ?? []).map(mapDocument));
 }
 
 export async function getDocument(client: SupabaseClient, documentId: string): Promise<HouseDocument | null> {

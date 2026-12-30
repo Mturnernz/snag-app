@@ -28,7 +28,7 @@ import { useAddThing } from '../hooks/useAddThing';
 import { usePlace } from '../hooks/usePlace';
 import { finishesOf } from '../lib/finishes';
 import {
-  countRoom, factsOf, itemsOf, papersInRoom, roomPhotoOf, roomPicture, roomTone, subjectsOf,
+  countRoom, factsOf, itemsOf, papersInRoom, papersNotUnder, roomPhotoOf, roomPicture, roomTone, subjectsOf,
   type Picture,
 } from '../lib/record';
 import { removeRoomPhoto, setRoomPhoto } from '../lib/thingPhotos';
@@ -76,6 +76,8 @@ function Room({ room }: { room: string }) {
   const all = useMemo(() => itemsOf(things ?? []), [things]);
   const items = useMemo(() => thingsInArea(all, room), [all, room]);
   const papers = papersInRoom(documents, room);
+  /** One about an item in this room is under that item. */
+  const rest = papersNotUnder(items, papers);
   const picture = roomPicture(room, things ?? []);
   const own = roomPhotoOf(things ?? [], room);
   const link = urls[picture.path ?? ''];
@@ -156,8 +158,8 @@ function Room({ room }: { room: string }) {
         ) : (
           <>
             {own ? null : <LinkButton label="Add a photo of this room" colour={action} onPress={() => setOpen('photo')} />}
-            <RoomRecords items={items} all={all} urls={urls} />
-            {papers.length > 0 ? <Section title="Documents">{papers.map(paperRow)}</Section> : null}
+            <RoomRecords items={items} all={all} documents={documents} urls={urls} />
+            {rest.length > 0 ? <Section title="Documents">{rest.map(paperRow)}</Section> : null}
           </>
         )}
       </PicturePage>
@@ -323,7 +325,7 @@ function WholeHouse() {
   const adding = useAddThing(reload, null);
   const facts = factsOf(things ?? []);
   const items = thingsInArea(itemsOf(things ?? []), null);
-  const papers = documents.filter((d) => d.wholeHouse);
+  const papers = papersNotUnder(items, documents.filter((d) => d.wholeHouse));
 
   const openFact = (one: Thing | null) => {
     setFact(one);
@@ -363,7 +365,7 @@ function WholeHouse() {
               ) : null}
               <LinkButton label="Add a fact" onPress={() => openFact(null)} />
             </Section>
-            <RoomRecords items={items} all={itemsOf(things)} urls={urls} />
+            <RoomRecords items={items} all={itemsOf(things)} documents={documents} urls={urls} />
             <Section title="Documents">
               {papers.map((document) => (
                 <DocumentRecordRow

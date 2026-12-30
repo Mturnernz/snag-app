@@ -222,6 +222,11 @@ so **Schedule left the tab bar** and opens from the calendar in Upkeep's header.
 - **Private to us** (`documents.private`) is about sharing, never about who sees it: everybody on the home still
   does. *Share records* leaves those out, by file and by name, with one row to include them. Nothing marks one
   private but a person, and sharing one document from its own page is not stopped.
+- **Every list of documents is by the date on the paper, newest first, undated last** (`byDate`, in `getDocuments`; the
+  owner's decision, it was by when each was added). A row says its own date even when it also has an end date.
+- **A document about an item is a row under that item** in Records: a room's page, the list of rooms and a vehicle's
+  parts (`ItemPapers`, the owner's decision). It is not said again under the room's own *Documents*. Files with no
+  details yet are there too, and open as the file. Work done is not: it is the item's history.
 - The kinds are in three places that a test holds together: the type, the check constraint, and
   `read-document/document.ts` (all but `note`, which is written rather than read).
 

@@ -45,7 +45,7 @@ import { noteFound } from '../lib/notes';
 import { documentsAt } from '../lib/documentsAt';
 import { labelsToCheck } from '../lib/labelChecks';
 import {
-  countItems, itemLine, itemPicture, itemsOf, ownerOf, roleOf, roomPicture, roomSide, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
+  countRoom, itemLine, itemPicture, itemsOf, ownerOf, papersInRoom, roleOf, roomPicture, roomSide, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
 } from '../lib/record';
 import { arrangeRooms, readRoomOrder, readRoomOrderHere, saveRoomOrder } from '../lib/roomOrder';
 import type { RecordsView } from '../lib/recordsView';
@@ -221,14 +221,15 @@ export default function HouseScreen() {
   const rooms = useMemo(() => {
     const names = locations.map((l) => l.name);
     const used = houseRooms(names, items, []).filter((room) => room.room !== null && room.recorded.length > 0);
-    // A photo of the room or a fact about it is something recorded there too.
+    // A photo of the room, a fact about it or a document tagged with it is something recorded there too.
     const noted = names.filter((name) => !used.some((room) => room.name === name)
-      && (added.includes(name) || things.some((t) => t.room === name && !ownerOf(t, things))));
+      && (added.includes(name) || things.some((t) => t.room === name && !ownerOf(t, things))
+        || papersInRoom(documents, name).length > 0));
     const drawn = [...used, ...noted.map((name) => ({ room: name, name, recorded: [], ghosts: [] } as HouseRoom))]
       .map((room) => ({ ...room, key: locations.find((l) => l.name === room.name)?.id ?? room.name }));
     const at = (name: string) => (names.includes(name) ? names.indexOf(name) : names.length);
     return arrangeRooms(drawn.sort((a, b) => at(a.name) - at(b.name)), order);
-  }, [locations, items, things, added, order]);
+  }, [locations, items, things, documents, added, order]);
   /**
    * What *Add a room* treats as already here. A room the home has but the page
    * is not drawing is offered again as a card, when the cards have it by that name.
@@ -243,6 +244,7 @@ export default function HouseScreen() {
     () => new Map(rooms.map((room) => [room.name, roomPicture(room.name, things)])),
     [rooms, things],
   );
+  const holds = (room: HouseRoom) => countRoom(room.recorded.length, papersInRoom(documents, room.name).length);
   const views = useRecordsView({
     scroll: scroll.current,
     scrollTo: (y) => {
@@ -464,7 +466,7 @@ export default function HouseScreen() {
                     <RoomGrid
                       rooms={rooms}
                       renderRoom={roomTile}
-                      labelOf={(room) => `${room.name}, ${countItems(room.recorded.length).toLowerCase()}`}
+                      labelOf={(room) => `${room.name}, ${holds(room).toLowerCase()}`}
                       // The first room is drawn across the page when it has a picture to draw.
                       isWide={(room) => {
                         const picture = pictures.get(room.name);
@@ -490,10 +492,12 @@ export default function HouseScreen() {
                       <RoomList
                         rooms={rooms}
                         items={items}
+                        documents={documents}
                         pictures={pictures}
                         urls={urls}
                         onOpenRoom={(room) => navigation.navigate('HouseRoom', { room: room.room })}
                         onOpenThing={(thing) => navigation.navigate('ThingDetail', { thingId: thing.id })}
+                        onOpenDocument={(document) => navigation.navigate('DocumentDetail', { documentId: document.id })}
                         onAddRoom={() => setOpen('room')}
                         spot={views.spot('list')}
                       />
@@ -701,7 +705,7 @@ export default function HouseScreen() {
           <Text style={styles.tileName} numberOfLines={1}>{room.name}</Text>
           {paints.map((hex) => <View key={hex} style={[styles.paint, { backgroundColor: hex }]} />)}
         </View>
-        <Text style={styles.tileCount}>{countItems(room.recorded.length)}</Text>
+        <Text style={styles.tileCount}>{holds(room)}</Text>
       </View>
     );
   }

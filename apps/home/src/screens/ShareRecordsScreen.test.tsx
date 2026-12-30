@@ -142,3 +142,25 @@ it('for a boat, chooses between the parts of its page', async () => {
   await later();
   expect((mock_attach.mock.calls.at(-1)![1] as { name: string }[]).map((p) => p.name)).toEqual(['Prop receipt']);
 });
+
+it('offers a room its own documents, once for a paper about two rooms', async () => {
+  const bath = { id: 'l1', name: 'Bathroom' };
+  const laundry = { id: 'l2', name: 'Laundry' };
+  mock_getThings.mockResolvedValue([item()]);
+  mock_getDocuments.mockResolvedValue([
+    document({ id: 'w', name: 'Waterproofing', rooms: [bath, laundry] }),
+    document({ id: 'q', name: 'Tiler invoice', rooms: [bath], private: true }),
+  ]);
+  let r!: RenderResult;
+  await act(() => { r = render(<ShareRecordsScreen />); });
+  await act(() => by(r, 'Bathroom documents').props.onPress());
+  await act(() => by(r, 'Laundry documents').props.onPress());
+  await later();
+  const names = () => (mock_attach.mock.calls.at(-1)![1] as { name: string }[]).map((p) => p.name);
+  expect(names()).toEqual(['Waterproofing']);
+  const table = mock_render.mock.calls.at(-1)![0] as { rows: string[][] };
+  expect(table.rows.map((row) => row.slice(0, 3))).toEqual([['Bathroom, Laundry', 'Document', 'Waterproofing']]);
+  await act(() => by(r, 'Include private documents').props.onPress());
+  await later();
+  expect(names()).toEqual(['Waterproofing', 'Tiler invoice']);
+});

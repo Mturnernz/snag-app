@@ -24,13 +24,13 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   deleteDocument: (...a: unknown[]) => mock_deleteDocument(...a),
   deleteStoredFiles: (...a: unknown[]) => mock_deleteFiles(...a),
   getThings: jest.fn(async () => [require('../test/documentFixture').item()]),
+  getLocations: jest.fn(async () => [{ id: 'l1', name: 'Bathroom' }, { id: 'l2', name: 'Laundry' }]),
   getFileUrls: jest.fn(async () => ({ 'h/a.jpg': 'https://signed' })),
   getFileUrl: jest.fn(async () => 'https://signed'),
 }));
 jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
 const mock_alert = jest.fn();
 jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: (...a: unknown[]) => mock_alert(...a) }));
-jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => ({ locations: [] }) }));
 
 const by = (r: RenderResult, label: string) => r.root.findAll(
   (n) => typeof n.type !== 'string' && n.props?.accessibilityLabel === label
@@ -89,7 +89,7 @@ it('changing what it is for is one write, and whole house lets go of the items',
   await press(r, 'Change what it is for');
   await press(r, 'Whole house');
   await press(r, 'Save');
-  expect(mock_for).toHaveBeenCalledWith('d1', true, []);
+  expect(mock_for).toHaveBeenCalledWith('d1', true, [], []);
 });
 
 it('opens on what it is for when it was opened to be sorted', async () => {
@@ -99,7 +99,7 @@ it('opens on what it is for when it was opened to be sorted', async () => {
   r.getByText('What is it for?');
   await press(r, 'Whole house');
   await press(r, 'Save');
-  expect(mock_for).toHaveBeenCalledWith('d1', true, []);
+  expect(mock_for).toHaveBeenCalledWith('d1', true, [], []);
 });
 
 it('keeps the sheet open with the reason when a save is refused', async () => {
@@ -128,4 +128,28 @@ it('tells a deleted document from one that would not load', async () => {
   (await open(null)).getByText('This document has been deleted');
   cleanup();
   (await open(new Error('offline'))).getByText("Couldn't load that document");
+});
+
+describe('rooms', () => {
+  it('tags several in one write, lets go of whole house, and keeps the items', async () => {
+    const r = await open(document({ wholeHouse: true }));
+    await press(r, 'Change what it is for');
+    await press(r, 'Choose rooms');
+    await press(r, 'Bathroom');
+    await press(r, 'Laundry');
+    expect(mock_for).not.toHaveBeenCalled();
+    await press(r, 'Done');
+    await press(r, 'Save');
+    expect(mock_for).toHaveBeenCalledWith('d1', false, [], ['l1', 'l2']);
+  });
+
+  it('lists its rooms, and each opens', async () => {
+    const r = await open(document({ things: [onOven], rooms: [{ id: 'l2', name: 'Laundry' }] }));
+    await press(r, 'Laundry');
+    expect(mock_nav.navigate).toHaveBeenCalledWith('HouseRoom', { room: 'Laundry' });
+    await press(r, 'Change what it is for');
+    await press(r, 'Remove Laundry');
+    await press(r, 'Save');
+    expect(mock_for).toHaveBeenCalledWith('d1', false, ['oven'], []);
+  });
 });

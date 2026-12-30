@@ -58,18 +58,27 @@ export default function ShareRecordsScreen() {
     ...items.filter((t) => picked.has(t.id)),
     ...(picked.has(HOUSE) ? (things ?? []).filter((t) => roleOf(t) === 'fact' || roleOf(t) === 'shutoff') : []),
   ]), [vehicle, items, things, picked]);
+  /** A room with documents of its own is a choice of its own: they belong to no item. */
+  const rooms = useMemo(() => {
+    const found = new Map<string, { id: string; name: string; count: number }>();
+    for (const room of kept.flatMap((d) => d.rooms)) {
+      found.set(room.id, { ...room, count: (found.get(room.id)?.count ?? 0) + 1 });
+    }
+    return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [kept]);
   const papers = useMemo(() => {
     if (holds) return picked.has('documents') ? holds.papers : [];
-    return papersFor(chosen, documents, picked.has(HOUSE));
+    return papersFor(chosen, documents, picked.has(HOUSE), picked);
   }, [holds, chosen, documents, picked]);
   /** The private ones the choice would otherwise have sent. */
   const held = useMemo(() => (vehicle ? vehicleDocuments(vehicle, things ?? [], kept) : kept.filter(
-    (d) => (picked.has(HOUSE) && d.wholeHouse) || d.things.some((t) => picked.has(t.id)),
+    (d) => (picked.has(HOUSE) && d.wholeHouse) || d.things.some((t) => picked.has(t.id))
+      || d.rooms.some((r) => picked.has(r.id)),
   )).filter((d) => d.private).length, [vehicle, things, kept, picked]);
   const count = picked.size;
   const table = () => (vehicle && holds
     ? vehicleTable(vehicle, holds, (part: VehiclePart) => picked.has(part))
-    : recordTable(chosen, documents, picked.has(HOUSE), place?.name ?? '', household.name));
+    : recordTable(chosen, documents, picked.has(HOUSE), place?.name ?? '', household.name, picked));
 
   // A browser shares a file only inside a press, so it is made before the press.
   const run = useRef(0);
@@ -101,7 +110,7 @@ export default function ShareRecordsScreen() {
     if (!next.delete(id)) next.add(id);
     return next;
   });
-  const all = holds ? holds.rows.map((r) => r.id as string) : [HOUSE, ...items.map((t) => t.id)];
+  const all = holds ? holds.rows.map((r) => r.id as string) : [HOUSE, ...rooms.map((r) => r.id), ...items.map((t) => t.id)];
   const every = all.every((id) => picked.has(id));
   const verb = canShareFiles() ? 'Share' : 'Download';
   const said = (outcome: string) => {
@@ -172,6 +181,16 @@ export default function ShareRecordsScreen() {
                   selected={picked.has(HOUSE)}
                   onPress={() => toggle(HOUSE)}
                 />
+                {rooms.map((room) => (
+                  <RecordRow
+                    key={room.id}
+                    picture={iconPicture('document')}
+                    title={`${room.name} documents`}
+                    detail={`${room.count} document${room.count === 1 ? '' : 's'}`}
+                    selected={picked.has(room.id)}
+                    onPress={() => toggle(room.id)}
+                  />
+                ))}
                 {items.map((thing) => (
                   <RecordRow
                     key={thing.id}

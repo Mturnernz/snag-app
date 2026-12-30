@@ -20,7 +20,7 @@ export function DocumentRecordRow({ document, onPress, hideFor = false, accessor
   const about = describeDocumentFor(document);
   const detail = [
     hideFor ? DOCUMENT_KIND_LABELS[document.kind] : null,
-    hideFor ? document.fromName : about || 'No item chosen',
+    hideFor ? document.fromName : about || 'No room or item chosen',
     ends,
   ].filter(Boolean).join(', ');
   return (

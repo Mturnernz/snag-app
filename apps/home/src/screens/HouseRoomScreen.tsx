@@ -28,11 +28,11 @@ import { useAddThing } from '../hooks/useAddThing';
 import { usePlace } from '../hooks/usePlace';
 import { finishesOf } from '../lib/finishes';
 import {
-  countItems, factsOf, itemsOf, roomPhotoOf, roomPicture, roomTone, subjectsOf,
+  countRoom, factsOf, itemsOf, papersInRoom, roomPhotoOf, roomPicture, roomTone, subjectsOf,
   type Picture,
 } from '../lib/record';
 import { removeRoomPhoto, setRoomPhoto } from '../lib/thingPhotos';
-import type { RootStackParamList, Thing } from '../types';
+import type { HouseDocument, RootStackParamList, Thing } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HouseRoom'>;
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -61,7 +61,9 @@ function Room({ room }: { room: string }) {
   const navigation = useNavigation<Nav>();
   const { locations, reloadLocations } = useHousehold();
   const { showToast } = useToast();
-  const { place, things, urls, failed, reload } = usePlace(navigation, { cover: (t) => t.room === room });
+  const { place, things, documents, urls, failed, reload } = usePlace(navigation, {
+    cover: (t) => t.room === room, papers: true,
+  });
   /** This room's tag, when the place still has one by this name. */
   const location = locations.find((one) => one.name === room) ?? null;
 
@@ -73,6 +75,7 @@ function Room({ room }: { room: string }) {
 
   const all = useMemo(() => itemsOf(things ?? []), [things]);
   const items = useMemo(() => thingsInArea(all, room), [all, room]);
+  const papers = papersInRoom(documents, room);
   const picture = roomPicture(room, things ?? []);
   const own = roomPhotoOf(things ?? [], room);
   const link = urls[picture.path ?? ''];
@@ -84,6 +87,15 @@ function Room({ room }: { room: string }) {
     await setRoomPhoto(place, room, own, source);
     await reload();
   }
+
+  const paperRow = (document: HouseDocument) => (
+    <DocumentRecordRow
+      key={document.id}
+      document={document}
+      hideFor
+      onPress={() => navigation.navigate('DocumentDetail', { documentId: document.id })}
+    />
+  );
 
   /** Renaming a room renames everything filed under it at this place, in one call. */
   async function rename() {
@@ -125,11 +137,11 @@ function Room({ room }: { room: string }) {
         url={link}
         onPicture={link ? () => setOpen('view') : undefined}
         title={room}
-        detail={things ? countItems(items.length) : null}
+        detail={things ? countRoom(items.length, papers.length) : null}
         onEdit={location || own ? () => setOpen('menu') : undefined}
         editLabel="Edit this room"
         footer={(
-          <Foot hint="Appliances, finishes or photos">
+          <Foot hint="Items, documents or photos">
             <SolidButton
               label="Add"
               colour={action}
@@ -145,6 +157,7 @@ function Room({ room }: { room: string }) {
           <>
             {own ? null : <LinkButton label="Add a photo of this room" colour={action} onPress={() => setOpen('photo')} />}
             <RoomRecords items={items} all={all} urls={urls} />
+            {papers.length > 0 ? <Section title="Documents">{papers.map(paperRow)}</Section> : null}
           </>
         )}
       </PicturePage>
@@ -254,8 +267,8 @@ function Room({ room }: { room: string }) {
         visible={open === 'remove'}
         title={`Remove ${room}?`}
         message={items.length > 0
-          ? `It won't be offered in any Snag app. The ${items.length === 1 ? 'item' : `${items.length} items`} here, and any job filed in ${room}, keep the name, so this page stays while they are here.`
-          : `It won't be offered in any Snag app. Any job filed in ${room} keeps the name.`}
+          ? `It won't be offered in any Snag app. The ${items.length === 1 ? 'item' : `${items.length} items`} here, and any job filed in ${room}, keep the name, so this page stays while they are here.${papers.length > 0 ? ' Its documents stay under Documents.' : ''}`
+          : `It won't be offered in any Snag app. Any job filed in ${room} keeps the name.${papers.length > 0 ? ' Its documents stay under Documents.' : ''}`}
         confirmLabel="Remove"
         destructive
         onCancel={() => setOpen(null)}
@@ -282,9 +295,11 @@ function Room({ room }: { room: string }) {
           propertyId={place.id}
           things={subjectsOf(things ?? [])}
           locations={locations}
+          room={location}
           onClose={() => setOpen(null)}
           onAdded={(documentId) => {
             setOpen(null);
+            void reload();
             showToast('Saved', {
               label: 'Open', onPress: () => navigation.navigate('DocumentDetail', { documentId }),
             });

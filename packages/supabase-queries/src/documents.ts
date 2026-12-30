@@ -35,6 +35,7 @@ function mapDocument(row: Row): HouseDocument {
     wholeHouse: row.whole_house ?? false,
     private: row.private ?? false,
     things: (row.things ?? []) as DocumentThing[],
+    rooms: (row.rooms ?? []) as HouseDocument['rooms'],
     createdAt: row.created_at,
   };
 }
@@ -78,6 +79,8 @@ export interface NewDocument extends DocumentDetails {
   documentPaths: string[];
   wholeHouse: boolean;
   thingIds: string[];
+  /** Rooms at this place. One paper can be about several. */
+  locationIds?: string[];
   /** The item these files are attached to now: they move into the document. */
   fromThingId?: string | null;
 }
@@ -99,6 +102,7 @@ export async function createDocument(client: SupabaseClient, input: NewDocument)
     p_thing_ids: input.thingIds,
     p_from_thing_id: input.fromThingId ?? null,
     p_private: input.private ?? false,
+    p_location_ids: input.locationIds ?? [],
   });
   return unwrap<Row>(data, error, "Couldn't save that document").id;
 }
@@ -121,12 +125,12 @@ export async function updateDocument(
   if (error) throw asError(error, "Couldn't save that document");
 }
 
-/** Replaces what a document is for: some items, the whole house, or neither. */
+/** Replaces what a document is for: rooms, items, the whole house, or none. */
 export async function setDocumentFor(
-  client: SupabaseClient, documentId: string, wholeHouse: boolean, thingIds: string[]
+  client: SupabaseClient, documentId: string, wholeHouse: boolean, thingIds: string[], locationIds: string[]
 ): Promise<void> {
   const { error } = await client.rpc('set_document_for', {
-    p_document_id: documentId, p_whole_house: wholeHouse, p_thing_ids: thingIds,
+    p_document_id: documentId, p_whole_house: wholeHouse, p_thing_ids: thingIds, p_location_ids: locationIds,
   });
   if (error) throw asError(error, "Couldn't save that");
 }
@@ -279,14 +283,17 @@ export function looseFiles(things: Thing[]): LooseFile[] {
 }
 
 /** Nobody has said what it is for. */
-export function isToSort(document: Pick<HouseDocument, 'wholeHouse' | 'things'>): boolean {
-  return !document.wholeHouse && document.things.length === 0;
+export function isToSort(document: Pick<HouseDocument, 'wholeHouse' | 'things' | 'rooms'>): boolean {
+  return !document.wholeHouse && document.things.length === 0 && document.rooms.length === 0;
 }
 
-/** What it is for, in words: "Dishwasher", "Dishwasher and Oven", "Dishwasher and 2 more". */
-export function describeDocumentFor(document: Pick<HouseDocument, 'wholeHouse' | 'things'>): string {
+/** What it is for, in words, rooms first: "Bathroom", "Bathroom and Laundry", "Dishwasher and 2 more". */
+export function describeDocumentFor(document: Pick<HouseDocument, 'wholeHouse' | 'things' | 'rooms'>): string {
   if (document.wholeHouse) return 'Whole house';
-  const names = document.things.map((t) => t.name || [t.make, t.model].filter(Boolean).join(' ') || 'Item');
+  const names = [
+    ...document.rooms.map((r) => r.name),
+    ...document.things.map((t) => t.name || [t.make, t.model].filter(Boolean).join(' ') || 'Item'),
+  ];
   if (names.length <= 2) return names.join(' and ');
   return `${names[0]} and ${names.length - 1} more`;
 }
@@ -299,6 +306,7 @@ export function searchDocuments(documents: HouseDocument[], query: string): Hous
     const text = [
       d.name, DOCUMENT_KIND_LABELS[d.kind], d.fromName, d.notes, d.dated?.slice(0, 4), describeDocumentFor(d),
       ...d.things.flatMap((t) => [t.name, t.make, t.model, t.room]),
+      ...d.rooms.map((r) => r.name),
     ].filter(Boolean).join(' ').toLowerCase();
     return typed.every((w) => text.includes(w));
   });

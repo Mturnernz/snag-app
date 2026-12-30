@@ -1,6 +1,7 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import { render } from '@snag/app-core/test/render';
+import { document } from '../test/documentFixture';
 import HouseRoomScreen from './HouseRoomScreen';
 
 // Label reading is off for v1 (lib/labelReading.ts). These specs pin how it
@@ -126,6 +127,26 @@ beforeEach(() => {
   mock_createThing.mockResolvedValue(undefined);
   mock_getFileUrls.mockResolvedValue({});
   mock_getLabelReadingsToCheck.mockResolvedValue([]);
+});
+
+describe('its documents', () => {
+  const paper = (over: object) => document({ rooms: [{ id: 'l1', name: 'Laundry' }], ...over });
+
+  it('lists the ones tagged with it, wherever else they are tagged, and each opens', async () => {
+    mock_getDocuments.mockResolvedValue([
+      paper({ id: 'w', name: 'Waterproofing', kind: 'certificate', rooms: [{ id: 'l0', name: 'Kitchen' }, { id: 'l1', name: 'Laundry' }] }),
+      paper({ id: 'o', name: 'Policy', rooms: [], wholeHouse: true }),
+    ]);
+    const r = await open('Laundry');
+    const all = texts(r);
+    expect(all).toEqual(expect.arrayContaining(['1 document', 'Documents', 'Waterproofing']));
+    expect(all).not.toContain('Policy');
+    expect(all).not.toContain('No items recorded');
+    await TestRenderer.act(async () => { pressable(r, 'Waterproofing').props.onPress(); });
+    expect(mock_navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'w' });
+    expect(texts(await open('Kitchen'))).toContain('Waterproofing');
+    expect(texts(await open('Hallway'))).not.toContain('Documents');
+  });
 });
 
 describe('reading a room', () => {

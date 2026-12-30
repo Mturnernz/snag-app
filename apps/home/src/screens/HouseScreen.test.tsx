@@ -121,7 +121,7 @@ async function search(r: ReturnType<typeof render>, query: string) {
 /** Every room tile, in the order drawn. */
 const tiles = (r: ReturnType<typeof render>) => {
   const labels = r.root.findAll((n: any) => typeof n.type !== 'string' && !!n.props?.onPress
-    && /, (no items recorded|\d+ items?)$/.test(n.props?.accessibilityLabel ?? ''), { deep: true })
+    && /, (no items recorded|\d+ (item|document)s?)$/.test(n.props?.accessibilityLabel ?? ''), { deep: true })
     .map((n: any) => n.props.accessibilityLabel as string);
   return labels.filter((label, i) => labels.indexOf(label) === i);
 };
@@ -204,6 +204,17 @@ describe('the rooms', () => {
     const r = await open();
     await press(r, 'Add a room');
     expect(pressable(r, 'Add Hallway')).toBeUndefined();
+  });
+
+  it('draws a room that holds only a document, as a card and in the list', async () => {
+    mock_getThings.mockResolvedValue([]);
+    mock_getDocuments.mockResolvedValue([document({ id: 'w', name: 'Waterproofing', kind: 'certificate', rooms: [{ id: 'x', name: 'Laundry' }] })]);
+    const r = await open();
+    expect(tiles(r)).toEqual(['Laundry, 1 document']);
+    await press(r, 'Show as a list');
+    await press(r, 'Waterproofing, Certificate');
+    expect(mock_navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'w' });
+    await AsyncStorage.clear();
   });
 
   it('draws them before their photos are signed', async () => {

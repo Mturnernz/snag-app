@@ -15,11 +15,14 @@ export interface DocumentDraft {
   private: boolean;
 }
 
-/** What it is for. Neither is *To sort*. */
+/** What it is for: rooms and items together, or the whole house. None is *To sort*. */
 export interface DocumentFor {
   wholeHouse: boolean;
   thingIds: string[];
+  locationIds: string[];
 }
+
+export const FOR_NOTHING: DocumentFor = { wholeHouse: false, thingIds: [], locationIds: [] };
 
 export const EMPTY_DRAFT: DocumentDraft = {
   kind: null, name: '', fromName: '', dated: '', amount: '', endsOn: '', notes: '', private: false,

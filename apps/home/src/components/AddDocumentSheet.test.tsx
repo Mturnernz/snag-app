@@ -92,7 +92,7 @@ it('two photographed pages are read together and saved as one document', async (
   expect(mock_create).toHaveBeenCalledWith({
     propertyId: 'p', kind: 'receipt', name: 'Oven receipt', fromName: 'Harvey Norman', dated: '2026-08-04',
     amount: 1299, endsOn: null, notes: null, photoPaths: ['h/1.jpg', 'h/2.jpg'], documentPaths: [],
-    wholeHouse: false, thingIds: ['oven'], fromThingId: null, private: false,
+    wholeHouse: false, thingIds: ['oven'], locationIds: [], fromThingId: null, private: false,
   });
   expect(onAdded).toHaveBeenCalledWith('d9');
 });
@@ -231,5 +231,32 @@ describe('a paper that sets a date for a car', () => {
     mock_read.mockResolvedValue(wof);
     mock_getSnags.mockRejectedValue(new Error('offline'));
     expect((await read()).queryByText(words)).toBeNull();
+  });
+});
+
+describe('rooms', () => {
+  const rooms = [{ id: 'l1', name: 'Bathroom' }, { id: 'l2', name: 'Laundry' }] as any;
+
+  it('added from a room is for that room, can take another, and keeps both past a match', async () => {
+    mock_read.mockResolvedValue({ ...said, wholeHouse: false });
+    const r = await open({ locations: rooms, room: rooms[0] });
+    await photograph(r);
+    await press(r, 'Next');
+    // The reading matched the oven: the room stays chosen beside it.
+    by(r, 'Remove Bathroom');
+    await press(r, 'Change rooms');
+    await press(r, 'Laundry');
+    await press(r, 'Done');
+    await press(r, 'Save');
+    expect(mock_create.mock.calls[0][0]).toMatchObject({ locationIds: ['l1', 'l2'], thingIds: ['oven'], wholeHouse: false });
+  });
+
+  it('a reading that says whole house does not take the room away', async () => {
+    mock_read.mockResolvedValue({ ...said, models: [], wholeHouse: true });
+    const r = await open({ locations: rooms, room: rooms[0] });
+    await photograph(r);
+    await press(r, 'Next');
+    await press(r, 'Save');
+    expect(mock_create.mock.calls[0][0]).toMatchObject({ locationIds: ['l1'], wholeHouse: false });
   });
 });

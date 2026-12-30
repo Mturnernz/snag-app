@@ -200,6 +200,14 @@ export const SHUT_TONES: Record<string, Tone> = { Water: TONES.blue, Power: TONE
 
 // ---------------------------------------------------------------------- words
 
+/** What a room holds, for a line under its name. Its documents are counted only when they are all it has. */
+export const countRoom = (items: number, papers: number) => (items === 0 && papers > 0
+  ? papers === 1 ? '1 document' : `${papers} documents` : countItems(items));
+
+/** The documents tagged with a room. */
+export const papersInRoom = (documents: HouseDocument[], room: string) =>
+  documents.filter((d) => d.rooms.some((one) => one.name === room));
+
 export const countItems = (n: number) => (n === 0 ? 'No items recorded' : n === 1 ? '1 item' : `${n} items`);
 
 /** The line under an item's name: its make and model, where a paint went, or its room. */

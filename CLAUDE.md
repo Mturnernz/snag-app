@@ -100,7 +100,7 @@ kept Bone & Glass and must not change by a pixel.
 - **Ghosts are gone from the rooms.** An empty room says *No items recorded*; the add walkthrough still
   suggests what a room usually has. No screen reads or writes `absent_things` any more.
 - **Share records** makes one PDF of what was chosen, with the documents themselves at the end
-  (`attachPapers`, `pdf-lib` fetched only then). One that will not open is named, never fatal.
+  (`attachPapers`, its PDF library fetched only then). One that will not open is named, never fatal.
 - **It is quiet**: nothing is sent to a phone, and the due line is the only prompt.
 
 `recordsView.test.ts` pins which room is kept in view; `record.test.ts` pins what is an item and the history; `roomOrder.test.ts` the order and where a tile lands; `ShutOffsSheet.test.tsx`,
@@ -224,6 +224,15 @@ so **Schedule left the tab bar** and opens from the calendar in Upkeep's header.
   private but a person, and sharing one document from its own page is not stopped.
 - The kinds are in three places that a test holds together: the type, the check constraint, and
   `read-document/document.ts` (all but `note`, which is written rather than read).
+
+- **A document can be tagged with rooms, as many as it is about** (the owner's decision, `20270101100000`), and
+  appears under *Documents* on each one's page and in the list of rooms. `document_rooms` points at the room, not its
+  name, so a rename follows and removing a room only drops the tag. Rooms and items go together; *Whole house* is the
+  other answer. Added from a room's page, that room is already chosen. A room holding only a document is drawn.
+  A boat's or a car's own place offers none, having no room pages. *Share records* offers each such room's documents
+  as a row of its own. A null `p_location_ids` leaves the rooms alone, which is what an older app sends.
+- **A locked PDF is attached to shared records.** Councils and engineers lock one against changes with an empty
+  password; `@cantoo/pdf-lib`, the kept-up fork, opens it (`attachPapers`). One asking for a real password is named.
 
 `supabase/tests/documents.sql` replays the writes, the refusals and the policies.
 

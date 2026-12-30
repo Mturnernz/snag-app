@@ -7,9 +7,10 @@ import LinkAssetsSheet from '@snag/app-core/components/LinkAssetsSheet';
 import { Text } from '@snag/app-core/components/Text';
 import { Colors, MIN_TOUCH_TARGET, Spacing, Typography } from '@snag/app-core/constants/theme';
 
-import { boxesFor, type DocumentDraft, type DocumentFor } from '../lib/documentForm';
-import { itemLine, itemPicture } from '../lib/record';
+import { boxesFor, FOR_NOTHING, type DocumentDraft, type DocumentFor } from '../lib/documentForm';
+import { itemLine, itemPicture, roomPicture } from '../lib/record';
 import { DOCUMENT_KIND_LABELS, DOCUMENT_KINDS, type Location, type Thing } from '../types';
+import ChooseRoomsSheet from './ChooseRoomsSheet';
 import FieldBox from './FieldBox';
 import { iconPicture, OutlineButton, RecordRow } from './RecordParts';
 
@@ -82,21 +83,25 @@ export function DocumentFields({ draft, onChange, focusNote = false }: {
 }
 
 /**
- * What a document is for: some items, the whole house, or nothing yet.
+ * What a document is for: rooms and items, the whole house, or nothing yet.
  *
- * Whole house and items are one answer, so choosing one lets go of the other.
+ * A paper may be about several rooms, and about an item in one as well. Whole
+ * house is the other answer, so choosing it lets go of both, and the reverse.
  */
 export function DocumentForField({ value, onChange, things, locations, note, wholeHouseOffered = true }: {
   value: DocumentFor;
   onChange: (next: DocumentFor) => void;
   things: Thing[];
+  /** The rooms at the document's own place. */
   locations: Location[];
   /** Why something is already chosen. */
   note?: string | null;
-  /** False at a boat's or a car's own place, which has no house. */
+  /** False at a boat's or a car's own place, which has no house and no room pages. */
   wholeHouseOffered?: boolean;
 }) {
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState<'items' | 'rooms' | null>(null);
+  const rooms = wholeHouseOffered ? locations : [];
+  const inRooms = rooms.filter((l) => value.locationIds.includes(l.id));
   const chosen = things.filter((t) => value.thingIds.includes(t.id));
   return (
     <View style={styles.field}>
@@ -110,11 +115,25 @@ export function DocumentForField({ value, onChange, things, locations, note, who
             <OutlineButton
               label="Remove"
               accessibilityLabel="Remove whole house"
-              onPress={() => onChange({ wholeHouse: false, thingIds: [] })}
+              onPress={() => onChange(FOR_NOTHING)}
             />
           )}
         />
       ) : null}
+      {inRooms.map((room) => (
+        <RecordRow
+          key={room.id}
+          picture={roomPicture(room.name, [])}
+          title={room.name}
+          accessory={(
+            <OutlineButton
+              label="Remove"
+              accessibilityLabel={`Remove ${room.name}`}
+              onPress={() => onChange({ ...value, locationIds: value.locationIds.filter((id) => id !== room.id) })}
+            />
+          )}
+        />
+      ))}
       {chosen.map((thing) => (
         <RecordRow
           key={thing.id}
@@ -131,27 +150,43 @@ export function DocumentForField({ value, onChange, things, locations, note, who
         />
       ))}
       <View style={styles.chips}>
+        {rooms.length > 0 ? (
+          <OutlineButton
+            label={inRooms.length > 0 ? 'Change rooms' : 'Choose rooms'}
+            onPress={() => setChoosing('rooms')}
+          />
+        ) : null}
         {things.length > 0 ? (
           <OutlineButton
             label={chosen.length > 0 ? 'Change items' : 'Choose an item'}
-            onPress={() => setChoosing(true)}
+            onPress={() => setChoosing('items')}
           />
         ) : null}
         {value.wholeHouse || !wholeHouseOffered ? null : (
-          <OutlineButton label="Whole house" onPress={() => onChange({ wholeHouse: true, thingIds: [] })} />
+          <OutlineButton label="Whole house" onPress={() => onChange({ ...FOR_NOTHING, wholeHouse: true })} />
         )}
       </View>
+      <ChooseRoomsSheet
+        visible={choosing === 'rooms'}
+        locations={rooms}
+        chosen={value.locationIds}
+        onSave={(locationIds) => {
+          setChoosing(null);
+          onChange({ ...value, wholeHouse: locationIds.length > 0 ? false : value.wholeHouse, locationIds });
+        }}
+        onCancel={() => setChoosing(null)}
+      />
       <LinkAssetsSheet
-        visible={choosing}
+        visible={choosing === 'items'}
         things={things}
         linkedIds={value.thingIds}
         room={null}
         locations={locations}
         onSave={(thingIds) => {
-          setChoosing(false);
-          onChange({ wholeHouse: thingIds.length > 0 ? false : value.wholeHouse, thingIds });
+          setChoosing(null);
+          onChange({ ...value, wholeHouse: thingIds.length > 0 ? false : value.wholeHouse, thingIds });
         }}
-        onCancel={() => setChoosing(false)}
+        onCancel={() => setChoosing(null)}
       />
     </View>
   );

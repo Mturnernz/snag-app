@@ -21,7 +21,7 @@ const thing = (over: Partial<Thing>): Thing => ({
 const doc = (over: Partial<HouseDocument>): HouseDocument => ({
   id: 'd', householdId: 'h', propertyId: 'p', kind: 'receipt', name: 'Receipt', fromName: null, dated: null,
   amount: null, endsOn: null, notes: null, photoPaths: ['h/a.jpg'], documentPaths: [], wholeHouse: false, private: false,
-  things: [], createdAt: '2026-12-01T00:00:00Z', ...over,
+  things: [], rooms: [], createdAt: '2026-12-01T00:00:00Z', ...over,
 });
 const on = (t: Thing) => ({ id: t.id, name: t.name, make: t.make, model: t.model, room: t.room, kind: t.kind });
 
@@ -210,5 +210,20 @@ describe('asking the models about a document', () => {
   it('stops at once for a refusal no other model would answer', async () => {
     expect(await run({ status: 402, body: {} })).toEqual({ answer: { ok: false, why: 'unavailable' }, asked: 1 });
     expect(await run({ status: 400, body: {} })).toEqual({ answer: { ok: false, why: 'refused' }, asked: 1 });
+  });
+});
+
+describe('a document about rooms', () => {
+  const paper = doc({ name: 'Waterproofing', rooms: [{ id: 'l1', name: 'Bathroom' }, { id: 'l2', name: 'Laundry' }] });
+
+  it('is sorted, and says its rooms before its items', () => {
+    expect(isToSort(paper)).toBe(false);
+    expect(describeDocumentFor(paper)).toBe('Bathroom and Laundry');
+    expect(describeDocumentFor({ ...paper, things: [on(thing({ name: 'Shower' }))] })).toBe('Bathroom and 2 more');
+  });
+
+  it('is found by either room, past the two its line names', () => {
+    const wide = doc({ rooms: [...paper.rooms, { id: 'l3', name: 'Playroom' }] });
+    expect(searchDocuments([wide, doc({ id: 'o' })], 'playroom')).toEqual([wide]);
   });
 });

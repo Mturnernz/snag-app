@@ -6,8 +6,8 @@ import { Text } from '@snag/app-core/components/Text';
 import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
 
 import { finishesOf, finishOf } from '../lib/finishes';
-import { countItems, itemLine, type Picture } from '../lib/record';
-import type { Thing } from '../types';
+import { countItems, countRoom, itemLine, papersInRoom, type Picture } from '../lib/record';
+import { DOCUMENT_KIND_LABELS, type HouseDocument, type Thing } from '../types';
 import PictureView from './PictureView';
 import { LinkButton } from './RecordParts';
 
@@ -23,20 +23,25 @@ const SORTS: { title: string; kinds: Thing['kind'][] }[] = [
 export interface ListedRoom extends HouseRoom { key: string }
 
 /**
- * The rooms as words: each room, and under it its appliances, its finishes and
- * its fittings, each under a heading of its own. The same rooms in the same order as the cards.
+ * The rooms as words: each room, and under it its appliances, its finishes, its
+ * fittings and its documents, each under a heading of its own. The same rooms in the same order as the cards.
  *
  * **Every room is a direct child of the one outer view**, because the animation
  * between the two views unfolds them one at a time (`turnRooms.web.ts`).
  */
-export default function RoomList({ rooms, items, pictures, urls, onOpenRoom, onOpenThing, onAddRoom, spot }: {
+export default function RoomList({
+  rooms, items, documents, pictures, urls, onOpenRoom, onOpenThing, onOpenDocument, onAddRoom, spot,
+}: {
   rooms: ListedRoom[];
   /** The home's items, for a paint that takes the colour it was given in another room. */
   items: Thing[];
+  /** The home's documents: each room lists its own. */
+  documents: HouseDocument[];
   pictures: Map<string, Picture>;
   urls: Record<string, string>;
   onOpenRoom: (room: ListedRoom) => void;
   onOpenThing: (thing: Thing) => void;
+  onOpenDocument: (document: HouseDocument) => void;
   onAddRoom: () => void;
   /** Hands each room's view, and its picture's, to whoever measures them. */
   spot: (key: string, part: 'whole' | 'picture') => (view: View | null) => void;
@@ -46,20 +51,21 @@ export default function RoomList({ rooms, items, pictures, urls, onOpenRoom, onO
     <>
       {rooms.map((room, i) => {
         const picture = pictures.get(room.name)!;
+        const papers = papersInRoom(documents, room.name);
         return (
           <View key={room.key} ref={spot(room.key, 'whole')} style={[styles.room, i > 0 && styles.line]}>
             <Pressable
               onPress={() => onOpenRoom(room)}
               style={styles.head}
               accessibilityRole="button"
-              accessibilityLabel={`${room.name}, ${countItems(room.recorded.length).toLowerCase()}`}
+              accessibilityLabel={`${room.name}, ${countRoom(room.recorded.length, papers.length).toLowerCase()}`}
             >
               <View ref={spot(room.key, 'picture')}>
                 <PictureView picture={picture} url={urls[picture.path ?? '']} style={styles.thumb} />
               </View>
               <Text style={styles.name} numberOfLines={2}>{room.name}</Text>
             </Pressable>
-            {room.recorded.length === 0 ? <Text style={styles.none}>{countItems(0)}</Text> : null}
+            {room.recorded.length + papers.length === 0 ? <Text style={styles.none}>{countItems(0)}</Text> : null}
             {SORTS.map(({ title, kinds }) => {
               const some = kinds.flatMap((kind) => room.recorded.filter((thing) => thing.kind === kind));
               return some.length === 0 ? null : (
@@ -88,6 +94,23 @@ export default function RoomList({ rooms, items, pictures, urls, onOpenRoom, onO
                 </View>
               );
             })}
+            {papers.length > 0 ? (
+              <View style={styles.sort}>
+                <Text style={styles.sortTitle}>Documents</Text>
+                {papers.map((document) => (
+                  <Pressable
+                    key={document.id}
+                    onPress={() => onOpenDocument(document)}
+                    style={styles.item}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${document.name}, ${DOCUMENT_KIND_LABELS[document.kind]}`}
+                  >
+                    <Text style={styles.itemName} numberOfLines={2}>{document.name}</Text>
+                    <Text style={styles.detail} numberOfLines={1}>{DOCUMENT_KIND_LABELS[document.kind]}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
           </View>
         );
       })}

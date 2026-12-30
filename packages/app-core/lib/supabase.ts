@@ -653,8 +653,8 @@ export const getDocument = (documentId: string) => queries.getDocument(supabase,
 export const createDocument = (input: queries.NewDocument) => queries.createDocument(supabase, input);
 export const updateDocument = (documentId: string, details: queries.SavedDetails) =>
   queries.updateDocument(supabase, documentId, details);
-export const setDocumentFor = (documentId: string, wholeHouse: boolean, thingIds: string[]) =>
-  queries.setDocumentFor(supabase, documentId, wholeHouse, thingIds);
+export const setDocumentFor = (documentId: string, wholeHouse: boolean, thingIds: string[], locationIds: string[]) =>
+  queries.setDocumentFor(supabase, documentId, wholeHouse, thingIds, locationIds);
 export const deleteDocument = (documentId: string) => queries.deleteDocument(supabase, documentId);
 export const getDocumentInboxAddress = (propertyId: string) => queries.getDocumentInboxAddress(supabase, propertyId);
 export const rotateDocumentInbox = (propertyId: string) => queries.rotateDocumentInbox(supabase, propertyId);

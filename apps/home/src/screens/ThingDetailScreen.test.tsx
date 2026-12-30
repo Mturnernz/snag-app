@@ -463,7 +463,7 @@ describe('ThingDetailScreen', () => {
     const paper = (over: object) => ({
       id: 'd1', householdId: 'h1', propertyId: 'p1', kind: 'warranty', name: 'Rangehood warranty',
       fromName: 'Smeg', dated: null, amount: null, endsOn: '2029-03-01', notes: null, photoPaths: ['h1/a.jpg'],
-      documentPaths: [], wholeHouse: false, things: [{ id: 't1', name: 'Rangehood' }], createdAt: '', ...over,
+      documentPaths: [], wholeHouse: false, things: [{ id: 't1', name: 'Rangehood' }], rooms: [], createdAt: '', ...over,
     });
 
     it('lists the ones for this item, and says how long it is covered', async () => {
@@ -1509,7 +1509,7 @@ describe('what was done to it', () => {
   it('shows the history newest first', async () => {
     const note = (id: string, name: string, dated: string) => ({
       id, householdId: 'h1', propertyId: 'p', kind: 'note', name, fromName: 'Cool Air', dated, amount: null, endsOn: null,
-      notes: name, photoPaths: [], documentPaths: [], wholeHouse: false, things: [{ id: 't1', name: 'Heat pump' }], createdAt: '',
+      notes: name, photoPaths: [], documentPaths: [], wholeHouse: false, things: [{ id: 't1', name: 'Heat pump' }], rooms: [], createdAt: '',
     });
     mock_getDocuments.mockResolvedValue([note('a', 'Installed', '2020-01-01'), note('b', 'Serviced', '2025-01-01')]);
     const all = texts(await open({ name: 'Heat pump' }));

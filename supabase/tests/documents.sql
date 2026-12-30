@@ -45,6 +45,7 @@ do $$
 declare
   v_mike uuid; v_leonie uuid; v_house uuid; v_place uuid; v_other uuid; v_other_place uuid;
   v_oven uuid; v_washer uuid; v_theirs uuid; v_receipt uuid; v_policy uuid; v_moved uuid; v_loose uuid;
+  v_kitchen uuid; v_laundry uuid; v_made uuid;
   v_view home.documents_with_details; v_paths text[]; v_export jsonb;
 begin
   v_leonie := pg_temp.make_login('Leonie');
@@ -116,6 +117,37 @@ begin
   if v_view.kind <> 'report' or not v_view.private then raise exception 'Private did not hold: %', v_view; end if;
   if (select private from home.documents where id = v_loose) then raise exception 'Private is only ever chosen'; end if;
 
+  -- One paper about two rooms, and an item in one of them.
+  v_kitchen := (select id from home.locations where property_id = v_place and name = 'Kitchen');
+  v_laundry := (select id from home.locations where property_id = v_place and name = 'Laundry');
+  perform home.set_document_for(v_receipt, false, array[v_oven], array[v_laundry, v_kitchen]);
+  select * into v_view from home.documents_with_details where id = v_receipt;
+  if jsonb_array_length(v_view.rooms) <> 2 or jsonb_array_length(v_view.things) <> 1 then
+    raise exception 'Two rooms and an item: %', v_view;
+  end if;
+  -- The app already installed names no rooms, and must not clear them.
+  perform home.set_document_for(v_receipt, false, array[v_washer]);
+  if (select count(*) from home.document_rooms where document_id = v_receipt) <> 2 then
+    raise exception 'An app that sends no rooms leaves them';
+  end if;
+  perform pg_temp.refused(format('select home.set_document_for(%L, false, ''{}'', array[%L]::uuid[])', v_receipt,
+    (select id from home.locations where property_id = v_other_place limit 1)), 'not all rooms at this place');
+  -- A rename follows; a room removed drops its tag and keeps the paper.
+  perform home.rename_location(v_laundry, 'Wash house');
+  perform home.delete_location(v_kitchen);
+  select * into v_view from home.documents_with_details where id = v_receipt;
+  if v_view.rooms -> 0 ->> 'name' <> 'Wash house' or jsonb_array_length(v_view.rooms) <> 1 then
+    raise exception 'The rooms should be the wash house: %', v_view.rooms;
+  end if;
+  v_made := (home.create_document(v_place, 'Waterproofing', 'certificate', p_photo_paths => array[v_house || '/w.jpg'],
+    p_location_ids => array[v_laundry])).id;
+  if not exists (select 1 from home.document_rooms where document_id = v_made and location_id = v_laundry) then
+    raise exception 'A new document carries its rooms';
+  end if;
+  perform home.set_document_for(v_made, false, '{}', '{}');
+  if exists (select 1 from home.document_rooms where document_id = v_made) then raise exception 'An empty set clears'; end if;
+  perform home.delete_document(v_made);
+
   -- Deleting the item keeps the paper.
   delete from home.things where id = v_washer;
   select * into v_view from home.documents_with_details where id = v_receipt;
@@ -139,12 +171,14 @@ begin
   perform pg_temp.act_as((select v from ids where k = 'mike'));
   if (select count(*) from home.documents_with_details) <> 3 then raise exception 'Mike sees his three'; end if;
   v_export := home.export_my_data();
-  if jsonb_array_length(v_export -> 'documents') <> 3 or v_export -> 'document_things' is null then
+  if jsonb_array_length(v_export -> 'documents') <> 3 or v_export -> 'document_things' is null
+     or jsonb_array_length(v_export -> 'document_rooms') <> 1 then
     raise exception 'The export carries the documents';
   end if;
 
   perform pg_temp.act_as((select v from ids where k = 'leonie'));
   if (select count(*) from home.documents) + (select count(*) from home.document_things)
+     + (select count(*) from home.document_rooms)
      + (select count(*) from home.documents_with_details) <> 0 then
     raise exception 'Another household sees nothing';
   end if;

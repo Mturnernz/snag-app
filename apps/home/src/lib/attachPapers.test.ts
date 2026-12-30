@@ -1,4 +1,4 @@
-import * as pdfLib from 'pdf-lib/dist/pdf-lib.min.js';
+import * as pdfLib from '@cantoo/pdf-lib/dist/pdf-lib.min.js';
 
 import { attachPapers } from './attachPapers';
 
@@ -34,6 +34,26 @@ it('adds every page after the records, and names what would not open', async () 
   ], sign, async () => pdfLib);
   expect((await PDFDocument.load(bytes)).getPageCount()).toBe(5);
   expect(missed).toEqual(['Broken', 'Gone']);
+});
+
+it('attaches a file locked against changes, and names one that needs a password', async () => {
+  const locked = async (userPassword: string) => {
+    const doc = await PDFDocument.load(await pdf(2));
+    doc.encrypt({ ownerPassword: 'council', userPassword });
+    return doc.save();
+  };
+  files['h/docs/consent.pdf'] = await locked('');
+  files['h/docs/secret.pdf'] = await locked('opensesame');
+  await expect(PDFDocument.load(files['h/docs/consent.pdf'])).rejects.toThrow(/encrypted/i);
+
+  const { bytes, missed } = await attachPapers(await pdf(1), [
+    { name: 'Building consent', paths: ['h/docs/consent.pdf'] },
+    { name: 'Bank letter', paths: ['h/docs/secret.pdf'] },
+  ], sign, async () => pdfLib);
+  const out = await PDFDocument.load(bytes);
+  expect(out.isEncrypted).toBe(false);
+  expect(out.getPageCount()).toBe(3);
+  expect(missed).toEqual(['Bank letter']);
 });
 
 it('leaves the records alone when there is nothing to attach', async () => {

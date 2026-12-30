@@ -18,7 +18,7 @@ import { showAlert } from '@snag/app-core/lib/alert';
 import { createDocument, deleteStoredFiles, getSnags, readDocument, uploadFile } from '@snag/app-core/lib/supabase';
 
 import {
-  applyReading, detailsFrom, EMPTY_DRAFT, type DocumentDraft, type DocumentFor,
+  applyReading, detailsFrom, EMPTY_DRAFT, FOR_NOTHING, type DocumentDraft, type DocumentFor,
 } from '../lib/documentForm';
 import { setVehicleDate } from '../lib/dates';
 import { labelReadingEnabled } from '../lib/labelReading';
@@ -43,6 +43,8 @@ interface Props {
   about?: Thing | null;
   /** Added from the whole house's page. */
   wholeHouse?: boolean;
+  /** Added from a room's page: that room is already chosen, and an item may join it. */
+  room?: Location | null;
   /** A file already attached to an item, being given its details. It moves into the document. */
   file?: { path: string; thing: Thing } | null;
   onClose: () => void;
@@ -68,14 +70,14 @@ const stem = (path: string) => documentName(path).replace(/\.[a-z0-9]{2,4}$/i, '
  * ever point at them. A file that was already on an item stays there.
  */
 export default function AddDocumentSheet({
-  visible, householdId, propertyId, things, locations, about = null, wholeHouse = false, file = null, onClose, onAdded,
+  visible, householdId, propertyId, things, locations, about = null, wholeHouse = false, room = null, file = null, onClose, onAdded,
 }: Props) {
   const [step, setStep] = useState<'choose' | 'pages' | 'details'>('choose');
   const [photos, setPhotos] = useState<string[]>([]);
   const [files, setFiles] = useState<string[]>([]);
   const [note, setNote] = useState(false);
   const [draft, setDraft] = useState<DocumentDraft>(EMPTY_DRAFT);
-  const [target, setTarget] = useState<DocumentFor>({ wholeHouse: false, thingIds: [] });
+  const [target, setTarget] = useState<DocumentFor>(FOR_NOTHING);
   const [matched, setMatched] = useState<DocumentMatch['by'] | null>(null);
   const [reading, setReading] = useState<'no' | 'reading' | 'read' | 'failed'>('no');
   const [readWords, setReadWords] = useState('');
@@ -105,7 +107,9 @@ export default function AddDocumentSheet({
     setFiles(file ? [file.path] : []);
     setNote(false);
     setDraft(EMPTY_DRAFT);
-    setTarget({ wholeHouse: wholeHouse && !item, thingIds: item ? [item.id] : [] });
+    setTarget({
+      wholeHouse: wholeHouse && !item, thingIds: item ? [item.id] : [], locationIds: room ? [room.id] : [],
+    });
     setMatched(null);
     setReading('no');
     setBusy('');
@@ -142,10 +146,10 @@ export default function AddDocumentSheet({
       if (!answered.current) {
         const match = matchDocument(said, things);
         if (match) {
-          setTarget({ wholeHouse: false, thingIds: match.things.map((t) => t.id) });
+          setTarget((now) => ({ ...now, wholeHouse: false, thingIds: match.things.map((t) => t.id) }));
           setMatched(match.by);
-        } else if (said.wholeHouse) {
-          setTarget({ wholeHouse: true, thingIds: [] });
+        } else if (said.wholeHouse && !room) {
+          setTarget({ ...FOR_NOTHING, wholeHouse: true });
         }
       }
       setReading('read');

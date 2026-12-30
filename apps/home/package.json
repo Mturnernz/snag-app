@@ -12,6 +12,7 @@
     "test:e2e": "playwright test --tsconfig tsconfig.e2e.json"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@expo-google-fonts/dm-mono": "^0.4.2",
     "@expo-google-fonts/figtree": "^0.4.1",
     "@expo-google-fonts/schibsted-grotesk": "^0.4.2",
@@ -44,7 +45,6 @@
     "expo-web-browser": "~15.0.11",
     "jspdf": "^3.0.4",
     "jspdf-autotable": "^5.0.8",
-    "pdf-lib": "^1.17.1",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-native": "0.81.5",

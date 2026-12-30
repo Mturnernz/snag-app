@@ -15,10 +15,13 @@ const paperOf = (d: HouseDocument): SharedPaper => ({ name: d.name, paths: [...d
 const filesOf = (thing: Thing): SharedPaper[] => thing.documentPaths.map((path) => ({ name: documentName(path), paths: [path] }));
 
 /** Every document chosen, once each, that has a file behind it. */
-export function papersFor(chosen: Thing[], documents: HouseDocument[], house: boolean): SharedPaper[] {
+export function papersFor(
+  chosen: Thing[], documents: HouseDocument[], house: boolean, rooms: Set<string> = new Set(),
+): SharedPaper[] {
   const ids = new Set(chosen.map((t) => t.id));
   return [
-    ...documents.filter((d) => !isWorkDone(d) && ((house && d.wholeHouse) || d.things.some((t) => ids.has(t.id)))).map(paperOf),
+    ...documents.filter((d) => !isWorkDone(d) && ((house && d.wholeHouse) || d.things.some((t) => ids.has(t.id))
+      || d.rooms.some((r) => rooms.has(r.id)))).map(paperOf),
     ...chosen.flatMap(filesOf),
   ].filter((paper) => paper.paths.length > 0);
 }
@@ -26,6 +29,7 @@ export function papersFor(chosen: Thing[], documents: HouseDocument[], house: bo
 /** The chosen records as a table: every item's details, its work done and its documents by name. */
 export function recordTable(
   things: Thing[], documents: HouseDocument[], house: boolean, place: string, household: string,
+  rooms: Set<string> = new Set(),
 ): ExportTable {
   const table = thingExportTable(things, { household, place, scope: 'Chosen records', stamp: exportDateStamp() });
   const papers = (thing: Thing) => [
@@ -44,6 +48,16 @@ export function recordTable(
       blank[2] = paper.name;
       rows.push([...blank, '']);
     }
+  }
+  // One line for a paper about several rooms, naming the ones chosen.
+  for (const paper of documents) {
+    const its = paper.rooms.filter((r) => rooms.has(r.id));
+    if (its.length === 0) continue;
+    const blank = table.columns.map(() => '');
+    blank[0] = its.map((r) => r.name).join(', ');
+    blank[1] = 'Document';
+    blank[2] = paper.name;
+    rows.push([...blank, '']);
   }
   return { ...table, name: `${place} records`, columns: [...table.columns, 'Work done'], rows };
 }

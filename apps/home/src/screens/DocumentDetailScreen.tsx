@@ -16,11 +16,10 @@ import Sheet from '@snag/app-core/components/Sheet';
 import SignedImage from '@snag/app-core/components/SignedImage';
 import { Text } from '@snag/app-core/components/Text';
 import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
-import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { showAlert } from '@snag/app-core/lib/alert';
 import {
-  deleteDocument, deleteStoredFiles, getDocument, getFileUrls, getThings, setDocumentFor, updateDocument,
+  deleteDocument, deleteStoredFiles, getDocument, getFileUrls, getLocations, getThings, setDocumentFor, updateDocument,
 } from '@snag/app-core/lib/supabase';
 
 import { DocumentFields, DocumentForField } from '../components/DocumentFields';
@@ -29,23 +28,24 @@ import PicturePage from '../components/PicturePage';
 import { Foot, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
 import ShareDocumentSheet from '../components/ShareDocumentSheet';
 import {
-  detailsFrom, draftOf, EMPTY_DRAFT, type DocumentDraft, type DocumentFor,
+  detailsFrom, draftOf, EMPTY_DRAFT, FOR_NOTHING, type DocumentDraft, type DocumentFor,
 } from '../lib/documentForm';
 import { openFile } from '../lib/openFile';
-import { itemPicture, subjectsOf } from '../lib/record';
-import { isVehicle, vehicleLine } from '../lib/vehicles';
-import { DOCUMENT_KIND_LABELS, type HouseDocument, type RootStackParamList, type Thing } from '../types';
+import { itemPicture, roomPicture, subjectsOf } from '../lib/record';
+import { hasOwnPlace, isVehicle, vehicleLine } from '../lib/vehicles';
+import { DOCUMENT_KIND_LABELS, type HouseDocument, type Location, type RootStackParamList, type Thing } from '../types';
 
 /** One document: its pages, what it says, and what it is for. */
 export default function DocumentDetailScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { documentId, sort } = useRoute<RouteProp<RootStackParamList, 'DocumentDetail'>>().params;
-  const { locations } = useHousehold();
   const { showToast } = useToast();
 
   const [document, setDocument] = useState<HouseDocument | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'gone' | 'failed'>('loading');
   const [things, setThings] = useState<Thing[]>([]);
+  // Its own place's rooms: a link can open one while the app is showing another home.
+  const [locations, setLocations] = useState<Location[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [itemUrls, setItemUrls] = useState<Record<string, string>>({});
   const [viewing, setViewing] = useState<number | null>(null);
@@ -54,7 +54,7 @@ export default function DocumentDetailScreen() {
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState<'details' | 'for' | null>(null);
   const [draft, setDraft] = useState<DocumentDraft>(EMPTY_DRAFT);
-  const [target, setTarget] = useState<DocumentFor>({ wholeHouse: false, thingIds: [] });
+  const [target, setTarget] = useState<DocumentFor>(FOR_NOTHING);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -67,15 +67,20 @@ export default function DocumentDetailScreen() {
       setDocument(next);
       setState(next ? 'ready' : 'gone');
       if (!next) return;
-      const [signed, items] = await Promise.all([
+      const [signed, items, rooms] = await Promise.all([
         getFileUrls(next.photoPaths).catch(() => ({})),
         // Only for choosing what it is for; the page stands without it.
         getThings(next.propertyId).catch(() => []),
+        getLocations(next.propertyId).catch(() => []),
       ]);
       if (mine !== seq.current) return;
       setUrls(signed);
       setThings(items);
-      const about = items.filter((t) => next.things.some((d) => d.id === t.id)).map((t) => t.photoPaths[0]).filter(Boolean);
+      setLocations(rooms);
+      const about = [
+        ...items.filter((t) => next.things.some((d) => d.id === t.id)).map((t) => t.photoPaths[0]),
+        ...next.rooms.map((r) => roomPicture(r.name, items).path),
+      ].filter((path): path is string => !!path);
       if (about.length > 0) setItemUrls(await getFileUrls(about).catch(() => ({})));
     } catch {
       if (mine === seq.current) setState((now) => (now === 'ready' ? now : 'failed'));
@@ -97,7 +102,9 @@ export default function DocumentDetailScreen() {
     setMenu(false);
     setProblem(null);
     setDraft(draftOf(document));
-    setTarget({ wholeHouse: document.wholeHouse, thingIds: document.things.map((t) => t.id) });
+    setTarget({
+      wholeHouse: document.wholeHouse, thingIds: document.things.map((t) => t.id), locationIds: document.rooms.map((r) => r.id),
+    });
     setEditing(what);
   }
 
@@ -107,7 +114,7 @@ export default function DocumentDetailScreen() {
     setBusy(true);
     try {
       if (editing === 'for') {
-        await setDocumentFor(document.id, target.wholeHouse, target.thingIds);
+        await setDocumentFor(document.id, target.wholeHouse, target.thingIds, target.locationIds);
       } else {
         const result = detailsFrom(draft, things.filter((t) => document.things.some((d) => d.id === t.id)));
         if ('problem' in result) {
@@ -201,9 +208,9 @@ export default function DocumentDetailScreen() {
         onEdit={() => setMenu(true)}
         editLabel="Edit this document"
         footer={unsorted || files > 0 ? (
-          <Foot hint={unsorted ? 'No item chosen' : files === 1 ? '1 file' : `${files} files`}>
+          <Foot hint={unsorted ? 'No room or item chosen' : files === 1 ? '1 file' : `${files} files`}>
             {unsorted
-              ? <SolidButton label="Choose an item" onPress={() => edit('for')} />
+              ? <SolidButton label="Choose what it is for" onPress={() => edit('for')} />
               : <SolidButton label="Share" onPress={() => setSharing(true)} />}
           </Foot>
         ) : undefined}
@@ -230,6 +237,15 @@ export default function DocumentDetailScreen() {
                 onPress={() => navigation.navigate('HouseRoom', { room: null })}
               />
             ) : null}
+            {document.rooms.map((room) => (
+              <RecordRow
+                key={room.id}
+                picture={roomPicture(room.name, things)}
+                url={itemUrls[roomPicture(room.name, things).path ?? '']}
+                title={room.name}
+                onPress={() => navigation.navigate('HouseRoom', { room: room.name })}
+              />
+            ))}
             {document.things.map((thing) => {
               const whole = things.find((one) => one.id === thing.id);
               return (
@@ -308,7 +324,13 @@ export default function DocumentDetailScreen() {
       >
         {problem ? <Text style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
         {editing === 'for' ? (
-          <DocumentForField value={target} onChange={setTarget} things={subjectsOf(things)} locations={locations} />
+          <DocumentForField
+            value={target}
+            onChange={setTarget}
+            things={subjectsOf(things)}
+            locations={locations}
+            wholeHouseOffered={!things.some((t) => isVehicle(t) && hasOwnPlace(t))}
+          />
         ) : (
           <DocumentFields draft={draft} onChange={setDraft} />
         )}

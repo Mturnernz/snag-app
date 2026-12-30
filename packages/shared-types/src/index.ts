@@ -2413,6 +2413,8 @@ export interface HouseDocument {
   /** Left out of what is shared. Everybody on the home still sees it. */
   private: boolean;
   things: DocumentThing[];
+  /** The rooms it is about, in the place's own order. */
+  rooms: { id: string; name: string }[];
   createdAt: string;
 }
 

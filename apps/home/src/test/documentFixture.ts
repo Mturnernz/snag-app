@@ -3,7 +3,7 @@ import type { HouseDocument, Thing } from '../types';
 export const document = (over: Partial<HouseDocument> = {}): HouseDocument => ({
   id: 'd1', householdId: 'h', propertyId: 'p', kind: 'receipt', name: 'Oven receipt', fromName: 'Harvey Norman',
   dated: '2026-08-04', amount: 1299, endsOn: null, notes: null, photoPaths: ['h/a.jpg'], documentPaths: [],
-  wholeHouse: false, private: false, things: [], createdAt: '2026-12-01T00:00:00Z', ...over,
+  wholeHouse: false, private: false, things: [], rooms: [], createdAt: '2026-12-01T00:00:00Z', ...over,
 });
 
 export const item = (over: Partial<Thing> = {}): Thing => ({

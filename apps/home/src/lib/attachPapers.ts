@@ -7,14 +7,16 @@ const plain = (words: string) => words.normalize('NFD').replace(/[\u0300-\u036f]
  * The documents themselves, after the records, in one PDF: a photo of a receipt
  * a page each, and a PDF's own pages as they are.
  *
- * One that will not come, or is locked with a password, is named in `missed`
- * and never stops the rest. `pdf-lib` is only fetched when somebody shares.
+ * Councils and engineers lock a PDF against changes with an empty password, so
+ * it opens for reading: that is what `password: ''` answers. One that will not
+ * come, or that asks for a real password, is named in `missed` and never stops
+ * the rest. The library is only fetched when somebody shares.
  */
 export async function attachPapers(
   records: Uint8Array, papers: SharedPaper[], sign: (paths: string[]) => Promise<Record<string, string>>,
   // Its bundled build: Metro cannot join the package's own files to its copy of
   // tslib. Jest has no dynamic import, so its spec hands the same file over.
-  library: () => Promise<typeof import('pdf-lib')> = () => import('pdf-lib/dist/pdf-lib.min.js'),
+  library: () => Promise<typeof import('@cantoo/pdf-lib')> = () => import('@cantoo/pdf-lib/dist/pdf-lib.min.js'),
 ): Promise<{ bytes: Uint8Array; missed: string[] }> {
   if (papers.length === 0) return { bytes: records, missed: [] };
   const { PDFDocument, StandardFonts } = await library();
@@ -31,7 +33,7 @@ export async function attachPapers(
         if (!answer?.ok) throw new Error('not there');
         const bytes = new Uint8Array(await answer.arrayBuffer());
         if (/\.pdf$/i.test(path) || (bytes[0] === 0x25 && bytes[1] === 0x50)) {
-          const file = await PDFDocument.load(bytes);
+          const file = await PDFDocument.load(bytes, { password: '' });
           for (const page of await out.copyPages(file, file.getPageIndices())) out.addPage(page);
           continue;
         }

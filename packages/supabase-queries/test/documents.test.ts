@@ -21,7 +21,8 @@ const thing = (over: Partial<Thing>): Thing => ({
 const doc = (over: Partial<HouseDocument>): HouseDocument => ({
   id: 'd', householdId: 'h', propertyId: 'p', kind: 'receipt', name: 'Receipt', fromName: null, dated: null,
   amount: null, endsOn: null, notes: null, photoPaths: ['h/a.jpg'], documentPaths: [], wholeHouse: false, private: false,
-  things: [], rooms: [], createdAt: '2026-12-01T00:00:00Z', ...over,
+  things: [], rooms: [], createdAt: '2026-12-01T00:00:00Z',
+  emailedState: null, suggested: { models: [], serials: [], item: null, wholeHouse: false, rooms: [] }, ...over,
 });
 const on = (t: Thing) => ({ id: t.id, name: t.name, make: t.make, model: t.model, room: t.room, kind: t.kind });
 

@@ -6,9 +6,9 @@
  * details, and how long an item is covered.
  */
 import type { SupabaseClient as TypedSupabaseClient } from '@supabase/supabase-js';
-import type { DocumentKind, DocumentThing, HouseDocument, Thing } from '@snag/shared-types';
+import type { DocumentKind, DocumentThing, HouseDocument, Location, SuggestedFor, Thing } from '@snag/shared-types';
 import { DOCUMENT_KIND_LABELS, DOCUMENT_KINDS } from '@snag/shared-types';
-import { asError, documentName, thingHeadline, thingsUsedFor, unwrap } from './index';
+import { asError, businessKey, documentName, thingHeadline, thingsUsedFor, unwrap } from './index';
 
 type SupabaseClient = TypedSupabaseClient<any, any, any>;
 type Row = Record<string, any>;
@@ -37,6 +37,17 @@ function mapDocument(row: Row): HouseDocument {
     things: (row.things ?? []) as DocumentThing[],
     rooms: (row.rooms ?? []) as HouseDocument['rooms'],
     createdAt: row.created_at,
+    emailedState: ['reading', 'read', 'unread'].includes(row.emailed_state) ? row.emailed_state : null,
+    suggested: suggestedFrom(row.suggested),
+  };
+}
+
+function suggestedFrom(raw: unknown): SuggestedFor {
+  const row = (raw && typeof raw === 'object' ? raw : {}) as Row;
+  const list = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+  return {
+    models: list(row.models), serials: list(row.serials), rooms: list(row.rooms),
+    item: typeof row.item === 'string' ? row.item : null, wholeHouse: row.wholeHouse === true,
   };
 }
 
@@ -141,6 +152,31 @@ export async function setDocumentFor(
     p_document_id: documentId, p_whole_house: wholeHouse, p_thing_ids: thingIds, p_location_ids: locationIds,
   });
   if (error) throw asError(error, "Couldn't save that");
+}
+
+/** What several emailed papers are for, saved together. Answers with how many were still waiting to be. */
+export async function sortDocuments(
+  client: SupabaseClient, propertyId: string,
+  rows: { id: string; wholeHouse: boolean; thingIds: string[]; locationIds: string[] }[]
+): Promise<number> {
+  const { data, error } = await client.rpc('sort_documents', {
+    p_property_id: propertyId,
+    p_rows: rows.map((row) => ({
+      id: row.id, whole_house: row.wholeHouse, thing_ids: row.thingIds, location_ids: row.locationIds,
+    })),
+  });
+  if (error) throw asError(error, "Couldn't save those");
+  return Number(data ?? 0);
+}
+
+/** Papers emailed in the last day that were not kept, and why. */
+export async function getMissedDocuments(
+  client: SupabaseClient, propertyId: string
+): Promise<{ overLimit: number; tooBig: number }> {
+  const { data, error } = await client.rpc('document_inbox_missed', { p_property_id: propertyId });
+  if (error) throw asError(error, "Couldn't check your email papers");
+  const row = (Array.isArray(data) ? data[0] : data) as Row | null | undefined;
+  return { overLimit: Number(row?.over_limit ?? 0), tooBig: Number(row?.too_big ?? 0) };
 }
 
 /** Answers with the files it left behind, for the caller to clear. */
@@ -260,7 +296,9 @@ export interface DocumentMatch {
  * counts only when one item here answers to it. Always ticked for somebody to
  * check, never saved on its own.
  */
-export function matchDocument(reading: DocumentReading, things: Thing[]): DocumentMatch | null {
+export function matchDocument(
+  reading: Pick<DocumentReading, 'serials' | 'models' | 'item'>, things: Thing[]
+): DocumentMatch | null {
   const serials = reading.serials.map(code).filter((s) => s.length >= 4);
   const bySerial = things.filter((t) => t.serial && serials.includes(code(t.serial)));
   if (bySerial.length) return { things: bySerial, by: 'serial' };
@@ -276,6 +314,85 @@ export function matchDocument(reading: DocumentReading, things: Thing[]): Docume
 
   const byName = thingsUsedFor(reading.item, things);
   return byName.length === 1 ? { things: byName, by: 'name' } : null;
+}
+
+// ---------------------------------------------------------------- papers from email
+
+/** Past this an unfinished reading never will finish: the function has long stopped. */
+export const READING_GIVES_UP_MS = 10 * 60_000;
+
+export interface PaperToCheck {
+  document: HouseDocument;
+  /** What it looks to be for. Null when nothing here answers to it. */
+  target: { wholeHouse: boolean; thingIds: string[]; locationIds: string[] } | null;
+  /** The same, in words. */
+  about: string;
+  /** A paper already here that this looks to be a copy of. */
+  copyOf: HouseDocument | null;
+}
+
+export interface PapersToCheck {
+  reading: HouseDocument[];
+  /** Nobody has said what these are for, and nothing here answers to them. */
+  unsure: PaperToCheck[];
+  ready: PaperToCheck[];
+  copies: PaperToCheck[];
+}
+
+/** An emailed paper still waiting for somebody to say what it is for. */
+export const isToCheck = (document: HouseDocument): boolean => document.emailedState !== null && isToSort(document);
+
+/**
+ * The papers that came by email, put where somebody can answer them.
+ *
+ * An item it names wins over a room, because the item is already in one, and
+ * either wins over the whole house. Suggestions only: nothing is for anything
+ * until it is saved.
+ */
+export function papersToCheck(
+  documents: HouseDocument[], things: Thing[], locations: Pick<Location, 'id' | 'name'>[], now: number
+): PapersToCheck {
+  const out: PapersToCheck = { reading: [], unsure: [], ready: [], copies: [] };
+  const waiting = documents.filter(isToCheck);
+  const kept = documents.filter((d) => !isToCheck(d));
+  for (const document of waiting) {
+    if (document.emailedState === 'reading' && now - Date.parse(document.createdAt) < READING_GIVES_UP_MS) {
+      out.reading.push(document);
+      continue;
+    }
+    const { suggested } = document;
+    const matched = matchDocument(suggested, things)?.things ?? [];
+    const named = suggested.rooms.map((name) => name.trim().toLowerCase());
+    const rooms = matched.length > 0 ? [] : locations.filter((l) => named.includes(l.name.trim().toLowerCase()));
+    const wholeHouse = matched.length + rooms.length === 0 && suggested.wholeHouse;
+    const known = matched.length + rooms.length > 0 || wholeHouse;
+    const copyOf = kept.find((d) => looksTheSame(d, document)) ?? null;
+    kept.push(document);
+    const paper: PaperToCheck = {
+      document,
+      target: known ? { wholeHouse, thingIds: matched.map((t) => t.id), locationIds: rooms.map((l) => l.id) } : null,
+      about: known ? describeDocumentFor({ wholeHouse, things: matched as unknown as DocumentThing[], rooms }) : '',
+      copyOf,
+    };
+    (copyOf ? out.copies : known ? out.ready : out.unsure).push(paper);
+  }
+  return out;
+}
+
+/**
+ * Whether two documents look to be one paper. A warning and never a refusal:
+ * the same file name and day, or the same type and day with one amount, or one
+ * name from one business. Two certificates of one day are told apart by name.
+ */
+export function looksTheSame(a: HouseDocument, b: HouseDocument): boolean {
+  if (a.dated !== b.dated) return false;
+  const files = (d: HouseDocument) => d.documentPaths.map((path) => code(documentName(path).replace(/\.pdf$/i, '')))
+    // *invoice.pdf* and *scan1.pdf* are what every shop calls them.
+    .filter((name) => name.length >= 8);
+  if (files(a).some((name) => files(b).includes(name))) return true;
+  if (!a.dated || a.kind !== b.kind) return false;
+  if (a.amount !== null && b.amount !== null) return a.amount === b.amount;
+  return code(a.name) === code(b.name) && businessKey(a.fromName ?? '') === businessKey(b.fromName ?? '');
 }
 
 // ---------------------------------------------------------------- the list

@@ -2416,6 +2416,19 @@ export interface HouseDocument {
   /** The rooms it is about, in the place's own order. */
   rooms: { id: string; name: string }[];
   createdAt: string;
+  /** How far an emailed paper has got. Null on one added by hand, or emailed before this was kept. */
+  emailedState: 'reading' | 'read' | 'unread' | null;
+  /** What its reading thought it was about, for somebody to check. */
+  suggested: SuggestedFor;
+}
+
+export interface SuggestedFor {
+  models: string[];
+  serials: string[];
+  item: string | null;
+  wholeHouse: boolean;
+  /** Room names, as this home spelled them when it was read. */
+  rooms: string[];
 }
 
 // ---------------------------------------------------------------- navigation

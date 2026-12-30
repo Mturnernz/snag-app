@@ -28,7 +28,7 @@ end $$;
 
 do $$
 declare
-  v_ann uuid; v_ben uuid; v_house uuid; v_place uuid; v_token text; v_next text; v_row record; v_id uuid; v_doc home.documents;
+  v_ann uuid; v_ben uuid; v_house uuid; v_place uuid; v_token text; v_next text; v_row record; v_id uuid; v_other uuid; v_room uuid; v_doc home.documents;
 begin
   v_ben := pg_temp.make_login('Ben');
   perform home.create_household('Other', 'Other');
@@ -51,7 +51,7 @@ begin
 
   -- The address is not enough: the sender has to be on the home.
   select * into v_row from home.document_inbox_for(upper(v_token), 'ANN@example.invalid');
-  if v_row.property_id <> v_place or v_row.household_id <> v_house or v_row.sender_id <> v_ann or v_row.room_today <> 50 then
+  if v_row.property_id <> v_place or v_row.household_id <> v_house or v_row.sender_id <> v_ann or v_row.room_today <> 150 then
     raise exception 'Ann forwards to her own home: %', v_row;
   end if;
   select * into v_row from home.document_inbox_for(v_token, 'ben@example.invalid');
@@ -73,6 +73,58 @@ begin
     raise exception 'A second part is its own document';
   end if;
 
+  -- Filed first, read after, and only onto a row nobody has touched.
+  if v_doc.emailed_state is not null then raise exception 'The older function says nothing of reading'; end if;
+  v_id := home.file_emailed_document(v_place, v_ann, 'read', 0, 'scan', p_document_paths => array[v_house || '/docs/2-2-scan.pdf'], p_state => 'reading');
+  perform home.finish_emailed_document(v_id, true, 'Tap warranty', 'warranty', 'Shop', '2026-01-02', null, '2030-01-02', '{"rooms":["Kitchen"]}');
+  select * into v_doc from home.documents where id = v_id;
+  if v_doc.name <> 'Tap warranty' or v_doc.emailed_state <> 'read' or v_doc.suggested ->> 'rooms' is null then
+    raise exception 'The reading lands: %', v_doc;
+  end if;
+  perform home.finish_emailed_document(v_id, true, 'Twice');
+  if (select name from home.documents where id = v_id) <> 'Tap warranty' then raise exception 'A reading lands once'; end if;
+
+  v_other := home.file_emailed_document(v_place, v_ann, 'read', 1, 'scan 2', p_notes => 'x', p_state => 'reading');
+  update home.documents set name = 'Named by Ann', updated_at = now() + interval '1 second' where id = v_other;
+  perform home.finish_emailed_document(v_other, true, 'Named by a reader', p_suggested => '{"wholeHouse":true}');
+  select * into v_doc from home.documents where id = v_other;
+  if v_doc.name <> 'Named by Ann' or v_doc.emailed_state <> 'read' then raise exception 'Ann had answered: %', v_doc; end if;
+
+  -- Saved together: one already answered is passed over, one elsewhere is not hers.
+  perform pg_temp.act_as(v_ann);
+  select id into v_room from home.locations where property_id = v_place and name = 'Kitchen';
+  if home.sort_documents(v_place, jsonb_build_array(
+       jsonb_build_object('id', v_id, 'location_ids', jsonb_build_array(v_room)),
+       jsonb_build_object('id', v_other, 'whole_house', true),
+       jsonb_build_object('id', gen_random_uuid(), 'whole_house', true))) <> 2 then
+    raise exception 'Two were waiting';
+  end if;
+  if home.sort_documents(v_place, jsonb_build_array(jsonb_build_object('id', v_id, 'whole_house', true))) <> 0
+     or (select whole_house from home.documents where id = v_id) then
+    raise exception 'An answer is not written over';
+  end if;
+  delete from home.documents where id in (v_id, v_other);
+
+  if exists (select 1 from home.document_inbox_missed(v_place)) then raise exception 'Nothing was missed'; end if;
+  perform home.note_missed_documents(v_place, 3, 1);
+  perform home.note_missed_documents(v_place, 2, 0);
+  select * into v_row from home.document_inbox_missed(v_place);
+  if v_row.over_limit <> 5 or v_row.too_big <> 1 then raise exception 'They add up over a day: %', v_row; end if;
+
+  perform pg_temp.act_as(v_ben);
+  begin
+    perform home.sort_documents(v_place, '[]');
+    raise exception 'Ben sorted Ann''s papers';
+  exception when others then
+    if sqlerrm like 'Ben sorted%' then raise; end if;
+  end;
+  begin
+    perform home.document_inbox_missed(v_place);
+    raise exception 'Ben saw what was missed';
+  exception when others then
+    if sqlerrm like 'Ben saw%' then raise; end if;
+  end;
+
   begin
     perform home.file_emailed_document(v_place, v_ben, 'mail-2', 0, 'No', p_notes => 'x');
     raise exception 'Ben filed one';
@@ -86,11 +138,11 @@ begin
     if sqlerrm not like '%not in this household%' then raise; end if;
   end;
 
-  for i in 1 .. 48 loop
+  for i in 1 .. 148 loop
     perform home.file_emailed_document(v_place, v_ann, 'many', i, 'One of many', p_notes => 'x');
   end loop;
-  if home.file_emailed_document(v_place, v_ann, 'many', 99, 'Too many', p_notes => 'x') is not null then
-    raise exception 'Fifty a day is the most';
+  if home.file_emailed_document(v_place, v_ann, 'many', 999, 'Too many', p_notes => 'x') is not null then
+    raise exception 'A hundred and fifty a day is the most';
   end if;
   if (select room_today from home.document_inbox_for(v_token, 'ann@example.invalid')) <> 0 then
     raise exception 'And it says so before any paper is read';
@@ -108,7 +160,11 @@ do $$
 begin
   if has_table_privilege('authenticated', 'home.document_inboxes', 'select')
      or has_function_privilege('authenticated', 'home.document_inbox_for(text, text)', 'execute')
-     or has_function_privilege('authenticated', 'home.file_emailed_document(uuid, uuid, text, integer, text, text, text, date, numeric, date, text, text[], text[])', 'execute')
+     or has_function_privilege('authenticated', 'home.file_emailed_document(uuid, uuid, text, integer, text, text, text, date, numeric, date, text, text[], text[], text)', 'execute')
+     or has_function_privilege('authenticated', 'home.finish_emailed_document(uuid, boolean, text, text, text, date, numeric, date, jsonb)', 'execute')
+     or has_function_privilege('authenticated', 'home.note_missed_documents(uuid, integer, integer)', 'execute')
+     or has_function_privilege('anon', 'home.sort_documents(uuid, jsonb)', 'execute')
+     or has_function_privilege('anon', 'home.document_inbox_missed(uuid)', 'execute')
      or has_function_privilege('anon', 'home.document_inbox_token(uuid)', 'execute')
      or has_function_privilege('anon', 'home.rotate_document_inbox(uuid)', 'execute') then
     raise exception 'Only the function side may read addresses or file';

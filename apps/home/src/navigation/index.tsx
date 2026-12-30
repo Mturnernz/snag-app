@@ -11,8 +11,10 @@ import HouseholdScreen from '@snag/app-core/screens/HouseholdScreen';
 import { useVehicles, VehiclesProvider } from '../hooks/useVehicles';
 import ShutOffsSheet from '../components/ShutOffsSheet';
 import { MainTabParamList, RootStackParamList } from '../types';
+import CheckPapersScreen from '../screens/CheckPapersScreen';
 import DocumentDetailScreen from '../screens/DocumentDetailScreen';
 import DocumentsScreen from '../screens/DocumentsScreen';
+import FindPapersScreen from '../screens/FindPapersScreen';
 import FinishScreen from '../screens/FinishScreen';
 import FinishesScreen from '../screens/FinishesScreen';
 import HouseRoomScreen from '../screens/HouseRoomScreen';
@@ -84,6 +86,8 @@ export default function RootNavigator() {
           component={DocumentDetailScreen}
           options={{ presentation: 'transparentModal', animation: 'fade' }}
         />
+        <Stack.Screen name="FindPapers" component={FindPapersScreen} />
+        <Stack.Screen name="CheckPapers" component={CheckPapersScreen} />
         <Stack.Screen name="ShutOff" component={ShutOffScreen} />
         <Stack.Screen name="Upkeep" component={UpkeepScreen} />
         <Stack.Screen name="UpkeepDetail" component={UpkeepDetailScreen} />

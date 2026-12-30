@@ -111,7 +111,7 @@ export function bytesToBase64(bytes: Uint8Array): string {
 // ------------------------------------------------------------ attachments
 
 export interface AttachmentMeta {
-  id: string;
+  id?: string;
   filename: string | null;
   content_type: string | null;
   content_disposition?: string | null;
@@ -120,7 +120,7 @@ export interface AttachmentMeta {
 
 export const MAX_ATTACHMENTS = 10;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-const KEEP = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+export const PAPER_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
 /**
  * The attachments that could be the bill.
@@ -134,9 +134,9 @@ const KEEP = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'
  * somebody means to send is attached, not pasted into the words. PDFs come
  * first, since that is nearly always where the figures are.
  */
-export function billAttachments(list: AttachmentMeta[]): AttachmentMeta[] {
+export function billAttachments<T extends AttachmentMeta>(list: T[], most = MAX_ATTACHMENTS): T[] {
   const kept = list
-    .filter((a) => KEEP.has((a.content_type ?? '').toLowerCase()))
+    .filter((a) => PAPER_TYPES.has((a.content_type ?? '').toLowerCase()))
     .filter((a) => (a.size ?? 0) <= MAX_ATTACHMENT_BYTES);
   const hasPdf = kept.some((a) => (a.content_type ?? '').toLowerCase() === 'application/pdf');
   return kept
@@ -146,7 +146,7 @@ export function billAttachments(list: AttachmentMeta[]): AttachmentMeta[] {
       && (hasPdf || (a.size ?? 0) < 50 * 1024)
     ))
     .sort((a, b) => Number(b.content_type === 'application/pdf') - Number(a.content_type === 'application/pdf'))
-    .slice(0, MAX_ATTACHMENTS);
+    .slice(0, most);
 }
 
 /** Where a kept attachment is stored — the app's own two layouts, so its screens need nothing new. */

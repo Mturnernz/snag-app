@@ -34,8 +34,9 @@
 //
 // **A home has an address of its own too**, on the same domain
 // (`home.document_inbox_token`). A token no project has is looked up there, and
-// what was attached is saved as documents under *To sort* in Snag Home, each
-// read on its own by `read-document`'s reader. The sender rule is the same.
+// what was attached is saved as documents to check in Snag Home, each read on
+// its own by `read-document`'s reader, the papers inside attached emails
+// (`mime.ts`) included. The sender rule is the same.
 //
 // Secrets: RESEND_INBOUND_API_KEY (a full-access Resend key — reading received
 // mail needs one),
@@ -44,12 +45,14 @@
 // SUPABASE_SERVICE_ROLE_KEY are the platform's own.
 // Deploy: `supabase functions deploy inbound-bill --no-verify-jwt`.
 
+import { Buffer } from 'node:buffer';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
-  billAttachments, bytesToBase64, cardFromEmail, cardsFromReadings, emailAddress, inboxToken, nothingPapers,
-  storedPath, stripHtml, verifyWebhook, type AttachmentMeta, type PaperCard, type StoredPaper,
+  billAttachments, bytesToBase64, cardFromEmail, cardsFromReadings, emailAddress, inboxToken, MAX_ATTACHMENT_BYTES,
+  nothingPapers, PAPER_TYPES, storedPath, stripHtml, verifyWebhook, type AttachmentMeta, type PaperCard, type StoredPaper,
 } from './bill.ts';
-import { emailedDocument } from './documents.ts';
+import { emailedDocument, papersIn, suggestedFor, type EmailedPaper } from './documents.ts';
+import { isEmailFile, openEmailBytes, type OpenedEmail } from './mime.ts';
 import { readPapers, type PaperFile } from './read.ts';
 import { askDocument } from '../read-document/ask.ts';
 import { documentRequest } from '../read-document/document.ts';
@@ -61,6 +64,12 @@ const RESEND_API = 'https://api.resend.com';
 // with room for the busy-model fallback — inside the platform's limit on
 // background work after the webhook has been answered.
 const MODEL_BUDGET_MS = 90_000;
+// A home may be sent sixty papers at once. The platform stops the work at 150s,
+// so no reading starts that could not finish; what is left unread says so.
+const DOCUMENTS_BUDGET_MS = 125_000;
+const MIN_READ_MS = 10_000;
+const STORE_TOGETHER = 5;
+const READ_TOGETHER = 8;
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
 
@@ -233,11 +242,18 @@ async function openEmail(db: Json, emailId: string, householdId: string) {
       name: meta.filename ?? (meta.content_type === 'application/pdf' ? 'a PDF' : 'a photo'),
     });
   }
-  return { email, stored, forModel, attached: metas.length };
+  return { email, stored, forModel };
 }
 
-/** An email to a home's own address: a document per attachment, waiting under *To sort*. */
+/**
+ * An email to a home's own address: a document per paper, waiting to be checked.
+ *
+ * It may hold other emails (*Forward as attachment*), each with papers of its
+ * own. **Every paper is filed before any is read**: reading sixty takes
+ * minutes, and being stopped half way must cost readings, never papers.
+ */
 async function fileDocuments(db: Json, data: Json, emailId: string, token: string, sender: string): Promise<void> {
+  const deadline = Date.now() + DOCUMENTS_BUDGET_MS;
   const { data: rows, error: inboxError } = await db.rpc('document_inbox_for', { p_token: token, p_from: sender });
   if (inboxError) throw inboxError;
   const inbox = Array.isArray(rows) ? rows[0] : null;
@@ -245,55 +261,146 @@ async function fileDocuments(db: Json, data: Json, emailId: string, token: strin
     console.warn(`inbound-bill: ${emailId} — ${inbox ? `sender is not on home ${inbox.property_id}` : 'no project or home has that address'}`);
     return;
   }
-  if (inbox.room_today < 1) {
-    console.warn(`inbound-bill: ${emailId} — home ${inbox.property_id} has had today's documents`);
-    return;
+
+  const { papers: found, tooBig } = papersIn(await openWhole(emailId, data));
+  const papers = found.slice(0, inbox.room_today);
+  const over = found.length - papers.length;
+  if (over > 0 || tooBig > 0) {
+    console.warn(`inbound-bill: ${emailId} — ${over} over the day's limit, ${tooBig} too big`);
+    const { error } = await db.rpc('note_missed_documents', {
+      p_property_id: inbox.property_id, p_limit: over, p_size: tooBig,
+    });
+    if (error) console.error(`inbound-bill: ${emailId} — could not note them:`, error.message);
   }
 
-  const { email, stored, forModel, attached } = await openEmail(db, emailId, inbox.household_id);
-  const words = wordsOf(email, data);
-  const text = [words.subject && `Subject: ${words.subject}`, words.text].filter(Boolean).join('\n').slice(0, 8000);
-  const key = Deno.env.get('GEMINI_API_KEY');
-  const read = async (pages: PaperFile[]) => {
-    if (!key) return null;
-    const answer = await askDocument(key, documentRequest(pages, text), {
-      budgetMs: MODEL_BUDGET_MS,
-      models: modelsToTry(Deno.env.get('GEMINI_MODEL'), Deno.env.get('GEMINI_FALLBACK_MODEL')),
-      log: `inbound-bill: ${emailId}`,
+  const filed: { id: string; paper: EmailedPaper }[] = [];
+  await inTurn(papers.entries(), STORE_TOGETHER, async ([part, paper]) => {
+    const { file } = paper;
+    let path: string | null = null;
+    if (file) {
+      path = storedPath(inbox.household_id, file, `${Date.now()}-${part}${Math.round(Math.random() * 1e5)}`);
+      const { error: uploadError } = await db.storage.from(BUCKET).upload(path, file.bytes, {
+        contentType: file.content_type, upsert: false,
+      });
+      if (uploadError) {
+        console.warn(`inbound-bill: ${emailId} part ${part} — could not store it:`, uploadError.message);
+        return;
+      }
+    }
+    const plain = emailedDocument(null, {
+      fileName: file?.filename ?? null, subject: paper.subject, text: paper.text, attached: !!file,
     });
-    return answer.ok ? answer.reading : null;
-  };
-
-  // Attachments that could not be fetched are not an email of nothing but words.
-  const files: (StoredPaper | null)[] = stored.length > 0 ? stored : attached > 0 ? [] : [null];
-  const saved = await Promise.all(files.map(async (file, part) => {
-    const paper = file ? forModel[part] : null;
-    const document = emailedDocument(await read(paper ? [paper] : []), {
-      fileName: paper?.name ?? null, subject: words.subject, text: words.text, attached: !!file,
-    });
-    // Nothing attached and nothing said.
-    if (!file && !document.notes) return false;
+    const isPdf = file?.content_type === 'application/pdf';
     const { data: id, error } = await db.rpc('file_emailed_document', {
       p_property_id: inbox.property_id,
       p_sender_id: inbox.sender_id,
       p_source_ref: emailId,
       p_source_part: part,
-      p_name: document.name,
-      p_kind: document.kind,
-      p_from_name: document.fromName,
-      p_dated: document.dated,
-      p_amount: document.amount,
-      p_ends_on: document.endsOn,
-      p_notes: document.notes,
-      p_photo_paths: file && !file.isPdf ? [file.path] : [],
-      p_document_paths: file?.isPdf ? [file.path] : [],
+      p_name: plain.name,
+      p_notes: plain.notes,
+      p_photo_paths: path && !isPdf ? [path] : [],
+      p_document_paths: path && isPdf ? [path] : [],
+      p_state: 'reading',
     });
     if (error) console.error(`inbound-bill: ${emailId} part ${part} — not saved:`, error.message);
+    if (id) filed.push({ id, paper });
     // Sent twice, or over the day's limit: nothing points at the file just stored.
-    if (!id && file) await db.storage.from(BUCKET).remove([file.path]);
-    return !!id;
+    else if (path) await db.storage.from(BUCKET).remove([path]);
+  });
+
+  const key = Deno.env.get('GEMINI_API_KEY');
+  const models = modelsToTry(Deno.env.get('GEMINI_MODEL'), Deno.env.get('GEMINI_FALLBACK_MODEL'));
+  let read = 0;
+  await inTurn(filed, READ_TOGETHER, async ({ id, paper }) => {
+    const { file } = paper;
+    const left = deadline - Date.now();
+    const text = [paper.subject && `Subject: ${paper.subject}`, paper.text].filter(Boolean).join('\n').slice(0, 8000);
+    const answer = key && left > MIN_READ_MS
+      ? await askDocument(key, documentRequest(
+        file ? [{ mimeType: file.content_type, base64: Buffer.from(file.bytes).toString('base64') }] : [], text, inbox.rooms ?? [],
+      ), { budgetMs: Math.min(left, MODEL_BUDGET_MS), models, log: `inbound-bill: ${emailId}` })
+      : null;
+    const reading = answer?.ok ? answer.reading : null;
+    const legible = !!reading && (reading as { legible?: unknown }).legible !== false;
+    const said = emailedDocument(reading, {
+      fileName: file?.filename ?? null, subject: paper.subject, text: paper.text, attached: !!file,
+    });
+    const { error } = await db.rpc('finish_emailed_document', {
+      p_document_id: id,
+      p_read: legible,
+      p_name: said.name,
+      p_kind: said.kind,
+      p_from_name: said.fromName,
+      p_dated: said.dated,
+      p_amount: said.amount,
+      p_ends_on: said.endsOn,
+      p_suggested: legible ? suggestedFor(reading, inbox.rooms ?? []) : {},
+    });
+    if (error) console.error(`inbound-bill: ${emailId} — reading not kept:`, error.message);
+    else if (legible) read += 1;
+  });
+  console.log(`inbound-bill: ${emailId} — ${filed.length} document(s) on home ${inbox.property_id}, ${read} read`);
+}
+
+/** A few at a time: each holds a whole paper, and this has 256 MB for all of them. */
+async function inTurn<T>(all: Iterable<T>, together: number, work: (one: T) => Promise<void>): Promise<void> {
+  const queue = [...all];
+  await Promise.all(Array.from({ length: Math.min(together, queue.length) }, async () => {
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+      await work(next).catch((err) => console.error('inbound-bill: one paper failed —', err));
+    }
   }));
-  console.log(`inbound-bill: ${emailId} — ${saved.filter(Boolean).length} document(s) on home ${inbox.property_id}`);
+}
+
+/** The email with everything on it opened, the emails attached to it included. */
+async function openWhole(emailId: string, data: Json): Promise<OpenedEmail> {
+  const apiKey = Deno.env.get('RESEND_INBOUND_API_KEY');
+  if (!apiKey) throw new Error('RESEND_INBOUND_API_KEY is not set');
+  const email = await resend(apiKey, `/emails/receiving/${emailId}`);
+  const metas: Json[] = [];
+  for (let after = ''; ;) {
+    const page = await resend(apiKey, `/emails/receiving/${emailId}/attachments?limit=100${after}`);
+    const got: Json[] = Array.isArray(page?.data) ? page.data : [];
+    metas.push(...got);
+    if (!page?.has_more || got.length === 0) break;
+    after = `&after=${got[got.length - 1].id}`;
+  }
+
+  const words = wordsOf(email, data);
+  const opened: OpenedEmail = { ...words, html: null, files: [], emails: [] };
+  let unopened = metas.length === 0;
+  for (const meta of metas) {
+    const type = (meta.content_type ?? '').toLowerCase().split(';')[0].trim();
+    const nested = isEmailFile({ filename: meta.filename ?? null, content_type: type });
+    // Counted, never fetched.
+    const skip = !nested && (!PAPER_TYPES.has(type) || (meta.size ?? 0) > MAX_ATTACHMENT_BYTES);
+    let bytes = new Uint8Array();
+    if (!skip) {
+      const got = meta.download_url ? await fetch(meta.download_url) : null;
+      if (!got?.ok) {
+        console.warn(`inbound-bill: ${emailId} — attachment ${meta.id} answered ${got?.status ?? 'no address'}`);
+        unopened = true;
+        continue;
+      }
+      bytes = new Uint8Array(await got.arrayBuffer());
+    }
+    if (nested) opened.emails.push(openEmailBytes(bytes));
+    else {
+      opened.files.push({
+        filename: meta.filename ?? null, content_type: type, content_disposition: meta.content_disposition ?? null,
+        size: skip ? meta.size ?? 0 : bytes.length, bytes,
+      });
+    }
+  }
+  // Attached emails the list leaves out are still in the email as it arrived.
+  if (unopened && opened.emails.length === 0 && email?.raw?.download_url) {
+    const got = await fetch(email.raw.download_url);
+    if (got.ok) {
+      const whole = openEmailBytes(new Uint8Array(await got.arrayBuffer()));
+      if (whole.files.length + whole.emails.length > 0) return { ...whole, ...words, html: null };
+    }
+  }
+  return opened;
 }
 
 async function resend(apiKey: string, path: string): Promise<Json> {

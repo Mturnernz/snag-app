@@ -1,7 +1,10 @@
 // What an emailed document is saved as, with no Deno and no network, so jest
 // can hold it. `index.ts` stores the files and asks the reader.
 
+import { Buffer } from 'node:buffer';
 import { DOCUMENT_KINDS } from '../read-document/document.ts';
+import { billAttachments, MAX_ATTACHMENT_BYTES, PAPER_TYPES, stripHtml } from './bill.ts';
+import type { EmailFile, OpenedEmail } from './mime.ts';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const NOTES_MOST = 4000;
@@ -57,4 +60,62 @@ export function emailedDocument(raw: unknown, email: {
     endsOn: endsOn && dated && endsOn < dated ? null : endsOn,
     notes: email.attached ? null : words((email.text ?? '').trim().slice(0, NOTES_MOST), NOTES_MOST),
   };
+}
+
+/** What a reading thought a paper was about. The app matches it and a person saves it; nothing here is an answer. */
+export function suggestedFor(raw: unknown, rooms: string[]) {
+  const row = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const list = (value: unknown) => (Array.isArray(value) ? value : [])
+    .map((one) => words(one, 60)).filter((one): one is string => one !== null).slice(0, 20);
+  const said = list(row.rooms).map((name) => name.toLowerCase());
+  return {
+    models: list(row.models),
+    serials: list(row.serials),
+    item: words(row.item, 60),
+    wholeHouse: row.wholeHouse === true,
+    // Only a room this home has, in the home's own spelling.
+    rooms: rooms.filter((name) => said.includes(name.toLowerCase())),
+  };
+}
+
+/** A paper from an emailed home: a file, or the words of an email that had none. */
+export interface EmailedPaper {
+  file: EmailFile | null;
+  from: string | null;
+  subject: string | null;
+  text: string | null;
+}
+
+/**
+ * Every paper in an email and in the emails attached to it, in order.
+ *
+ * Each email's own files are judged beside each other, so the logo in one
+ * person's signature is dropped whatever came with the others. An attached
+ * email with no paper on it is kept as its words, because somebody chose it.
+ * A thread sent as five emails carries one PDF five times: the same bytes are
+ * one paper. `tooBig` counts what is over the size a home can keep.
+ */
+export function papersIn(email: OpenedEmail, outermost = true): { papers: EmailedPaper[]; tooBig: number } {
+  const text = email.text?.trim() || stripHtml(email.html) || null;
+  const said = { from: email.from, subject: email.subject, text };
+  const papers: EmailedPaper[] = billAttachments(email.files, Infinity).map((file) => ({ file, ...said }));
+  let tooBig = email.files.filter((file) => PAPER_TYPES.has(file.content_type) && file.size > MAX_ATTACHMENT_BYTES).length;
+  for (const inner of email.emails) {
+    const inside = papersIn(inner, false);
+    papers.push(...inside.papers);
+    tooBig += inside.tooBig;
+  }
+  if (papers.length === 0 && tooBig === 0 && text && (!outermost || email.files.length === 0)) {
+    papers.push({ file: null, ...said });
+  }
+  if (!outermost) return { papers, tooBig };
+  const kept: EmailedPaper[] = [];
+  for (const paper of papers) {
+    if (!paper.file || !kept.some((one) => one.file && sameBytes(one.file.bytes, paper.file!.bytes))) kept.push(paper);
+  }
+  return { papers: kept, tooBig };
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && Buffer.compare(a, b) === 0;
 }

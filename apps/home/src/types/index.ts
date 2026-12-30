@@ -17,6 +17,9 @@ export type RootStackParamList = {
   UpkeepDetail: { snagId: string };
   /** `sort` opens it on *What is it for?*. */
   DocumentDetail: { documentId: string; sort?: boolean };
+  /** Searches for the papers already in somebody's email, and the ones that have come. */
+  FindPapers: undefined;
+  CheckPapers: undefined;
   ShutOff: { thingId: string };
   /** Service dates: a list, and the same by month. */
   Upkeep: undefined;

@@ -3,7 +3,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { isToSort, looseFiles, searchDocuments, searchLooseFiles, type LooseFile } from '@snag/supabase-queries';
+import { isToCheck, isToSort, looseFiles, searchDocuments, searchLooseFiles, type LooseFile } from '@snag/supabase-queries';
 import EmptyState from '@snag/app-core/components/EmptyState';
 import Icon from '@snag/app-core/components/Icon';
 import Sheet from '@snag/app-core/components/Sheet';
@@ -69,7 +69,9 @@ export default function DocumentsScreen() {
   // The last document of a kind may have gone while it was the filter.
   const only = kind && kinds.includes(kind) ? kind : null;
   const found = searchDocuments(all, query);
-  const toSort = found.filter(isToSort);
+  // Emailed papers are checked together on a page of their own, so they are one row here. A search still finds each.
+  const toCheck = vehicle || query.trim() ? 0 : found.filter(isToCheck).length;
+  const toSort = found.filter((d) => isToSort(d) && (toCheck === 0 || !isToCheck(d)));
   const sorted = found.filter((d) => !isToSort(d) && (!only || d.kind === only));
   const loose = looseFiles(vehicle ? partsOf(vehicle, things) : itemsOf(things));
   const looseFound = only ? [] : searchLooseFiles(loose, query);
@@ -128,6 +130,14 @@ export default function DocumentsScreen() {
         ) : null}
         {searching ? null : (
           <View style={styles.details}>
+            {vehicle || !documentEmailEnabled() ? null : (
+              <RecordRow
+                picture={iconPicture('search')}
+                title="Find my house papers"
+                detail="Bring in what is already in your email"
+                onPress={() => navigation.navigate('FindPapers')}
+              />
+            )}
             {vehicle ? null : (
               <>
                 <RecordRow
@@ -190,8 +200,16 @@ export default function DocumentsScreen() {
           </View>
         ) : (
           <>
-            {toSort.length > 0 ? (
+            {toSort.length + toCheck > 0 ? (
               <Section title="To sort" first={searching}>
+                {toCheck > 0 ? (
+                  <RecordRow
+                    picture={iconPicture('mail')}
+                    title="Check your papers"
+                    detail={`${toCheck} from your email`}
+                    onPress={() => navigation.navigate('CheckPapers')}
+                  />
+                ) : null}
                 {toSort.map((d) => (
                   <DocumentRecordRow
                     key={d.id}
@@ -228,7 +246,7 @@ export default function DocumentsScreen() {
                 ))}
               </Section>
             ) : null}
-            {toSort.length + sorted.length + looseFound.length === 0 ? (
+            {toCheck + toSort.length + sorted.length + looseFound.length === 0 ? (
               <Text style={styles.words}>Nothing found for “{query.trim()}”.</Text>
             ) : null}
           </>

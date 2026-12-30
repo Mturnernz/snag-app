@@ -655,6 +655,9 @@ export const updateDocument = (documentId: string, details: queries.SavedDetails
   queries.updateDocument(supabase, documentId, details);
 export const setDocumentFor = (documentId: string, wholeHouse: boolean, thingIds: string[], locationIds: string[]) =>
   queries.setDocumentFor(supabase, documentId, wholeHouse, thingIds, locationIds);
+export const sortDocuments = (propertyId: string, rows: Parameters<typeof queries.sortDocuments>[2]) =>
+  queries.sortDocuments(supabase, propertyId, rows);
+export const getMissedDocuments = (propertyId: string) => queries.getMissedDocuments(supabase, propertyId);
 export const deleteDocument = (documentId: string) => queries.deleteDocument(supabase, documentId);
 export const getDocumentInboxAddress = (propertyId: string) => queries.getDocumentInboxAddress(supabase, propertyId);
 export const rotateDocumentInbox = (propertyId: string) => queries.rotateDocumentInbox(supabase, propertyId);

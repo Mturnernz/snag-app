@@ -170,10 +170,32 @@ about it, linked or not. `lib/vehicles.ts` is what one is.
 
 A home has an address too (`home.document_inboxes`, `20261230090000`), on the domain bills use.
 `inbound-bill` looks a token no project has up there. The sender must be on that home; each attachment is
-read alone and saved under *To sort*; an email with nothing attached is kept as its words; fifty a
-household a day, checked before anything is read. **On since 29 December 2026** (`EXPO_PUBLIC_DOCUMENT_EMAIL`,
+read alone and waits to be checked; an email with nothing attached is kept as its words; a hundred and
+fifty a household in 24 hours (the owner's decision; it was fifty), checked before anything is read. **On since 29 December 2026** (`EXPO_PUBLIC_DOCUMENT_EMAIL`,
 set in `apps/home/netlify.toml`): the migration is applied and `inbound-bill` deployed. `documents_by_email.sql` replays
 it. `read-document/ask.ts` is the one loop that asks the models about a document.
+
+#### Find my house papers
+
+A row on Documents, for bringing in what is already in somebody's email (`20270102090000`). Connecting Gmail itself was
+turned down: Google's policy refuses one-off exports, and it needs a yearly outside review.
+
+- **Snag never sees the inbox.** `FindPapersScreen` offers six searches (`lib/findPapers.ts`) and opens Gmail with one
+  already run. A phone gets the words to paste instead: its app takes no search from a link, and forwards one at a time.
+- **Gmail's *Forward as attachment* sends each email whole**, as a `.eml`. `inbound-bill/mime.ts` opens them, and
+  `papersIn` lists the papers: logos are judged by the email they are on, the same bytes twice are one paper, and an
+  attached email with no paper is kept as its words. If the attachment list leaves the emails out, the raw email is read.
+- **Every paper is filed before any is read** (`documents.emailed_state`: `reading`, `read`, `unread`), so being stopped
+  half way costs readings and never papers. A reading lands only on a row nobody has touched. Ten minutes on, one still
+  `reading` is treated as unread; *Read it again* uses `read-document`.
+- **What did not fit is said**, never dropped in silence (`document_inbox_missed`): over the day's 150, or over 10 MB.
+- **`documents.suggested` is what the reading thought it was about.** `papersToCheck` turns it into an item, else rooms,
+  else the whole house. Only a room the home has can be suggested.
+- **`CheckPapersScreen`**: the ones it matched are ticked and saved in one call (`sort_documents`, which passes over one
+  already answered). One it could not match has *Choose* and no tick. A copy (`looksTheSame`) starts unticked. Whatever is
+  left stays there and is one row under *To sort*. A paper's own sheet saves that paper, so leaving loses nothing.
+
+`emailedPapers.test.ts` pins the opening, the suggestions and the copies; `CheckPapersScreen.test.tsx` both pages.
 
 ### Which app a job belongs to
 

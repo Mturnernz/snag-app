@@ -138,6 +138,23 @@ it('offers the email address only once it is switched on', async () => {
   } finally { delete process.env.EXPO_PUBLIC_DOCUMENT_EMAIL; }
 });
 
+it('gathers emailed papers into one row, and still finds each in a search', async () => {
+  const papers = [
+    document({ id: 'a', name: 'Emailed one', emailedState: 'read' }), document({ id: 'b', name: 'Emailed two', emailedState: 'reading' }),
+    document({ id: 'c', name: 'Added by hand' }), ...Array.from({ length: 9 }, (_, i) => document({ id: `d${i}`, wholeHouse: true })),
+  ];
+  const r = await open(papers);
+  r.getByText('2 from your email');
+  await act(() => by(r, 'Check your papers').props.onPress());
+  expect(mock_nav.navigate).toHaveBeenCalledWith('CheckPapers');
+  expect(by(r, 'Emailed one')).toBeUndefined();
+  expect(by(r, 'Added by hand')).toBeTruthy();
+  await act(() => by(r, 'Search documents').props.onChangeText('emailed'));
+  expect(by(r, 'Emailed one')).toBeTruthy();
+  // The way in to more waits for the address to be switched on.
+  expect(by(r, 'Find my house papers')).toBeUndefined();
+});
+
 describe('the rows about the whole house', () => {
   it('open Whole house, finishes, service dates, sharing and the account', async () => {
     const r = await open([], [item({ kind: 'tile' })]);

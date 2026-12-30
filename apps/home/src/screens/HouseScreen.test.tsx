@@ -534,12 +534,12 @@ describe('the list in place of the cards', () => {
     (found, word) => [...found, all.indexOf(word, (found[found.length - 1] ?? -1) + 1)], [],
   );
 
-  it('names each room, then its appliances, then its fixtures and finishes', async () => {
+  it('names each room, then its appliances, its finishes and its fittings, each apart', async () => {
     const r = await open();
-    expect(texts(r)).not.toContain('Fixtures and finishes');
+    expect(texts(r)).not.toContain('Finishes');
     await press(r, 'Show as a list');
     await turned();
-    const at = after(texts(r), 'Laundry', 'Appliances', 'Washing machine', 'Fixtures and finishes', 'Mixer', 'Floor tile',
+    const at = after(texts(r), 'Laundry', 'Appliances', 'Washing machine', 'Finishes', 'Floor tile', 'Fittings', 'Mixer',
       'Consumables', 'Washing powder', 'Deck', 'Barbecue');
     expect(at).not.toContain(-1);
     // The cards have gone, and the way back is where the way here was.
@@ -566,7 +566,7 @@ describe('the list in place of the cards', () => {
     await turned();
     const again = await open();
     expect(pressable(again, 'Show as cards')).toBeDefined();
-    expect(texts(again)).toContain('Fixtures and finishes');
+    expect(texts(again)).toContain('Finishes');
   });
 
   it('is not offered over a search, or with no room to list', async () => {

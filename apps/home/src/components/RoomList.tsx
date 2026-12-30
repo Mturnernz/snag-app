@@ -11,9 +11,11 @@ import type { Thing } from '../types';
 import PictureView from './PictureView';
 import { LinkButton } from './RecordParts';
 
+/** A room page's own headings, in its order (`RoomRecords`). */
 const SORTS: { title: string; kinds: Thing['kind'][] }[] = [
   { title: 'Appliances', kinds: ['appliance'] },
-  { title: 'Fixtures and finishes', kinds: ['fitting', 'finish', 'tile'] },
+  { title: 'Finishes', kinds: ['finish', 'tile'] },
+  { title: 'Fittings', kinds: ['fitting'] },
   { title: 'Consumables', kinds: ['consumable'] },
   { title: 'Other items', kinds: ['fabric', 'contact'] },
 ];
@@ -21,8 +23,8 @@ const SORTS: { title: string; kinds: Thing['kind'][] }[] = [
 export interface ListedRoom extends HouseRoom { key: string }
 
 /**
- * The rooms as words: each room, and under it its appliances and then its
- * fixtures and finishes. The same rooms in the same order as the cards.
+ * The rooms as words: each room, and under it its appliances, its finishes and
+ * its fittings, each under a heading of its own. The same rooms in the same order as the cards.
  *
  * **Every room is a direct child of the one outer view**, because the animation
  * between the two views unfolds them one at a time (`turnRooms.web.ts`).

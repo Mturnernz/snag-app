@@ -90,8 +90,9 @@ kept Bone & Glass and must not change by a pixel.
   seen goes where it usually would. No tile may move in the tree while one is held: a touch belongs to the
   element it began on.
 - **The rooms are cards or a list** (`useRecordsView`, the owner's decision), changed by a round button halfway down
-  the right side whose icon is the view it goes to. The list is each room, then *Appliances*, *Fixtures and finishes*,
-  *Consumables* and *Other items*. Remembered per device. **The room being looked at stays put both ways**, never the
+  the right side whose icon is the view it goes to. The list is each room, then the room page's
+  own headings: *Appliances*, *Finishes*, *Fittings*, *Consumables* and *Other items* (the owner's decision: fittings are
+  never merged with finishes). Remembered per device. **The room being looked at stays put both ways**, never the
   top of the page (`roomInView`, `scrollToRoom`); changing straight back returns to the same pixel. The change is
   *little boxes*, chosen from three: each picture turns over as a box and lands by its name. It is the browser's
   (`turnRooms.web.ts`), played on copies laid over the page; with reduced motion, or on a native build, the views

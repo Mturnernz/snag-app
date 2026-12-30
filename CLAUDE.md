@@ -219,6 +219,11 @@ so **Schedule left the tab bar** and opens from the calendar in Upkeep's header.
   calculations, a specification, a survey or a drain plan; a *Report* is what somebody found by looking, such as a
   building inspection. *Council* keeps consents, council inspections, code compliance certificates and LIMs, and
   *Certificate* keeps producer statements and records of work. `receipt` reads *Receipt or invoice*.
+- **A document opens as a card with an x, as a room does** (the owner's decision), and shows its PDF's first page, not
+  an icon. `pdfPreview.web.ts` draws it with pdf.js, because the CSP refuses an embedded PDF. The library and its worker
+  are copies in `apps/home/public/pdfjs`, fetched the first time a document is opened: Metro cannot bundle it, and the
+  CSP allows no CDN. `pdfPreview.test.ts` holds them to the installed version; update the package, the two copies and
+  the two names together. One that will not draw keeps the icon, as a native build does. Pressing it opens the PDF.
 - **Private to us** (`documents.private`) is about sharing, never about who sees it: everybody on the home still
   does. *Share records* leaves those out, by file and by name, with one row to include them. Nothing marks one
   private but a person, and sharing one document from its own page is not stopped.

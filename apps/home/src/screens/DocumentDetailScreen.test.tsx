@@ -153,3 +153,15 @@ describe('rooms', () => {
     expect(mock_for).toHaveBeenCalledWith('d1', false, ['oven'], []);
   });
 });
+
+it('is a card closed by an x, and says so when it has been deleted', async () => {
+  let r = await open(document({ things: [onOven] }));
+  expect(by(r, 'Back')).toHaveLength(0);
+  await press(r, 'Close');
+  expect(mock_nav.goBack).toHaveBeenCalledTimes(1);
+  cleanup();
+  r = await open(null);
+  r.getByText('This document has been deleted');
+  await press(r, 'Close');
+  expect(mock_nav.goBack).toHaveBeenCalledTimes(2);
+});

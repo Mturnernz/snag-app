@@ -78,7 +78,12 @@ export default function RootNavigator() {
         <Stack.Screen name="Finishes" component={FinishesScreen} />
         <Stack.Screen name="Finish" component={FinishScreen} />
         <Stack.Screen name="ThingDetail" component={ThingDetailScreen} />
-        <Stack.Screen name="DocumentDetail" component={DocumentDetailScreen} />
+        {/* So is a document. */}
+        <Stack.Screen
+          name="DocumentDetail"
+          component={DocumentDetailScreen}
+          options={{ presentation: 'transparentModal', animation: 'fade' }}
+        />
         <Stack.Screen name="ShutOff" component={ShutOffScreen} />
         <Stack.Screen name="Upkeep" component={UpkeepScreen} />
         <Stack.Screen name="UpkeepDetail" component={UpkeepDetailScreen} />

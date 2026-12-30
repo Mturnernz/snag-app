@@ -8,10 +8,9 @@ import {
 } from '@snag/supabase-queries';
 import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
 import EmptyState from '@snag/app-core/components/EmptyState';
-import { groupedStyles, PrimaryButton } from '@snag/app-core/components/Grouped';
+import { PrimaryButton } from '@snag/app-core/components/Grouped';
 import Icon from '@snag/app-core/components/Icon';
 import PhotoViewer from '@snag/app-core/components/PhotoViewer';
-import ScreenHeader from '@snag/app-core/components/ScreenHeader';
 import Sheet from '@snag/app-core/components/Sheet';
 import SignedImage from '@snag/app-core/components/SignedImage';
 import { Text } from '@snag/app-core/components/Text';
@@ -24,6 +23,7 @@ import {
 
 import { DocumentFields, DocumentForField } from '../components/DocumentFields';
 import { documentIcon } from '../components/DocumentRow';
+import PdfPaper from '../components/PdfPaper';
 import PicturePage from '../components/PicturePage';
 import { Foot, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
 import ShareDocumentSheet from '../components/ShareDocumentSheet';
@@ -35,7 +35,7 @@ import { itemPicture, roomPicture, subjectsOf } from '../lib/record';
 import { hasOwnPlace, isVehicle, vehicleLine } from '../lib/vehicles';
 import { DOCUMENT_KIND_LABELS, type HouseDocument, type Location, type RootStackParamList, type Thing } from '../types';
 
-/** One document: its pages, what it says, and what it is for. */
+/** One document: its pages, what it says, and what it is for. A card over the page it was opened from. */
 export default function DocumentDetailScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { documentId, sort } = useRoute<RouteProp<RootStackParamList, 'DocumentDetail'>>().params;
@@ -147,8 +147,7 @@ export default function DocumentDetailScreen() {
 
   if (!document) {
     return (
-      <View style={groupedStyles.screen}>
-        <ScreenHeader title="Document" />
+      <PicturePage modal picture={iconPicture('document')} title="Document">
         {state === 'loading' ? (
           <ActivityIndicator color={Colors.primary} style={styles.waiting} />
         ) : (
@@ -160,7 +159,7 @@ export default function DocumentDetailScreen() {
             onAction={state === 'failed' ? load : undefined}
           />
         )}
-      </View>
+      </PicturePage>
     );
   }
 
@@ -182,8 +181,9 @@ export default function DocumentDetailScreen() {
   const [cover, ...rest] = document.photoPaths;
 
   return (
-    <View style={groupedStyles.screen}>
+    <View style={styles.over}>
       <PicturePage
+        modal
         picture={iconPicture(documentIcon(document.kind))}
         hero={(
           <Pressable
@@ -196,10 +196,11 @@ export default function DocumentDetailScreen() {
           >
             {cover ? (
               <SignedImage uri={urls[cover]} style={styles.paper} resizeMode="cover" accessibilityLabel="Page 1" />
+            ) : document.documentPaths[0] ? (
+              <PdfPaper path={document.documentPaths[0]} icon={documentIcon(document.kind)} />
             ) : (
               <View style={[styles.paper, styles.sheet]}>
                 <Icon name={documentIcon(document.kind)} size={40} color={Colors.textPrimary} />
-                {files > 0 ? <Text style={styles.openWords}>Open the PDF</Text> : null}
               </View>
             )}
           </Pressable>
@@ -359,15 +360,16 @@ export default function DocumentDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  over: { flex: 1 },
   waiting: { marginTop: Spacing.xxxl },
-  hero: { height: 380, backgroundColor: '#DFE6E2', alignItems: 'center', justifyContent: 'flex-end' },
+  // Tall enough that the page starts under the x and the pencil.
+  hero: { height: 424, backgroundColor: '#DFE6E2', alignItems: 'center', justifyContent: 'flex-end' },
   heroNote: { height: 240 },
   paper: {
     width: 230, height: 316, marginBottom: 12, borderTopLeftRadius: 4, borderTopRightRadius: 4,
     backgroundColor: Colors.white,
   },
-  sheet: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  openWords: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  sheet: { flexShrink: 1, alignItems: 'center', justifyContent: 'center' },
   facts: { marginTop: 14 },
   fact: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, minHeight: 46, paddingVertical: 8,

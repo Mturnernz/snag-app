@@ -17,7 +17,7 @@ jest.mock('./AddThingSheet', () => ({ __esModule: true, default: () => null }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 const mock = {
   getThings: jest.fn(), getThingsByRole: jest.fn(), getSnags: jest.fn(), getDocuments: jest.fn(),
-  getFileUrls: jest.fn(), getLabelReadingsToCheck: jest.fn(), createThing: jest.fn(), updateThing: jest.fn(),
+  getFileUrls: jest.fn(), getFileUrl: jest.fn(async () => null), getLabelReadingsToCheck: jest.fn(), createThing: jest.fn(), updateThing: jest.fn(),
   createVehicle: jest.fn(), renameProperty: jest.fn(),
   createDocument: jest.fn(), createSnag: jest.fn(), setSnagStatus: jest.fn(), updateSnag: jest.fn(),
   deleteThing: jest.fn(), deleteSnag: jest.fn(), deleteStoredFiles: jest.fn(), createLocation: jest.fn(),

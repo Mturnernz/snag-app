@@ -56,6 +56,7 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   updateThing: (...a: unknown[]) => mock_updateThing(...a),
   deleteThing: (...a: unknown[]) => mock_deleteThing(...a),
   deleteStoredFiles: jest.fn(),
+  getFileUrl: async () => null,
   getFileUrls: (...a: unknown[]) => mock_getFileUrls(...a),
   createThing: (...a: unknown[]) => mock_createThing(...a),
   renameLocation: (...a: unknown[]) => mock_renameLocation(...a),

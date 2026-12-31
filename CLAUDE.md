@@ -139,6 +139,10 @@ The owner's decisions. **Where anything here disagrees about documents in Snag H
   newest first and undated last. There is no *To sort* section: one nobody has placed has *Sort* at the end of its row.
   Emailed papers waiting to be checked are still one row at the top. Files with no details yet have no date, so they
   come last.
+- **A row starts with the document's first page, not an icon** (the owner's decision), in every list that has a picture at
+  the start of a document's row (`PaperThumb`). Drawing one fetches the whole PDF, so a row is drawn only once it is on
+  screen, two at a time, and the small picture is kept on that device (`pdfThumb`, the Cache API) until somebody signs
+  out. The icon stays while it is drawn, for one that will not draw, for a note, and on a native build.
 - **What a document is for is a pill at the end of its row** (`documentTag`): the item before its room, *+1* for the
   rest, nothing for the whole house. It is part of the row's own tap, so a room or item is opened from the document.
 - **Whole house has no documents on it now**, only facts and items in no one room.

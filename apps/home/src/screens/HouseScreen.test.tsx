@@ -59,6 +59,7 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   getThings: (...a: unknown[]) => mock_getThings(...a),
   getSnags: (...a: unknown[]) => mock_getSnags(...a),
   getDocuments: (...a: unknown[]) => mock_getDocuments(...a),
+  getFileUrl: async () => null,
   getFileUrls: (...a: unknown[]) => mock_getFileUrls(...a),
   createSnag: jest.fn(),
   createThing: (...a: unknown[]) => mock_createThing(...a),

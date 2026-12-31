@@ -9,11 +9,20 @@ import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/t
 import { openFile } from '../lib/openFile';
 import { documentTag, papersOf } from '../lib/record';
 import { DOCUMENT_KIND_LABELS, type DocumentKind, type HouseDocument, type Thing } from '../types';
+import PaperThumb from './PaperThumb';
 import { iconPicture, OutlineButton, RecordRow } from './RecordParts';
 
 export const documentIcon = (kind: DocumentKind): IconName => (
   kind === 'receipt' ? 'receipt' : kind === 'note' ? 'edit' : 'document'
 );
+
+/** What stands at the start of a document's row: its first page, or an icon for a note with no pages. */
+export const documentPicture = (document: HouseDocument) => {
+  const [photo] = document.photoPaths;
+  const [pdf] = document.documentPaths;
+  const icon = documentIcon(document.kind);
+  return photo || pdf ? { lead: <PaperThumb photo={photo} pdf={pdf} icon={icon} /> } : { picture: iconPicture(icon) };
+};
 
 /** One document in a list. `hideFor` on the page of what it is for, which already says so. */
 export function DocumentRecordRow({ document, onPress, hideFor = false, accessory }: {
@@ -31,7 +40,7 @@ export function DocumentRecordRow({ document, onPress, hideFor = false, accessor
   ].filter(Boolean).join(', ');
   return (
     <RecordRow
-      picture={iconPicture(documentIcon(document.kind))}
+      {...documentPicture(document)}
       title={document.name}
       detail={detail}
       onPress={onPress}
@@ -53,7 +62,7 @@ export function ListedDocumentRow({ document, about, onPress, onSort }: {
     ? `${document.kind === 'insurance' ? 'renews' : 'until'} ${formatExactDate(document.endsOn)}` : null;
   return (
     <RecordRow
-      picture={iconPicture(documentIcon(document.kind))}
+      {...documentPicture(document)}
       title={document.name}
       detail={[DOCUMENT_KIND_LABELS[document.kind], formatExactDate(document.dated), ends].filter(Boolean).join(', ')}
       accessibilityLabel={tag ? `${document.name}, for ${describeDocumentFor(document)}` : document.name}
@@ -119,7 +128,7 @@ export function LooseFileRow({ path, thing, onOpen, onDetails, trailing }: {
   const name = documentName(path);
   return (
     <RecordRow
-      picture={iconPicture('document')}
+      lead={<PaperThumb pdf={path} icon="document" />}
       title={name}
       detail={thing ? thingHeadline(thing) : null}
       accessibilityLabel={`Open ${name}`}

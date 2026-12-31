@@ -56,9 +56,17 @@ export function forgetUrl(path: string): void {
   cache.delete(path);
 }
 
+const alsoClear = new Set<() => void>();
+
+/** Something else made from the files, such as a small picture of one, to forget at the same moment. */
+export function clearWithSignedUrls(clear: () => void): void {
+  alsoClear.add(clear);
+}
+
 /** Forget everything. On signing out: the next person's files are not these. */
 export function clearSignedUrls(): void {
   cache.clear();
+  alsoClear.forEach((clear) => clear());
 }
 
 /**

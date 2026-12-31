@@ -27,10 +27,12 @@ export const PAPERS_UNDER_ROW = { marginLeft: 76 };
 
 /** One line of a list: a picture, a name, a fact under it and a chevron. */
 export function RecordRow({
-  picture, url, title, detail, onPress, accessibilityLabel, accessory, selected, tag,
+  picture, url, lead, title, detail, onPress, accessibilityLabel, accessory, selected, tag,
 }: {
   picture?: Picture | null;
   url?: string | null;
+  /** Drawn in place of `picture`. */
+  lead?: React.ReactNode;
   title: string;
   detail?: React.ReactNode;
   onPress?: () => void;
@@ -44,7 +46,7 @@ export function RecordRow({
 }) {
   const body = (
     <>
-      {picture ? <PictureView picture={picture} url={url} style={styles.thumb} /> : null}
+      {lead ?? (picture ? <PictureView picture={picture} url={url} style={styles.thumb} /> : null)}
       <View style={styles.words}>
         <Text style={styles.title} numberOfLines={2}>{title}</Text>
         {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}

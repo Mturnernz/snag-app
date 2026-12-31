@@ -14,8 +14,8 @@ import { useToast } from '@snag/app-core/hooks/useToast';
 import { sortDocuments } from '@snag/app-core/lib/supabase';
 
 import CheckPaperSheet from '../components/CheckPaperSheet';
-import { documentIcon } from '../components/DocumentRow';
-import { Foot, GUTTER, iconPicture, OutlineButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import { documentPicture } from '../components/DocumentRow';
+import { Foot, GUTTER, OutlineButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
 import { missedWords, usePapersToCheck } from '../hooks/usePapersToCheck';
 import { DOCUMENT_KIND_LABELS, type RootStackParamList } from '../types';
 
@@ -62,7 +62,7 @@ export default function CheckPapersScreen() {
     return (
       <RecordRow
         key={document.id}
-        picture={iconPicture(documentIcon(document.kind))}
+        {...documentPicture(document)}
         title={document.name}
         detail={[
           paper.about, DOCUMENT_KIND_LABELS[document.kind], formatExactDate(document.dated), formatMoney(document.amount),

@@ -42,12 +42,12 @@ import { DocumentRecordRow, LooseFileRow } from '../components/DocumentRow';
 import NoteSheet from '../components/NoteSheet';
 import ItemView, { CodePanel, ServicePanel } from '../components/ItemView';
 import PicturePage from '../components/PicturePage';
-import { Foot, iconPicture, LinkButton, OutlineButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import { AddFoot, iconPicture, LinkButton, OutlineButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
 import MarkDoneSheet from '../components/MarkDoneSheet';
 import { Chip } from '../components/DocumentFields';
 import FieldBox from '../components/FieldBox';
 import WorkDoneSheet from '../components/WorkDoneSheet';
-import { noteInSpec, noteOf } from '../lib/notes';
+import { noteInSpec } from '../lib/notes';
 import {
   historyOf, isWorkDone, itemPicture, ownerOf, subjectsOf,
 } from '../lib/record';
@@ -55,6 +55,7 @@ import { fieldWords, isFinish, surfacesOf } from '../lib/finishes';
 import { dueNow } from '../lib/upkeep';
 import { keepWork } from '../lib/dates';
 import { isVehicle } from '../lib/vehicles';
+import { useAdd } from '../hooks/useAdd';
 import { useVehicles } from '../hooks/useVehicles';
 import Sheet from '@snag/app-core/components/Sheet';
 import { documentsAt } from '../lib/documentsAt';
@@ -289,7 +290,7 @@ export default function ThingDetailScreen() {
   // The page is opened to read far more often than to edit, so a record that
   // has an answer in it opens as one: null until somebody presses Edit or Done.
   const [editing, setEditing] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [photoSheet, setPhotoSheet] = useState(false);
   const [partSheet, setPartSheet] = useState(false);
   const [noteSheet, setNoteSheet] = useState(false);
   /** *Add work done*, or *Mark done* on its service. */
@@ -329,12 +330,26 @@ export default function ThingDetailScreen() {
   const [documentSheet, setDocumentSheet] = useState<{ path: string | null } | null>(null);
   /** The place's record: for what a document can be for, and what this is a part of. */
   const [placeThings, setPlaceThings] = useState<Thing[]>([]);
-  useEffect(() => {
-    if (!propertyId) return undefined;
-    let live = true;
-    Promise.resolve(getThings(propertyId)).then((rows) => { if (live) setPlaceThings(rows ?? []); }, () => {});
-    return () => { live = false; };
+  const refreshPlace = useCallback(async () => {
+    const rows = propertyId ? await Promise.resolve(getThings(propertyId)).catch(() => null) : null;
+    if (rows && thingRef.current?.propertyId === propertyId) setPlaceThings(rows);
   }, [propertyId]);
+  useEffect(() => { void refreshPlace(); }, [refreshPlace]);
+  function noted(next: Thing) {
+    // One about something else, or this item left since.
+    if (next.id !== thingRef.current?.id) return;
+    setThing(next);
+    // The same note has a box in Edit details, which would write the old one back.
+    setDraft((d) => (d ? { ...d, notes: next.notes ?? '', spec: { ...d.spec, note: next.spec.note ?? '' } } : d));
+  }
+  const adder = useAdd({
+    things: placeThings,
+    place: thing ? { id: thing.propertyId, householdId: thing.householdId, kind: properties.find((one) => one.id === thing.propertyId)?.kind } : null,
+    item: thing,
+    vehicle: thing ? ownerOf(thing, placeThings) : null,
+    onAdded: async () => { await Promise.all([refreshDocuments(), refreshPlace()]); },
+    onNoted: noted,
+  });
   function openDocumentSheet(path: string | null) {
     setDocumentSheet({ path });
     // The other items it might also be for. Without them it is still for this one.
@@ -997,10 +1012,9 @@ export default function ThingDetailScreen() {
     );
   }
 
-  /** Closes *Add* before opening what was chosen from it. */
-  function add(run: () => void) {
-    setAdding(false);
-    run();
+  function photo(source: PhotoSource) {
+    setPhotoSheet(false);
+    return attachPhotos(source);
   }
 
   /** The boxes write as they are left; one that cannot be saved keeps the form up. */
@@ -1122,15 +1136,7 @@ export default function ThingDetailScreen() {
           }}
           onEdit={() => setEditing(true)}
           editLabel="Edit the details"
-          footer={(
-            <Foot hint="Photos, documents or notes">
-              <SolidButton
-                label="Add"
-                onPress={() => setAdding(true)}
-                accessibilityLabel={`Add to ${thingHeadline(thing)}`}
-              />
-            </Foot>
-          )}
+          footer={<AddFoot onPress={adder.menu} />}
         >
           <CodePanel thing={thing} words={words} onCopy={copy} />
           {nameless ? (
@@ -1213,6 +1219,8 @@ export default function ThingDetailScreen() {
             onCopy={copy}
             onDocument={(documentId) => navigation.navigate('DocumentDetail', { documentId })}
             onNote={() => setNoteSheet(true)}
+            onWork={() => setWorkSheet('work')}
+            onService={KINDS_WITH_SERVICING.includes(thing.kind) ? () => openService() : undefined}
             onCart={shopping ? addToShoppingList : undefined}
           />
         {/* ── what the maker says ──────────────────────────────────────
@@ -1289,6 +1297,7 @@ export default function ThingDetailScreen() {
             {papers.length + thing.documentPaths.length === 0 ? (
               <Text style={styles.none}>Such as the receipt, the warranty or the manual.</Text>
             ) : null}
+            <LinkButton label="Add a photo" onPress={() => setPhotoSheet(true)} />
           </Section>
           {report ? (
             <Section title="Something wrong?">
@@ -1555,45 +1564,13 @@ export default function ThingDetailScreen() {
       </ScrollView>
       </View>
 
-      <Sheet visible={adding} title={`Add to ${thingHeadline(thing).toLowerCase()}`} onClose={() => setAdding(false)}>
+      <Sheet visible={photoSheet} title="Add a photo" onClose={() => setPhotoSheet(false)}>
         <View>
-          <RecordRow picture={iconPicture('camera')} title="Take a photo" onPress={() => add(() => attachPhotos('camera'))} />
-          <RecordRow picture={iconPicture('photos')} title="Choose photos" onPress={() => add(() => attachPhotos('library'))} />
-          <RecordRow
-            picture={iconPicture('document')}
-            title="Add a document"
-            detail="Such as a receipt or a warranty"
-            onPress={() => add(() => openDocumentSheet(null))}
-          />
-          <RecordRow
-            picture={iconPicture('pencil')}
-            title={noteOf(thing) ? 'Edit note' : 'Add a note'}
-            detail={noteOf(thing) ? null : 'Search finds the words in it'}
-            onPress={() => add(() => setNoteSheet(true))}
-          />
-          <RecordRow
-            picture={iconPicture('wrench')}
-            title="Add work done"
-            detail="Such as a service or repair"
-            onPress={() => add(() => setWorkSheet('work'))}
-          />
-          {KINDS_WITH_SERVICING.includes(thing.kind) ? (
-            <RecordRow
-              picture={iconPicture('calendar')}
-              title={serviceJob || thing.serviceDays ? 'Change the service dates' : 'Add a service date'}
-              onPress={() => add(() => openService())}
-            />
-          ) : null}
-          {KINDS_WITH_CONSUMABLES.includes(thing.kind) ? (
-            <RecordRow
-              picture={iconPicture('basket')}
-              title="Add a part to rebuy"
-              detail="Such as a filter or a bulb"
-              onPress={() => add(() => setPartSheet(true))}
-            />
-          ) : null}
+          <RecordRow picture={iconPicture('camera')} title="Take a photo" onPress={() => photo('camera')} />
+          <RecordRow picture={iconPicture('photos')} title="Choose photos" onPress={() => photo('library')} />
         </View>
       </Sheet>
+      {adder.sheets}
       <Sheet
         visible={partSheet}
         title="Add a part to rebuy"
@@ -1623,11 +1600,7 @@ export default function ThingDetailScreen() {
         thing={thing}
         onClose={() => setNoteSheet(false)}
         onSaved={(next, words) => {
-          setThing(next);
-          // The same note has a box in Edit details, which would write the old one back.
-          setDraft((d) => (d ? {
-            ...d, notes: next.notes ?? '', spec: { ...d.spec, note: next.spec.note ?? '' },
-          } : d));
+          noted(next);
           setNoteSheet(false);
           showToast(words);
         }}

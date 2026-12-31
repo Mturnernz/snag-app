@@ -83,19 +83,6 @@ describe('all of them', () => {
     expect(mock_navigate).toHaveBeenCalledWith('Finish', { thingId: 'k' });
   });
 
-  it('asks the room when one is used again, and writes nothing until it has one', async () => {
-    const r = await show(<FinishesScreen />);
-    await press(r, 'Add a finish');
-    await press(r, 'MT2103, Tile Space');
-    await press(r, 'Add');
-    expect(texts(r)).toContain('Choose a room.');
-    expect(mock_createThing).not.toHaveBeenCalled();
-    mock_createThing.mockResolvedValue(thing({ id: 'n', room: 'Hallway' }));
-    await press(r, 'Hallway');
-    await press(r, 'Add');
-    expect(mock_createThing).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', room: 'Hallway', model: 'MT2103' }));
-  });
-
   it('says a read that failed, rather than none recorded', async () => {
     const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
     mock_getThings.mockRejectedValue(new Error('offline'));
@@ -114,6 +101,21 @@ describe('one of them', () => {
     expect(mock_copy).toHaveBeenCalledWith('N93');
     await press(r, 'Kitchen');
     expect(mock_navigate).toHaveBeenCalledWith('ThingDetail', { thingId: 'k' });
+  });
+
+  it('is used again from its own list, asking the room, and writes nothing until it has one', async () => {
+    const r = await one('t');
+    const save = () => TestRenderer.act(async () => {
+      r.root.findAll((n: any) => n.props?.label === 'Add' && 'busy' in n.props, { deep: true })[0].props.onPress();
+    });
+    await press(r, 'Add another room');
+    await save();
+    expect(texts(r)).toContain('Choose a room.');
+    expect(mock_createThing).not.toHaveBeenCalled();
+    mock_createThing.mockResolvedValue(thing({ id: 'n', room: 'Hallway' }));
+    await press(r, 'Hallway');
+    await save();
+    expect(mock_createThing).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', room: 'Hallway', model: 'MT2103' }));
   });
 
   it('stays on the others when the record it was opened by is deleted', async () => {

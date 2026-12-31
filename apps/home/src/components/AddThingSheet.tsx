@@ -14,18 +14,20 @@ import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 
 import Icon from '@snag/app-core/components/Icon';
 import { Colors, FIELD_LINE, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import DateField from '@snag/app-core/components/DateField';
 import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import { compressAndUpload, photoFileName, pickPhotos, takePhoto } from '@snag/app-core/lib/photoUpload';
 import { failureReason } from '@snag/app-core/lib/deadline';
 import {
-  finishTypeOf, FINISH_AREAS, isFinish, kindOfFinish, specOfFinish, type FinishType,
+  finishesOf, finishPicture, finishRooms, finishTitle, finishTypeOf, FINISH_AREAS, FINISH_TYPES, isFinish, kindOfFinish,
+  specOfFinish, type Finish, type FinishType,
 } from '../lib/finishes';
 import { labelReadingEnabled } from '../lib/labelReading';
 import { readLabel, resolveLabelReading, uploadFile } from '@snag/app-core/lib/supabase';
 import {
   applyLabelReading, catalogueSuggestions, describeCycle, documentFileName, documentName,
   LabelReadError, areaWord, matchSuggestions, sameNamedThing, suggestionsForRoom, suggestRoom, swatchColour,
-  wholePlace,
+  dayKey, formatDayFirst, parseLooseDate, wholePlace,
   type LabelGuess, type LabelReading, type ThingInput,
 } from '@snag/supabase-queries';
 import {
@@ -83,6 +85,15 @@ type Step = 'photo' | 'room' | 'what' | 'details';
 /** One empty list for every render, so what is drawn from it is not rebuilt each time. */
 const NO_THINGS: Thing[] = [];
 
+const FINISHES = FINISH_TYPES.map((name) => ({ name, kind: kindOfFinish(name) }));
+
+/** One round from today, as it is typed. */
+function oneRoundOut(days: number): string {
+  const due = new Date();
+  due.setDate(due.getDate() + days);
+  return formatDayFirst(dayKey(due));
+}
+
 /** The kinds offered here. A tap, a handle or a light is a fitting, which the other apps do not offer. */
 const KINDS: ThingKind[] = [...THING_KINDS, 'fitting'];
 
@@ -118,7 +129,7 @@ interface Props {
   onAddRoom: (name: string) => Promise<boolean>;
   onCancel: () => void;
   /** Resolves false when the write was refused, so the sheet knows it is still open for a reason. */
-  onAdd: (input: Omit<ThingInput, 'propertyId'>) => Promise<boolean | void>;
+  onAdd: (input: Omit<ThingInput, 'propertyId'>, firstService?: string | null) => Promise<boolean | void>;
   /**
    * A reading that landed after *Add it*: it is waiting on the thing's page,
    * and the screen may want to say so. `readable` is false when there was no
@@ -129,11 +140,15 @@ interface Props {
   recorded?: Thing[];
   /** *Open that one*: leaves the walkthrough, writing nothing, for the thing already recorded. */
   onOpenThing?: (thingId: string) => void;
+  /** One of the finishes already recorded, chosen instead of typing it again. */
+  onUseFinish?: (finish: Finish, room: string | null) => void;
+  /** What the last button says it goes to, when that is not a room: a car's or a boat's name. */
+  placeName?: string | null;
 }
 
 export default function AddThingSheet({
   visible, locations, placeKind = 'home', pathPrefix, start, onAddRoom, onCancel, onAdd, onLateReading,
-  recorded = NO_THINGS, onOpenThing,
+  recorded = NO_THINGS, onOpenThing, onUseFinish, placeName = null,
 }: Props) {
   const insets = useEdgeInsets();
   const keyboard = useKeyboardInset();
@@ -145,6 +160,8 @@ export default function AddThingSheet({
   const [name, setName] = useState('');
   const [kind, setKind] = useState<ThingKind>('appliance');
   const [naming, setNaming] = useState(false);
+  /** Which sort of finish, once somebody has said: flooring and a benchtop are both kind `tile`. */
+  const [finishType, setFinishType] = useState<FinishType | null>(null);
   const [make, setMake] = useState('');
   const [model, setModel] = useState('');
   /** Only ever filled from the label: the walkthrough does not ask for it. */
@@ -185,6 +202,9 @@ export default function AddThingSheet({
   // filter sets. What the maker says is looked up on its own website now, and
   // checked, and it waits on the thing's page (`ProductFactsCard`).
   const [serviceDays, setServiceDays] = useState<number | null>(null);
+  /** The day it is next due, as typed. */
+  const [firstService, setFirstService] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
   /** For a paint: which surface in the room. "Main wall", "Windows". */
   const [where, setWhere] = useState('');
   /** Free text on the last step. A paint answers with a surface instead. */
@@ -212,6 +232,7 @@ export default function AddThingSheet({
     guessOffered.current = false;
     // Told it is a fitting, *What is it?* asks for its name and nothing else.
     setNaming(start?.kind === 'fitting' && !start.name);
+    setFinishType(start?.finish ?? null);
     setMake('');
     setModel('');
     setSerial('');
@@ -228,6 +249,8 @@ export default function AddThingSheet({
     setPhotoPath(null);
     setTakes('');
     setServiceDays(null);
+    setFirstService('');
+    setProblem(null);
     setWhere('');
     setNote('');
     setDocPath(null);
@@ -260,7 +283,7 @@ export default function AddThingSheet({
   const painting = kind === 'finish';
   /** Paint, a tile, flooring: it went on a surface, and has no part, service or serial. */
   const surfacing = isFinish({ kind });
-  const type = finishTypeOf({ kind, spec: start?.finish ? specOfFinish(start.finish) : {} });
+  const type = finishTypeOf({ kind, spec: finishType ? specOfFinish(finishType) : {} });
   const fitting = kind === 'fitting';
   /**
    * Something this room already has under this name, said above *Add it*.
@@ -286,6 +309,12 @@ export default function AddThingSheet({
    */
   const suggestions = useMemo(() => (room ? suggestionsForRoom(room, placeKind) : []), [room, placeKind]);
 
+  /** The same sort of finish this home already has, so its code is never typed twice. */
+  const sameSort = useMemo(
+    () => (surfacing && onUseFinish ? finishesOf(recorded).filter((one) => one.type === type) : []),
+    [surfacing, onUseFinish, recorded, type],
+  );
+
   /**
    * What *What is it?* offers: this room's own list first, then the rest of the
    * house's vocabulary — because not every house is laid out the same, and a
@@ -294,7 +323,11 @@ export default function AddThingSheet({
    */
   const elsewhere = useMemo(() => {
     const mine = new Set(suggestions.map((one) => one.name));
-    return catalogueSuggestions(placeKind).filter((one) => !mine.has(one.name));
+    const all = catalogueSuggestions(placeKind);
+    // Every sort of finish, in a home: the catalogue only ever suggests paint.
+    const finishes = placeKind === 'home' ? FINISHES.filter((one) => !all.some((had) => had.name === one.name)) : [];
+    return [...all, ...finishes].filter((one) => !mine.has(one.name))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [suggestions, placeKind]);
 
   /**
@@ -318,6 +351,7 @@ export default function AddThingSheet({
   function nameItYourself(from: string) {
     setName(from);
     setKind(from ? 'appliance' : kind);
+    setFinishType(null);
     kindSaid.current = true;
     setNaming(true);
   }
@@ -326,6 +360,8 @@ export default function AddThingSheet({
   function choose(suggestion: { name: string; kind: ThingKind }) {
     setKind(suggestion.kind);
     kindSaid.current = true;
+    const sort = FINISH_TYPES.find((one) => one === suggestion.name && kindOfFinish(one) === suggestion.kind) ?? null;
+    setFinishType(sort);
     if (suggestion.kind === 'finish' || suggestion.kind === 'tile') {
       // A paint is not called "Paint" — it is called Half Spanish White, and
       // that is the answer somebody came to this tab for. The tin may already
@@ -361,6 +397,15 @@ export default function AddThingSheet({
     roomChosen.current = true;
     setRoomFromPhoto(null);
     setRoom(next);
+  }
+
+  /** The date follows how often until somebody types their own. */
+  function pickService(days: number | null) {
+    setProblem(null);
+    const untouched = !firstService.trim() || (serviceDays !== null && firstService === oneRoundOut(serviceDays));
+    if (days === null) setFirstService('');
+    else if (untouched) setFirstService(oneRoundOut(days));
+    setServiceDays(days);
   }
 
   async function addRoom() {
@@ -581,6 +626,13 @@ export default function AddThingSheet({
    */
   async function submit() {
     if (busy || saving) return;
+    const serviced = !surfacing && !fitting && serviceDays !== null;
+    // Left empty it is one round from today.
+    const first = serviced && firstService.trim() ? parseLooseDate(firstService.trim()) : null;
+    if (first === undefined) {
+      setProblem('That date can’t be read. Try 8/11/2027.');
+      return;
+    }
     const mine = openCount.current;
     let path = photoPath;
     if (upload === 'uploading' && uploading.current) {
@@ -626,7 +678,7 @@ export default function AddThingSheet({
         // room apart — so it is asked in those words. For everything else it is
         // free text.
         notes: surfacing ? where.trim() || null : note.trim() || null,
-      });
+      }, ...(first ? [first] : []));
       if (done === false) return;
       if (reading.state === 'read' || reading.state === 'failed') {
         // Seen in the boxes, so there is nothing left for a card to ask. A
@@ -644,7 +696,8 @@ export default function AddThingSheet({
 
   // `null` is Whole house, and it is an answer only when a heading chose it.
   const canLeaveRoom = !!room || (room === null && start?.room === null);
-  const canLeaveWhat = !!name.trim();
+  // A flooring known only by its code is still a flooring, once somebody has said so.
+  const canLeaveWhat = !!name.trim() || (surfacing && !!finishType);
   const swatch = painting ? swatchColour(spec) : null;
   const specLine = painting
     ? [spec.product, spec.sheen, spec.tint ? `tint ${spec.tint}` : null].filter(Boolean).join(', ')
@@ -891,14 +944,29 @@ export default function AddThingSheet({
               {naming ? (
                 <View style={styles.fields}>
                   <FieldBox
-                    label={painting ? 'Which colour' : 'Name'}
+                    label={painting ? 'Which colour' : surfacing && finishType ? `${type} name` : 'Name'}
+                    optional={surfacing && !!finishType}
                     value={name}
                     onChange={setName}
                     maxLength={80}
-                    autoFocus
+                    autoFocus={sameSort.length === 0}
                     accessibilityLabel={painting ? 'Which colour' : 'What is it'}
                   />
-                  {!painting && start?.kind !== 'fitting' ? (
+                  {sameSort.length > 0 ? (
+                    <View>
+                      <Text style={styles.sectionLabel} accessibilityRole="header">Or one already recorded</Text>
+                      {sameSort.map((one) => (
+                        <RecordRow
+                          key={one.id}
+                          picture={{ ...finishPicture(one), path: null }}
+                          title={finishTitle(one)}
+                          detail={finishRooms(one)}
+                          onPress={() => onUseFinish!(one, room)}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+                  {!painting && !finishType && start?.kind !== 'fitting' ? (
                     <View style={styles.field}>
                       <Text style={styles.label}>What sort of thing is it?</Text>
                       <View style={styles.chips}>
@@ -1026,17 +1094,26 @@ export default function AddThingSheet({
                     <View style={styles.field}>
                       <Text style={styles.label}>How often is it serviced?</Text>
                       <View style={styles.chips}>
-                        <Chip label="Never" on={serviceDays === null} onPress={() => setServiceDays(null)} />
+                        <Chip label="Never" on={serviceDays === null} onPress={() => pickService(null)} />
                         {/* The item page's own list, so both say it in the same words. */}
                         {SERVICE_CYCLES.map((days) => (
                           <Chip
                             key={days}
                             label={`Every ${describeCycle(days)}`}
                             on={serviceDays === days}
-                            onPress={() => setServiceDays(days)}
+                            onPress={() => pickService(days)}
                           />
                         ))}
                       </View>
+                      {serviceDays !== null ? (
+                        <DateField
+                          label="Next service"
+                          labelStyle={styles.dateLabel}
+                          value={firstService}
+                          onChangeValue={(next) => { setFirstService(next); setProblem(null); }}
+                          pickerTitle="When is it next serviced?"
+                        />
+                      ) : null}
                     </View>
                   )}
                   <FieldBox
@@ -1080,6 +1157,7 @@ export default function AddThingSheet({
           </>
         ) : null}
 
+        {problem ? <Text style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
         {already ? (
           <View style={styles.already}>
             <Text style={styles.words} accessibilityLiveRegion="polite">
@@ -1099,7 +1177,7 @@ export default function AddThingSheet({
         {step === 'details' ? (
           <SolidButton
             // The one wait left, and it says what it is waiting on.
-            label={saving ? 'Uploading the photo' : busy ? 'Adding' : `Add to ${room ?? wholePlace(placeKind).toLowerCase()}`}
+            label={saving ? 'Uploading the photo' : busy ? 'Adding' : `Add to ${placeName ?? room ?? wholePlace(placeKind).toLowerCase()}`}
             accessibilityLabel="Add it to the house"
             full
             disabled={busy || saving}
@@ -1186,6 +1264,10 @@ const styles = StyleSheet.create({
     fontSize: Typography.title2, lineHeight: 29, letterSpacing: -0.3, fontWeight: Typography.bold, color: Colors.textPrimary,
   },
   words: { fontSize: 16, lineHeight: 22, color: Colors.textPrimary },
+  dateLabel: {
+    fontSize: 14, fontWeight: Typography.semibold, color: Colors.textPrimary, textTransform: 'none', letterSpacing: 0, marginTop: 8,
+  },
+  problem: { fontSize: Typography.subhead, lineHeight: 20, color: Colors.danger },
   hint: { fontSize: 15, lineHeight: 20, color: Colors.textMuted },
   label: { fontSize: 14, lineHeight: 19, fontWeight: Typography.semibold, color: Colors.textPrimary },
   grow: { flex: 1, minWidth: 0 },

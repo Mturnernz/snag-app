@@ -166,6 +166,23 @@ The owner's choice from a preview (option A: *Add* keeps its word; a round camer
   (`useEdgeFade`), and never towards an end that is all in view. The one showing is scrolled into view. The fade is a
   browser mask; a native build keeps the plain edge.
 
+#### The Add button (1 January 2027)
+
+The owner's decision. **Where anything above or below disagrees about adding in Snag Home, this wins.**
+
+- **Add gives the same three choices on every page, and never a fourth**: *An item*, *A document*, *A note*. It is
+  one hook, `useAdd`, and `useAdd.test.ts` fails a page that builds its own.
+- **The page only says where it is.** Added from a room, an item or a car, each starts out filed there.
+- **Anything particular to one page is a link in its own section**: a fact, a photo of a room or an item, work done, a
+  vehicle's part, *Add another room* on a finish, and *Add a service date* on Service dates for what is no item.
+- **An item asks its next service date** once somebody says how often. It is one round from today until they type
+  their own, and left empty it still is.
+- **Finishes are chosen in *What is it?***, with every sort listed. One this home already has is offered there, and then
+  asks only where it went (`AddFinishSheet`). A fitting is *Something else*, then *Fitting*.
+- **An item added on a vehicle's page is its part** (`spec.vehicle`), and no room is asked.
+- **A note about one item joins that item's note** (`noteAdded`). About anything else it is a `note` document with **no
+  date**, because a dated one about an item reads as work done. *Add a document* no longer offers a note.
+
 #### Finishes and fittings
 
 By the owner's decision: paint, tiles, flooring and the like are kept apart from appliances, and so are taps,
@@ -191,7 +208,7 @@ handles and lights. `lib/finishes.ts` is the rule; there was no migration.
 
 #### A note on an item
 
-*Add*, then *Add a note*, on any item, always optional (`lib/notes.ts`, `NoteSheet`). It is `things.notes`,
+*Add*, then *A note*, on any item, always optional (`lib/notes.ts`, `AddNoteSheet`; `NoteSheet` edits it). It is `things.notes`,
 except on a paint or a tile, where that column is where it went and the note is `spec.note`. The search on
 the first page already read both; a result found only by its note now shows the part that matched
 (`noteFound`) in place of its room or model. Saved empty, a note is deleted. No migration.

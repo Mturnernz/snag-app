@@ -171,13 +171,13 @@ export function RoundButton({ icon, onPress, accessibilityLabel }: {
 }
 
 /** The green pill with a camera, at the top of each tab. */
-export function AddPill({ onPress, accessibilityLabel }: { onPress: () => void; accessibilityLabel: string }) {
+export function AddPill({ onPress }: { onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       style={styles.addPill}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel="Add"
     >
       <Icon name="camera" size={22} color={Colors.white} />
       <Text style={styles.addPillText}>Add</Text>
@@ -306,6 +306,15 @@ export function Foot({ hint, children }: { hint?: string; children: React.ReactN
       <Text style={styles.footHint}>{hint ?? ''}</Text>
       {children}
     </View>
+  );
+}
+
+/** The Add button on a page with a foot. It is the same three choices everywhere (`useAdd`). */
+export function AddFoot({ onPress }: { onPress: () => void }) {
+  return (
+    <Foot hint="Items, documents or notes">
+      <SolidButton label="Add" onPress={onPress} />
+    </Foot>
   );
 }
 

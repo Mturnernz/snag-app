@@ -7,7 +7,7 @@ import { Text } from '@snag/app-core/components/Text';
 import { Colors, Typography } from '@snag/app-core/constants/theme';
 import { updateThing } from '@snag/app-core/lib/supabase';
 
-import { NOTE_LIMIT, noteInSpec, noteOf } from '../lib/notes';
+import { NOTE_LIMIT, noteChange, noteOf } from '../lib/notes';
 import type { Thing } from '../types';
 import FieldBox from './FieldBox';
 
@@ -35,16 +35,13 @@ export default function NoteSheet({ visible, thing, onClose, onSaved }: {
     if (busy) return;
     const text = note.trim();
     if (text === saved) {
-      if (text) onClose();
-      else setProblem('Write a note first.');
+      onClose();
       return;
     }
     setBusy(true);
     setProblem(null);
     try {
-      const next = await updateThing(thing.id, noteInSpec(thing)
-        ? (text ? { spec: { note: text } } : { clearSpec: ['note'] })
-        : { notes: text || null });
+      const next = await updateThing(thing.id, noteChange(thing, text));
       onSaved(next, text ? 'Note saved' : 'Note deleted');
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "Couldn't save that. Try again.");
@@ -56,7 +53,7 @@ export default function NoteSheet({ visible, thing, onClose, onSaved }: {
   return (
     <Sheet
       visible={visible}
-      title={saved ? 'Edit note' : 'Add a note'}
+      title="Edit note"
       onClose={onClose}
       footer={<PrimaryButton label="Save" busy={busy} onPress={save} />}
     >

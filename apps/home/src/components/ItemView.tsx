@@ -59,7 +59,7 @@ export function ServicePanel({ job, onDone }: { job: Snag; onDone: () => void })
 
 /** Everything under an item's name that is only read: each part shown when there is something in it. */
 export default function ItemView({
-  thing, service, cover, history, labelFacts, onCopy, onDocument, onNote, onCart,
+  thing, service, cover, history, labelFacts, onCopy, onDocument, onNote, onWork, onService, onCart,
 }: {
   thing: Thing;
   service: Snag | null;
@@ -69,6 +69,9 @@ export default function ItemView({
   onCopy: (label: string, value: string) => void;
   onDocument: (documentId: string) => void;
   onNote: () => void;
+  onWork: () => void;
+  /** Sets or changes its service dates; absent for what is never serviced. */
+  onService?: () => void;
   /** Puts a part on Snag's shopping list; absent while that link is off. */
   onCart?: (item: string) => void;
 }) {
@@ -108,13 +111,16 @@ export default function ItemView({
           />
         </Section>
       ) : null}
-      {days && !due ? (
+      {(days || onService) && !due ? (
         <Section title="Service">
-          <Text style={styles.words}>
-            {service?.dueAt
-              ? `Next service ${dayWords(service.dueAt)}, every ${describeCycle(days)}.`
-              : `Every ${describeCycle(days)}.`}
-          </Text>
+          {days ? (
+            <Text style={styles.words}>
+              {service?.dueAt
+                ? `Next service ${dayWords(service.dueAt)}, every ${describeCycle(days)}.`
+                : `Every ${describeCycle(days)}.`}
+            </Text>
+          ) : null}
+          {onService ? <LinkButton label={days ? 'Change the service dates' : 'Add a service date'} onPress={onService} /> : null}
         </Section>
       ) : null}
       {labelFacts.length > 0 ? (
@@ -143,11 +149,10 @@ export default function ItemView({
           <Text style={styles.words} selectable>{note}</Text>
         </Section>
       ) : null}
-      {history.length > 0 ? (
-        <Section title="History">
-          <HistoryStrip history={history} onDocument={onDocument} />
-        </Section>
-      ) : null}
+      <Section title="History">
+        {history.length > 0 ? <HistoryStrip history={history} onDocument={onDocument} /> : null}
+        <LinkButton label="Add work done" onPress={onWork} />
+      </Section>
     </>
   );
 }

@@ -9,7 +9,8 @@ import { createLocation, createThing, updateThing } from '@snag/app-core/lib/sup
 import { showAlert } from '@snag/app-core/lib/alert';
 import { finishInput, placeOf, withAreas, type Finish, type FinishType } from '../lib/finishes';
 import { fileServiceJob } from '../lib/serviceJob';
-import type { RootStackParamList, ThingKind } from '../types';
+import { typeOf } from '../lib/vehicles';
+import type { PlaceKind, RootStackParamList, Thing, ThingKind } from '../types';
 
 /** Where the walkthrough opens: a room already chosen, or a ghost already named. */
 export type AddThingStart = {
@@ -37,18 +38,29 @@ export type AddThingStart = {
  * toast names the room and offers *Open*, unless that room is the page already
  * showing it.
  */
-export function useAddThing(onAdded: () => void | Promise<void>, showingRoom?: string | null) {
+export function useAddThing(
+  onAdded: () => void | Promise<void>,
+  showingRoom?: string | null,
+  { place, vehicle = null }: {
+    /** Where it is filed, when that may not be the home being shown. */
+    place?: { id: string; householdId: string; kind?: PlaceKind } | null;
+    /** The boat, car or caravan it is a part of. It has no rooms, so none is asked. */
+    vehicle?: Thing | null;
+  } = {},
+) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { household, activeProperty, locations, reloadLocations } = useHousehold();
   const { showToast } = useToast();
-  const placeKind = activeProperty?.kind ?? 'home';
+  const home = place ?? activeProperty;
+  // One kept inside a home still has a boat's or a car's parts, not a kitchen's.
+  const placeKind: PlaceKind = vehicle ? (typeOf(vehicle) === 'boat' ? 'boat' : 'vehicle') : home?.kind ?? 'home';
   const [visible, setVisible] = useState(false);
   const [start, setStart] = useState<AddThingStart>(null);
 
   const open = useCallback((next: AddThingStart = null) => {
-    setStart(next);
+    setStart(vehicle ? { room: null, ...next } : next);
     setVisible(true);
-  }, []);
+  }, [vehicle]);
 
   /**
    * A room added from here is a room everywhere. It writes to
@@ -71,21 +83,23 @@ export function useAddThing(onAdded: () => void | Promise<void>, showingRoom?: s
   }
 
   /** Resolves false when the write was refused, so the sheet knows it is still open for a reason. */
-  async function add(input: Omit<ThingInput, 'propertyId'>): Promise<boolean> {
-    if (!activeProperty) {
+  async function add(input: Omit<ThingInput, 'propertyId'>, firstService?: string | null): Promise<boolean> {
+    if (!home) {
       showAlert('No place yet', 'Add a place before adding to the house record.');
       return false;
     }
     try {
-      const created = await createThing({ ...input, propertyId: activeProperty.id });
+      const created = await createThing({
+        ...input, propertyId: home.id, ...(vehicle ? { spec: { ...input.spec, vehicle: vehicle.id } } : {}),
+      });
       setVisible(false);
       const room = created.room ?? null;
       // A service job filed with it is the bigger news, so its words win; the
       // way to the room is offered either way.
-      const said = (await fileServiceJob(created)) ?? `Added to ${room ?? wholePlace(placeKind)}`;
+      const said = (await fileServiceJob(created, firstService)) ?? `Added to ${vehicle?.name ?? room ?? wholePlace(placeKind)}`;
       showToast(
         said,
-        room === showingRoom
+        vehicle || room === showingRoom
           ? undefined
           : { label: 'Open', onPress: () => navigation.navigate('HouseRoom', { room }) },
       );
@@ -145,13 +159,14 @@ export function useAddThing(onAdded: () => void | Promise<void>, showingRoom?: s
       visible,
       locations,
       placeKind,
-      pathPrefix: household.id,
+      pathPrefix: home?.householdId ?? household.id,
       start,
       onAddRoom: addRoom,
       onCancel: () => setVisible(false),
       onAdd: add,
       onLateReading: lateReading,
       onOpenThing: openThing,
+      placeName: vehicle?.name ?? null,
     },
   };
 }

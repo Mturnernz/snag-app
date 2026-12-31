@@ -24,8 +24,6 @@ import { RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
 import { createSnag, getFileUrls, getSnags, getThings } from '@snag/app-core/lib/supabase';
 import { useDockClearance } from '@snag/app-core/navigation/Dock';
 
-import AddDocumentSheet from '../components/AddDocumentSheet';
-import AddThingSheet from '../components/AddThingSheet';
 import AddUpkeepSheet from '../components/AddUpkeepSheet';
 import { VehicleForm } from '../components/VehicleSheets';
 import VehicleView, { type VehicleSheet } from '../components/VehicleView';
@@ -39,14 +37,14 @@ import { NO_OUTLINE } from '../components/noOutline';
 import {
   AddPill, DueText, GUTTER, HomeChips, iconPicture, RecordRow, RoundButton, Section,
 } from '../components/RecordParts';
-import { useAddThing } from '../hooks/useAddThing';
+import { useAdd } from '../hooks/useAdd';
 import { useRecordsView } from '../hooks/useRecordsView';
 import { useVehicles } from '../hooks/useVehicles';
 import { noteFound } from '../lib/notes';
 import { documentsAt } from '../lib/documentsAt';
 import { labelsToCheck } from '../lib/labelChecks';
 import {
-  countRoom, itemLine, itemPicture, itemsOf, ownerOf, papersInRoom, roleOf, roomPicture, roomSide, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
+  countRoom, itemLine, itemPicture, itemsOf, ownerOf, papersInRoom, roleOf, roomPicture, roomSide, SHUT_OFFS, OTHER_SHUT_OFF,
 } from '../lib/record';
 import { arrangeRooms, readRoomOrder, readRoomOrderHere, saveRoomOrder } from '../lib/roomOrder';
 import { findThings, searchExamples } from '../lib/searchExamples';
@@ -94,7 +92,7 @@ export default function HouseScreen() {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [refreshing, setRefreshing] = useState(false);
-  const [open, setOpen] = useState<'add' | 'document' | 'date' | 'room' | 'due' | 'record' | 'vehicle' | 'place' | null>(null);
+  const [open, setOpen] = useState<'date' | 'room' | 'due' | 'record' | 'vehicle' | 'place' | null>(null);
   const [sheet, setSheet] = useState<VehicleSheet>(null);
   const [type, setType] = useState<VehicleType>('car');
 
@@ -168,7 +166,12 @@ export default function HouseScreen() {
     return to - from;
   }
 
-  const adding = useAddThing(load);
+
+  // Its row as this page last read it, once the home it is kept with has landed.
+  const vehicle = shown ? things.find((one) => one.id === shown.id) ?? shown
+    // Its own place, before the read of every vehicle has landed.
+    : things.find((one) => isVehicle(one) && hasOwnPlace(one) && one.propertyId === placeId) ?? null;
+  const adding = useAdd({ things, vehicle, onAdded: load });
 
   /** Rooms added here are drawn for the rest of the visit, so adding one shows. */
   const [added, setAdded] = useState<string[]>([]);
@@ -187,7 +190,7 @@ export default function HouseScreen() {
     if (!placeId) return;
     const action = firstCapture.takeAction(['addRoom', 'addThing', 'addUpkeep']);
     if (action === 'addRoom') setOpen('room');
-    else if (action === 'addThing') adding.open(null);
+    else if (action === 'addThing') adding.openItem(null);
     else if (action === 'addUpkeep') setOpen('date');
     // `adding` is re-made every render; the hand-off is taken exactly once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -215,10 +218,6 @@ export default function HouseScreen() {
     () => jobs.filter((job) => dueNow(job)).sort((a, b) => a.dueAt!.localeCompare(b.dueAt!)),
     [jobs],
   );
-  // Its row as this page last read it, once the home it is kept with has landed.
-  const vehicle = shown ? things.find((one) => one.id === shown.id) ?? shown
-    // Its own place, before the read of every vehicle has landed.
-    : things.find((one) => isVehicle(one) && hasOwnPlace(one) && one.propertyId === placeId) ?? null;
   const items = useMemo(() => itemsOf(things), [things]);
   /**
    * Rooms in the order somebody put them in, or the usual one; whole house has a
@@ -329,7 +328,7 @@ export default function HouseScreen() {
             >
               <Icon name="close" size={20} color={Colors.textPrimary} />
             </Pressable>
-          ) : <AddPill onPress={() => setOpen('add')} accessibilityLabel="Add" />}
+          ) : <AddPill onPress={adding.menu} />}
         </View>
         <RoundButton icon="person" onPress={() => navigation.navigate('Profile')} accessibilityLabel="Account" />
       </View>
@@ -472,7 +471,7 @@ export default function HouseScreen() {
                     void reloadVehicles();
                     void load();
                   }}
-                  onAddDocument={() => setOpen('document')}
+                  onAddDocument={adding.openDocument}
                   onAllDocuments={() => navigation.navigate('Main', { screen: 'Documents' })}
                 />
               ) : <View style={styles.rooms}>
@@ -555,32 +554,6 @@ export default function HouseScreen() {
         <ViewSwitch view={views.view} onPress={views.change} />
       ) : null}
 
-      <Sheet visible={open === 'add' && !!vehicle} title={`Add to ${vehicle?.name}`} onClose={() => setOpen(null)}>
-        <View>
-          <RecordRow
-            picture={iconPicture('document')}
-            title="A document"
-            detail="Such as a receipt, a warrant or insurance"
-            onPress={() => setOpen('document')}
-          />
-          {([
-            ['wrench', 'Work done', 'Such as a service or repair', 'work'],
-            ['thing', 'A part', 'Such as tyres, a battery or an engine', 'part'],
-            ['camera', 'A photo', null, 'photo'],
-          ] as const).map(([icon, title, detail, next]) => (
-            <RecordRow
-              key={next}
-              picture={iconPicture(icon)}
-              title={title}
-              detail={detail}
-              onPress={() => {
-                setOpen(null);
-                setSheet(next);
-              }}
-            />
-          ))}
-        </View>
-      </Sheet>
       <Sheet visible={open === 'record'} title="What do you want to add?" onClose={() => setOpen(null)}>
         <View>
           <RecordRow
@@ -621,31 +594,6 @@ export default function HouseScreen() {
           await setUpNewHome(saved.householdId, type === 'boat' ? 'boat' : 'vehicle');
         }}
       />
-      <Sheet visible={open === 'add' && !vehicle} title="Add" onClose={() => setOpen(null)}>
-        <View>
-          <RecordRow
-            picture={iconPicture('camera')}
-            title="An item"
-            detail="Take a photo of its label, or enter the details"
-            onPress={() => {
-              setOpen(null);
-              adding.open(null);
-            }}
-          />
-          <RecordRow
-            picture={iconPicture('document')}
-            title="A document"
-            detail="Take a photo, choose a file or write a note"
-            onPress={() => setOpen('document')}
-          />
-          <RecordRow
-            picture={iconPicture('calendar')}
-            title="A service date"
-            detail="Such as gutters, filters or a heat pump"
-            onPress={() => setOpen('date')}
-          />
-        </View>
-      </Sheet>
       <Sheet visible={open === 'due'} title="Due now" onClose={() => setOpen(null)} closeLabel="Close">
         <View>
           {due.map((job) => (
@@ -659,25 +607,7 @@ export default function HouseScreen() {
         </View>
       </Sheet>
 
-      <AddThingSheet {...adding.sheet} recorded={items} />
-      {activeProperty ? (
-        <AddDocumentSheet
-          visible={open === 'document'}
-          householdId={activeProperty.householdId}
-          propertyId={activeProperty.id}
-          things={subjectsOf(things)}
-          about={vehicle}
-          locations={locations}
-          onClose={() => setOpen(null)}
-          onAdded={(documentId) => {
-            setOpen(null);
-            showToast('Saved', {
-              label: 'Open', onPress: () => navigation.navigate('DocumentDetail', { documentId }),
-            });
-            void load();
-          }}
-        />
-      ) : null}
+      {adding.sheets}
       <AddUpkeepSheet
         visible={open === 'date'}
         locations={locations}

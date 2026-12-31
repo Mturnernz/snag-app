@@ -7,28 +7,21 @@ import { Text } from '@snag/app-core/components/Text';
 import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
 
 import {
-  FINISH_AREAS, FINISH_TYPES, finishPicture, finishRooms, finishTitle, type Finish, type FinishType,
+  FINISH_AREAS, finishTitle, type Finish,
 } from '../lib/finishes';
 import type { Location } from '../types';
 import FieldBox from './FieldBox';
-import { RecordRow } from './RecordParts';
 
 /**
- * A finish for a room: one this home already has, or a new one.
- *
- * One already recorded is chosen and then asked only where it went, so its code
- * is never typed twice. A new one goes to the walkthrough (`onNew`).
+ * A finish this home already has, used somewhere else. It is asked only where it
+ * went, so its code is never typed twice. A new one goes through the walkthrough.
  */
-export default function AddFinishSheet({ visible, finishes, room, finish = null, urls = {}, locations, onNew, onAdd, onClose }: {
+export default function AddFinishSheet({ visible, room, finish, locations, onAdd, onClose }: {
   visible: boolean;
-  finishes: Finish[];
   /** The room it is for, `null` for the whole house. Absent when nobody has said. */
   room?: string | null;
-  /** Already chosen: straight to where it went. */
-  finish?: Finish | null;
-  urls?: Record<string, string>;
+  finish: Finish | null;
   locations: Location[];
-  onNew: (type: FinishType) => void;
   /** Resolves false when it was refused, which keeps what was chosen here. */
   onAdd: (finish: Finish, room: string | null, areas: string[]) => Promise<boolean>;
   onClose: () => void;
@@ -65,36 +58,7 @@ export default function AddFinishSheet({ visible, finishes, room, finish = null,
     }
   }
 
-  if (!chosen) {
-    return (
-      <Sheet visible={visible} title="Add a finish" onClose={onClose}>
-        <View>
-          <Text style={styles.heading} accessibilityRole="header">{finishes.length > 0 ? 'A new one' : 'What is it?'}</Text>
-          <View style={styles.chips}>
-            {FINISH_TYPES.map((type) => <Chip key={type} label={type} onPress={() => onNew(type)} />)}
-          </View>
-        </View>
-        {finishes.length > 0 ? (
-          <View>
-            <Text style={styles.heading} accessibilityRole="header">One already recorded</Text>
-            {finishes.map((one) => {
-              const picture = finishPicture(one);
-              return (
-                <RecordRow
-                  key={one.id}
-                  picture={picture}
-                  url={urls[picture.path ?? '']}
-                  title={finishTitle(one)}
-                  detail={finishRooms(one)}
-                  onPress={() => setChosen(one)}
-                />
-              );
-            })}
-          </View>
-        ) : null}
-      </Sheet>
-    );
-  }
+  if (!chosen) return null;
 
   return (
     <Sheet

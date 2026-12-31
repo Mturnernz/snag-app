@@ -196,10 +196,14 @@ async function open(over: Partial<any> = {}) {
   return result;
 }
 
-/** Presses one of the choices behind the page's own *Add*. */
+/** A photo, from the link beside the ones already there. */
+const addPhoto = async (r: RenderResult, label: string) => {
+  await TestRenderer.act(async () => { pressable(r, 'Add a photo').props.onPress(); });
+  await TestRenderer.act(async () => { await pressable(r, label).props.onPress(); });
+};
+/** Presses one of the three choices behind *Add*. */
 const add = async (r: RenderResult, label: string) => {
-  const name = r.root.findAll((n) => /^Add to /.test(n.props.accessibilityLabel ?? '') && n.props.onPress, { deep: true })[0];
-  await TestRenderer.act(async () => { name.props.onPress(); });
+  await TestRenderer.act(async () => { pressable(r, 'Add').props.onPress(); });
   await TestRenderer.act(async () => { await pressable(r, label).props.onPress(); });
 };
 
@@ -307,13 +311,16 @@ describe('ThingDetailScreen', () => {
   // Android Chrome drops the camera from a picker that takes several files, so
   // one *Add photos* meant leaving the app to photograph the thing in front of
   // you. Both sit beside adding a document, in the section that attaches things.
-  it('offers the camera and the library beside adding a document', async () => {
+  it('offers the camera and the library for a photo, and only three things behind Add', async () => {
     const result = await open({ name: 'Oven', photoPaths: ['h1/plate.jpg'] });
-    await TestRenderer.act(async () => { pressable(result, 'Add to Oven').props.onPress(); });
-
-    for (const label of ['Take a photo', 'Choose photos', 'Add a document', 'Add work done']) {
+    for (const label of ['Add a photo', 'Add work done', 'Add a service date']) {
       expect(pressable(result, label)).toBeTruthy();
     }
+    await TestRenderer.act(async () => { pressable(result, 'Add a photo').props.onPress(); });
+    expect(pressable(result, 'Take a photo')).toBeTruthy();
+    expect(pressable(result, 'Choose photos')).toBeTruthy();
+    await TestRenderer.act(async () => { pressable(result, 'Add').props.onPress(); });
+    for (const label of ['An item', 'A document', 'A note']) expect(pressable(result, label)).toBeTruthy();
   });
 
   describe('a note', () => {
@@ -325,14 +332,23 @@ describe('ThingDetailScreen', () => {
     it('is added from Add, shown on the page and kept in step with its box', async () => {
       const result = await open({ name: 'Oven' });
       mock_updateThing.mockResolvedValue(thing({ name: 'Oven', notes: 'Left element is slow' }));
-      await add(result, 'Add a note');
+      await add(result, 'A note');
       await type(result, 'Note', ' Left element is slow ');
       await save(result);
       expect(mock_updateThing).toHaveBeenCalledWith('t1', { notes: 'Left element is slow' });
-      expect(mock_showToast).toHaveBeenCalledWith('Note saved');
+      expect(mock_showToast).toHaveBeenCalledWith('Note saved', undefined);
       expect(texts(result)).toContain('Left element is slow');
       expect(boxes(result).Notes.props.value).toBe('Left element is slow');
       expect(pressable(result, 'Edit note')).toBeTruthy();
+    });
+
+    it('joins the one already there, never replacing it', async () => {
+      const result = await open({ name: 'Oven', notes: 'Old' });
+      mock_updateThing.mockResolvedValue(thing({ name: 'Oven', notes: 'Old\n\nNew' }));
+      await add(result, 'A note');
+      await type(result, 'Note', 'New');
+      await save(result);
+      expect(mock_updateThing).toHaveBeenCalledWith('t1', { notes: 'Old\n\nNew' });
     });
 
     it('is deleted when saved empty, and writes nothing when there was none', async () => {
@@ -342,7 +358,7 @@ describe('ThingDetailScreen', () => {
       await type(result, 'Note', '');
       await save(result);
       expect(mock_updateThing).toHaveBeenCalledWith('t1', { notes: null });
-      await add(result, 'Add a note');
+      await add(result, 'A note');
       await save(result);
       expect(mock_updateThing).toHaveBeenCalledTimes(1);
       result.getByText('Write a note first.');
@@ -352,7 +368,7 @@ describe('ThingDetailScreen', () => {
       const paint = { kind: 'finish', name: 'Wan White', notes: 'Main wall' };
       const result = await open(paint);
       mock_updateThing.mockResolvedValue(thing({ ...paint, spec: { note: 'Tin in the shed' } }));
-      await add(result, 'Add a note');
+      await add(result, 'A note');
       await TestRenderer.act(async () => {
         result.root.findAll((n) => typeof n.type === 'string' && n.props.accessibilityLabel === 'Note'
           && 'onChangeText' in n.props, { deep: true }).forEach((n) => n.props.onChangeText('Tin in the shed'));
@@ -364,7 +380,7 @@ describe('ThingDetailScreen', () => {
     it('keeps the words when they do not save', async () => {
       const result = await open({ name: 'Oven' });
       mock_updateThing.mockRejectedValueOnce(new Error('No connection'));
-      await add(result, 'Add a note');
+      await add(result, 'A note');
       await type(result, 'Note', 'Slow');
       await save(result);
       result.getByText('No connection');
@@ -377,7 +393,7 @@ describe('ThingDetailScreen', () => {
     mock_compressAndUpload.mockResolvedValueOnce({ path: 'h1/shot.jpg' });
     const result = await open({ photoPaths: ['h1/plate.jpg'] });
 
-    await add(result, 'Take a photo');
+    await addPhoto(result, 'Take a photo');
 
     expect(mock_pickPhotos).not.toHaveBeenCalled();
     expect(mock_updateThing).toHaveBeenCalledWith('t1', { photoPaths: ['h1/plate.jpg', 'h1/shot.jpg'] });
@@ -392,7 +408,7 @@ describe('ThingDetailScreen', () => {
       .mockResolvedValueOnce({ path: 'h1/b.jpg' });
     const result = await open({ photoPaths: ['h1/plate.jpg'] });
 
-    await add(result, 'Choose photos');
+    await addPhoto(result, 'Choose photos');
 
     expect(mock_updateThing).toHaveBeenCalledTimes(1);
     expect(mock_updateThing).toHaveBeenCalledWith('t1', {
@@ -407,7 +423,7 @@ describe('ThingDetailScreen', () => {
     mock_compressAndUpload.mockResolvedValueOnce({ path: 'bach/a.jpg' });
     const result = await open({ householdId: 'bach' });
 
-    await add(result, 'Choose photos');
+    await addPhoto(result, 'Choose photos');
 
     expect(mock_photoFileName).toHaveBeenCalledWith('bach');
   });
@@ -421,7 +437,7 @@ describe('ThingDetailScreen', () => {
       .mockRejectedValueOnce(new Error('Network'));
     const result = await open({ photoPaths: [] });
 
-    await add(result, 'Choose photos');
+    await addPhoto(result, 'Choose photos');
 
     expect(mock_updateThing).toHaveBeenCalledWith('t1', { photoPaths: ['h1/a.jpg'] });
     expect(mock_showAlert).toHaveBeenCalledWith("1 of 2 didn't save", expect.any(String));
@@ -431,7 +447,7 @@ describe('ThingDetailScreen', () => {
     mock_pickPhotos.mockResolvedValue({ uris: [], dropped: 0 });
     const result = await open({ photoPaths: ['h1/plate.jpg'] });
 
-    await add(result, 'Choose photos');
+    await addPhoto(result, 'Choose photos');
 
     expect(mock_updateThing).not.toHaveBeenCalled();
   });
@@ -443,7 +459,7 @@ describe('ThingDetailScreen', () => {
     mock_compressAndUpload.mockResolvedValueOnce({ path: 'h1/a.jpg' });
     const result = await open({ photoPaths: [] });
 
-    await add(result, 'Choose photos');
+    await addPhoto(result, 'Choose photos');
 
     expect(mock_updateThing).toHaveBeenCalledWith('t1', { photoPaths: ['h1/a.jpg'] });
     expect(mock_showAlert).toHaveBeenCalledWith('5 at a time', expect.stringContaining('other 3'));
@@ -1272,7 +1288,7 @@ describe('photos added on this phone or the other one', () => {
     const result = await open({ photoPaths: ['h1/plate.jpg', 'h1/gone.jpg'] });
     mock_getThing.mockResolvedValue(thing({ photoPaths: ['h1/plate.jpg'] }));
 
-    await add(result, 'Take a photo');
+    await addPhoto(result, 'Take a photo');
 
     expect(mock_updateThing).toHaveBeenCalledWith('t1', { photoPaths: ['h1/plate.jpg', 'h1/shot.jpg'] });
   });
@@ -1406,7 +1422,7 @@ describe('what was done to it', () => {
 
   it('keeps work as a dated note about the item, and changes no service', async () => {
     const r = await open({ name: 'Heat pump' });
-    await add(r, 'Add work done');
+    await TestRenderer.act(async () => { pressable(r, 'Add work done').props.onPress(); });
     await TestRenderer.act(async () => { boxes(r)['What was done'].props.onChangeText('Fan replaced'); });
     await TestRenderer.act(async () => { boxes(r)['Cost (optional)'].props.onChangeText('$180'); });
     await TestRenderer.act(async () => { await button(r)[0].props.onPress(); });

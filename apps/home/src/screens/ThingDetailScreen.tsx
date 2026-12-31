@@ -3,7 +3,6 @@ import {
   View,
   ScrollView,
   Pressable,
-  Modal,
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
@@ -19,22 +18,21 @@ import DateField from '@snag/app-core/components/DateField';
 import PhotoRemoveButton from '@snag/app-core/components/PhotoRemoveButton';
 import PhotoViewer from '@snag/app-core/components/PhotoViewer';
 import { openUrl } from '@snag/app-core/lib/openUrl';
-import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { Colors, FIELD_LINE, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { PHOTO_REFRESH_MS, useKeepCurrent } from '@snag/app-core/hooks/useKeepCurrent';
 import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
-import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import {
   coveredUntil, describeCycle, documentName, formatLooseDate,
   joinPaintAreas, paintAreas, parseLooseDate, serviceJobFor, swatchColour, thingHeadline, dayKey,
   formatDayFirst, labelOffers, labelOffersUpdate, partLine, type LabelOffer, type LabelReadingToCheck,
-  type ProductFacts, type ProductLookup, wholePlace,
+  type ProductFacts, type ProductLookup, wholePlace, areaWord,
 } from '@snag/supabase-queries';
 import {
-  createDocument, createSnag, deleteStoredFiles, deleteThing, getFileUrls, getLabelReadingsToCheck,
-  getProductLookup, getSnags, getThing, lookUpProduct, readLabel, resolveLabelReading, setSnagStatus,
-  updateSnag, updateThing, getThings, setThingUses,
+  createSnag, deleteStoredFiles, deleteThing, getFileUrls, getLabelReadingsToCheck,
+  getProductLookup, getSnags, getThing, readLabel, resolveLabelReading, setSnagStatus,
+  updateSnag, updateThing, getThings,
 } from '@snag/app-core/lib/supabase';
 import { addPhotos, PhotoSource } from '@snag/app-core/lib/addPhotos';
 import { deleteFileLater, keepFile, withoutPhoto, withPhotoBack } from '@snag/app-core/lib/photoEdits';
@@ -44,15 +42,18 @@ import { DocumentRecordRow, LooseFileRow } from '../components/DocumentRow';
 import NoteSheet from '../components/NoteSheet';
 import ItemView, { CodePanel, ServicePanel } from '../components/ItemView';
 import PicturePage from '../components/PicturePage';
-import { Foot, iconPicture, RecordRow, Section, SolidButton } from '../components/RecordParts';
-import WorkDoneSheet, { type WorkDone } from '../components/WorkDoneSheet';
+import { Foot, iconPicture, LinkButton, OutlineButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import MarkDoneSheet from '../components/MarkDoneSheet';
+import { Chip } from '../components/DocumentFields';
+import FieldBox from '../components/FieldBox';
+import WorkDoneSheet from '../components/WorkDoneSheet';
 import { noteInSpec, noteOf } from '../lib/notes';
 import {
-  dayWords, historyOf, isWorkDone, itemPicture, itemsOf, ownerOf, roomPicture, roomTone, subjectsOf,
+  historyOf, isWorkDone, itemPicture, ownerOf, subjectsOf,
 } from '../lib/record';
-import { fieldWords } from '../lib/finishes';
+import { fieldWords, isFinish, surfacesOf } from '../lib/finishes';
 import { dueNow } from '../lib/upkeep';
-import { finishJob } from '../lib/dates';
+import { keepWork } from '../lib/dates';
 import { isVehicle } from '../lib/vehicles';
 import { useVehicles } from '../hooks/useVehicles';
 import Sheet from '@snag/app-core/components/Sheet';
@@ -62,8 +63,8 @@ import ComposeBar from '@snag/app-core/components/ComposeBar';
 import LabelReadingCard from '../components/LabelReadingCard';
 import PaintAreaSheet from '../components/PaintAreaSheet';
 import ProductFactsCard from '../components/ProductFactsCard';
-import LinkAssetsSheet from '@snag/app-core/components/LinkAssetsSheet';
 import { showAlert } from '@snag/app-core/lib/alert';
+import { PrimaryButton } from '@snag/app-core/components/Grouped';
 import { labelReadingEnabled } from '../lib/labelReading';
 import { copyToClipboard } from '@snag/app-core/lib/clipboard';
 import {
@@ -112,6 +113,9 @@ type Route = RouteProp<RootStackParamList, 'ThingDetail'>;
  *   strings people read aloud character by character or paste into a search
  *   box — `MSZ-AP50VGK`, `7BB 83/018` — and I/l/1 collapsing is a real cost
  *   when somebody is waiting on the other end of a phone.
+ * - **The warranty is not a box.** Its date is on the receipt or the warranty
+ *   itself, and is read from there (`coveredUntil`). One typed here before
+ *   that keeps its box, so it can still be corrected or emptied.
  * - **A service interval does not schedule anything.** It writes `repeat_days`
  *   onto a snag, using the recurring mechanism the list already has. The moment
  *   there are two ways to schedule something in this app, neither is
@@ -154,16 +158,6 @@ const dateFieldsFor = (kind: ThingKind) =>
   kind === 'consumable'
     ? []
     : kind === 'finish' ? DATE_FIELDS.filter((field) => field.key !== 'installedAt') : DATE_FIELDS;
-
-/**
- * What goes on the shopping list for a consumable: the brand and the product
- * as they are read off the shelf — *Finish Quantum Ultimate* — or its name
- * when neither was recorded.
- */
-export function consumableItem(thing: Thing): string {
-  const shelf = [thing.make, thing.model].filter((one) => one && one.trim()).join(' ').trim();
-  return shelf || thingHeadline(thing);
-}
 
 /** How often a lookup still under way is asked about again, while the page is open. */
 const LOOKUP_POLL_MS = 8_000;
@@ -251,7 +245,6 @@ export default function ThingDetailScreen() {
   const { showToast } = useToast();
   const { show } = useVehicles();
   const keyboard = useKeyboardInset();
-  const edge = useEdgeInsets();
 
   const [thing, setThingState] = useState<Thing | null>(null);
   const thingRef = useRef<Thing | null>(null);
@@ -266,13 +259,6 @@ export default function ThingDetailScreen() {
   const [viewing, setViewing] = useState<number | null>(null);
   /** Twelve chips stand down to one pill until somebody says otherwise. */
   const [roomOpen, setRoomOpen] = useState(false);
-  /**
-   * A consumable's *Used with* picker, and what it offers: everything recorded
-   * at this place that is not itself used up. Read when it opens, never fatal.
-   */
-  const [usesOpen, setUsesOpen] = useState(false);
-  const [usable, setUsable] = useState<Thing[]>([]);
-  const [usableLoading, setUsableLoading] = useState(false);
   const [service, setService] = useState<ServiceDraft | null>(null);
   /**
    * The repeating job on the list that services this thing, if any. The one
@@ -290,7 +276,6 @@ export default function ThingDetailScreen() {
    * been looked up — kept per model, so every thing of that model shows it.
    */
   const [lookup, setLookup] = useState<ProductLookup | null>(null);
-  const [looking, setLooking] = useState(false);
   const [consumableDraft, setConsumableDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [, setSaving] = useState(false);
@@ -307,8 +292,10 @@ export default function ThingDetailScreen() {
   const [adding, setAdding] = useState(false);
   const [partSheet, setPartSheet] = useState(false);
   const [noteSheet, setNoteSheet] = useState(false);
-  /** *Add work done*, or *Mark as serviced*. */
+  /** *Add work done*, or *Mark done* on its service. */
   const [workSheet, setWorkSheet] = useState<'work' | 'service' | null>(null);
+  /** The label just photographed is being read. */
+  const [labelReading, setLabelReading] = useState(false);
   const [draft, setDraftState] = useState<Draft | null>(null);
   const draftRef = useRef<Draft | null>(null);
   const setDraft = useCallback((next: Draft | null | ((d: Draft | null) => Draft | null)) => {
@@ -340,24 +327,14 @@ export default function ThingDetailScreen() {
 
   /** Adding a document, or giving details to the file at `path`. */
   const [documentSheet, setDocumentSheet] = useState<{ path: string | null } | null>(null);
-  /** The place's record: for the room's picture, and for what a document can be for. */
+  /** The place's record: for what a document can be for, and what this is a part of. */
   const [placeThings, setPlaceThings] = useState<Thing[]>([]);
-  const [roomUrl, setRoomUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!propertyId) return undefined;
     let live = true;
-    (async () => {
-      const rows = (await getThings(propertyId)) ?? [];
-      if (!live) return;
-      setPlaceThings(rows);
-      const room = thingRef.current?.room;
-      const path = room ? roomPicture(room, rows).path : null;
-      if (!path) return;
-      const link = (await getFileUrls([path]))[path];
-      if (live) setRoomUrl(link ?? null);
-    })().catch(() => {});
+    Promise.resolve(getThings(propertyId)).then((rows) => { if (live) setPlaceThings(rows ?? []); }, () => {});
     return () => { live = false; };
-  }, [propertyId, thing?.room]);
+  }, [propertyId]);
   function openDocumentSheet(path: string | null) {
     setDocumentSheet({ path });
     // The other items it might also be for. Without them it is still for this one.
@@ -441,8 +418,7 @@ export default function ThingDetailScreen() {
   // The lookup is keyed by the make and model, so it is read again whenever
   // either is changed — a corrected model number is a different model. Never
   // fatal: a page that cannot see what the maker says still shows the record.
-  // Off with label reading (lib/labelReading.ts): the lookup is the same model
-  // on the same key, and *Look it up* would be a button that cannot work.
+  // Off with label reading (lib/labelReading.ts), which is what starts one.
   const lookupKinds = labelReadingEnabled() && !!thing
     && (KINDS_WITH_CONSUMABLES.includes(thing.kind) || KINDS_WITH_SERVICING.includes(thing.kind));
   const refreshLookup = useCallback(async () => {
@@ -463,10 +439,10 @@ export default function ThingDetailScreen() {
   // usually still running when this page first opens. Asked about again while
   // it is, and never after — one small read, not a search.
   useEffect(() => {
-    if (lookup?.status !== 'pending' || looking) return;
+    if (lookup?.status !== 'pending') return;
     const timer = setTimeout(refreshLookup, LOOKUP_POLL_MS);
     return () => clearTimeout(timer);
-  }, [lookup, looking, refreshLookup]);
+  }, [lookup, refreshLookup]);
 
   /**
    * **Leaving saves.** The page used to be a form with one Save button, and a
@@ -555,37 +531,6 @@ export default function ThingDetailScreen() {
     } finally {
       setLabelRetrying(false);
     }
-  }
-
-  /**
-   * *Look it up*, or *Try again* on one that failed. Awaited, because the page
-   * is open and the card says it is looking; the answer shown is whatever the
-   * server kept, re-read, so the card and the kept row cannot disagree. A
-   * refusal in words (not set up, no model number) is said once, as a toast.
-   */
-  async function lookItUp(again: boolean) {
-    const current = thingRef.current;
-    if (!current || looking || !current.make?.trim() || !current.model?.trim()) return;
-    setLooking(true);
-    let words: string | null = null;
-    try {
-      const kept = await lookUpProduct({
-        householdId: current.householdId,
-        make: current.make.trim(),
-        model: current.model.trim(),
-        name: current.name,
-        again,
-      });
-      if (kept) setLookup(kept);
-      else await refreshLookup();
-    } catch (err: any) {
-      words = err?.message ?? null;
-      // The search goes on behind a deadline that ran out; the row says where.
-      await refreshLookup();
-    } finally {
-      setLooking(false);
-    }
-    if (words) showToast(words);
   }
 
   async function addFactPart(part: ProductFacts['parts'][number]) {
@@ -767,8 +712,9 @@ export default function ThingDetailScreen() {
    * the PDF export follows for a photograph that will not come, and the paste
    * screen follows for a write that fails part way.
    */
-  async function attachPhotos(source: PhotoSource) {
-    if (!thing || busy) return;
+  async function attachPhotos(source: PhotoSource): Promise<string[]> {
+    if (!thing || busy) return [];
+    let kept: string[] = [];
     setBusy(true);
     try {
       // The thing's own household's folder, not the home being shown: a link
@@ -783,10 +729,40 @@ export default function ThingDetailScreen() {
           { photoPaths: [...fresh.photoPaths, ...added] },
           added.length === 1 ? 'Photo added' : `${added.length} photos added`,
         );
+        kept = added;
       }, source);
     } finally {
       setBusy(false);
     }
+    return kept;
+  }
+
+  /**
+   * *Photograph the label*, for an item with no make or model: the photo is
+   * kept, then read, and what it says arrives as the card that is checked
+   * before anything is written. With reading off, the boxes open instead.
+   */
+  async function photographLabel() {
+    if (!thing) return;
+    const [path] = await attachPhotos('camera');
+    if (!path) return;
+    if (!labelReadingEnabled()) {
+      setEditing(true);
+      return;
+    }
+    setLabelReading(true);
+    let words = "Couldn't read that label. Type the details in instead.";
+    try {
+      await readLabel(path, thing.kind);
+    } catch (err: any) {
+      words = err?.message ?? words;
+    }
+    // What the server kept is what the card shows, so the two cannot disagree.
+    const waiting = await getLabelReadingsToCheck(thing.propertyId).catch(() => []);
+    const check = waiting.filter((one) => one.thingId === thing.id).pop() ?? null;
+    setLabelCheck(check);
+    setLabelReading(false);
+    if (!check) showToast(words);
   }
 
   /**
@@ -856,38 +832,6 @@ export default function ThingDetailScreen() {
     if (!item || !thing) return;
     setConsumableDraft('');
     await patch({ consumables: [...thing.consumables, item] }, 'Added');
-  }
-
-  /** Opens *Used with*, reading what this place has recorded to offer. */
-  async function openUses() {
-    if (!thing) return;
-    setUsesOpen(true);
-    setUsableLoading(true);
-    try {
-      const all = await getThings(thing.propertyId);
-      setUsable(itemsOf(all).filter((one) => one.kind !== 'consumable' && one.id !== thing.id));
-    } catch {
-      setUsable([]);
-    } finally {
-      setUsableLoading(false);
-    }
-  }
-
-  /** The whole set, in one write, then the record read again so the pills say what was kept. */
-  async function saveUses(ids: string[]) {
-    if (!thing) return;
-    setBusy(true);
-    try {
-      await setThingUses(thing.id, ids);
-      setUsesOpen(false);
-      const fresh = await getThing(thing.id);
-      setThing(fresh);
-      showToast('Saved');
-    } catch (err: any) {
-      showAlert("Couldn't save that", err?.message ?? 'Please try again.');
-    } finally {
-      setBusy(false);
-    }
   }
 
   /**
@@ -1010,7 +954,7 @@ export default function ThingDetailScreen() {
       const created = await createSnag({
         propertyId: next.propertyId,
         room: next.room,
-        description: `Service the ${thingHeadline(next).toLowerCase()}${by ? ` · ${by}` : ''}`,
+        description: `Service the ${thingHeadline(next).toLowerCase()}${by ? `, ${by}` : ''}`,
         thingId: next.id,
         dueAt: due,
         repeatDays: service.days,
@@ -1064,42 +1008,6 @@ export default function ThingDetailScreen() {
     if (await save()) setEditing(false);
   }
 
-  /**
-   * Work somebody recorded, kept as a dated note about this item. A service is
-   * ticked off first, which moves its date on; the date typed wins over the one
-   * that worked out. Once it is ticked nothing here throws, because pressing
-   * *Save* again would tick it twice.
-   */
-  async function saveWork(done: WorkDone) {
-    if (!thing) return;
-    let trouble: string | null = null;
-    if (workSheet === 'service' && serviceJob) {
-      const { job, unset } = await finishJob(serviceJob, done.next);
-      if (unset) {
-        trouble = 'The service is saved. Its next date is not: set it under Change the service dates.';
-      }
-      setServiceJob(job);
-    }
-    const note = {
-      propertyId: thing.propertyId, kind: 'note' as const, name: done.what, fromName: done.by, dated: done.when,
-      amount: done.amount, endsOn: null, notes: done.what, photoPaths: [], documentPaths: [], wholeHouse: false,
-      thingIds: [thing.id],
-    };
-    if (workSheet === 'service') {
-      try {
-        await createDocument(note);
-      } catch {
-        trouble = 'The service is saved, but not in the history. Add it with Add work done.';
-      }
-    } else {
-      await createDocument(note);
-    }
-    setWorkSheet(null);
-    if (trouble) showAlert('Partly saved', trouble);
-    else showToast(done.next ? `Saved. Next due ${dayWords(`${done.next}T12:00:00`)}` : 'Saved');
-    void refreshDocuments();
-  }
-
   async function handleDelete() {
     if (!thing) return;
     setConfirmDelete(false);
@@ -1125,6 +1033,7 @@ export default function ThingDetailScreen() {
   }
 
   const words = fieldWords(thing.kind);
+  const kindOfPlace = properties?.find((p) => p.id === thing.propertyId)?.kind;
   const isPaint = thing.kind === 'finish';
   // A paint's hex is not a box in the card: it is the swatch tile among the
   // photos and a line of text under them.
@@ -1133,7 +1042,8 @@ export default function ThingDetailScreen() {
     : thing.kind === 'consumable'
       ? CONSUMABLE_SPEC_FIELDS
       : KINDS_WITH_SERIAL.includes(thing.kind) ? MADE_FIELDS : [];
-  const dateFields = dateFieldsFor(thing.kind);
+  const dateFields = dateFieldsFor(thing.kind)
+    .filter((field) => field.key !== 'warrantyUntil' || !!thing.warrantyUntil || !!draft?.warrantyUntil.trim());
   // Every field the kind can answer is named on screen, empty or not. It used
   // to show only what was filled in, with the rest behind an "Add a detail" row
   // — which reads as tidy and is why nobody could tell what the record could
@@ -1159,13 +1069,20 @@ export default function ThingDetailScreen() {
   }
   const cover = coveredUntil(thing, documents);
   const picture = itemPicture(thing);
-  const tone = roomTone(thing.room);
   /** The boat, car or caravan it is a part of, which stands where a room would. */
   const owner = ownerOf(thing, placeThings);
+  /** Where it is, said under its name: its room, and what a finish is on there. */
+  const place = owner ? thingHeadline(owner)
+    : thing.room ?? wholePlace(kindOfPlace);
+  const surfaces = isFinish(thing) ? surfacesOf(thing) : '';
+  const where = surfaces && surfaces !== thingHeadline(thing)
+    ? `${place}, ${surfaces[0].toLowerCase()}${surfaces.slice(1)}` : place;
+  const nameless = (thing.kind === 'appliance' || thing.kind === 'fitting')
+    && !thing.make?.trim() && !thing.model?.trim() && !labelCheck;
   // Work somebody typed in is the item's history, not its paperwork.
   const papers = documents.filter((d) => !isWorkDone(d));
   const pills = offered.length > 0 ? (
-    <View style={styles.offers}>
+    <View style={styles.chips}>
       {offered.map((field) => (
         <Pressable
           key={field.key}
@@ -1174,10 +1091,8 @@ export default function ThingDetailScreen() {
           accessibilityRole="button"
           accessibilityLabel={`Add ${field.label.toLowerCase()}`}
         >
-          <View style={styles.offer}>
-            <Icon name="add" size={14} color={Colors.primary} />
-            <Text style={styles.offerLabel}>{field.label}</Text>
-          </View>
+          <Icon name="add" size={16} color={Colors.primary} />
+          <Text style={styles.offerLabel}>{field.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -1198,64 +1113,45 @@ export default function ThingDetailScreen() {
           url={photoUrls[picture.path ?? '']}
           onPicture={photoUrls[picture.path ?? ''] ? () => setViewing(0) : undefined}
           title={thingHeadline(thing)}
-          detail={properties.length > 1 ? thing.propertyName : null}
+          detail={where}
+          onDetail={() => {
+            if (owner) {
+              show(owner);
+              navigation.navigate('Main', { screen: 'House' });
+            } else navigation.navigate('HouseRoom', { room: thing.room });
+          }}
           onEdit={() => setEditing(true)}
           editLabel="Edit the details"
           footer={(
             <Foot hint="Photos, documents or notes">
               <SolidButton
                 label="Add"
-                colour={tone.action}
                 onPress={() => setAdding(true)}
                 accessibilityLabel={`Add to ${thingHeadline(thing)}`}
               />
             </Foot>
           )}
         >
-        {/* ── Where it went ──
-            A paint's answer to "which one is this": two paints in one room are
-            told apart by where each went, so it sits above the photos rather
-            than at the foot of the card. One row, scrolling sideways rather
-            than wrapping; each pill opens the sheet to change it, and the +
-            adds another. */}
-        {isPaint ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            style={styles.areas}
-            contentContainerStyle={styles.areasRow}
-          >
-            {areas.map((area, index) => (
-              <Pressable
-                key={`${area}-${index}`}
-                onPress={() => setAreaSheet({ index })}
-                style={styles.areaTap}
-                accessibilityRole="button"
-                accessibilityLabel={`Where it went: ${area}. Change`}
-              >
-                <View style={styles.area}>
-                  <Text style={styles.areaLabel}>{area}</Text>
-                  <Icon name="pencil" size={12} color={Colors.primary} />
-                </View>
-              </Pressable>
-            ))}
-            <Pressable
-              onPress={() => setAreaSheet({ index: null })}
-              style={styles.areaTap}
-              accessibilityRole="button"
-              accessibilityLabel={areas.length > 0 ? 'Add another place it went' : 'Add where it went'}
-            >
-              <View style={[styles.areaAdd, areas.length === 0 && styles.areaAddWide]}>
-                <Icon name="add" size={16} color={Colors.primary} />
-                {areas.length === 0 ? <Text style={styles.areaAddLabel}>Where it went</Text> : null}
-              </View>
-            </Pressable>
-          </ScrollView>
-        ) : null}
           <CodePanel thing={thing} words={words} onCopy={copy} />
+          {nameless ? (
+            <View style={styles.missing}>
+              <Text style={styles.missingTitle}>Add its make and model</Text>
+              <Text style={styles.none}>{"You'll need them for parts, repairs and warranty claims."}</Text>
+              {labelReading ? (
+                <View style={styles.reading}>
+                  <ActivityIndicator color={Colors.primary} />
+                  <Text style={styles.none}>Reading the label</Text>
+                </View>
+              ) : (
+                <View style={styles.missingButtons}>
+                  <SolidButton label="Photograph the label" icon="camera" full disabled={busy} onPress={photographLabel} />
+                  <OutlineButton label="Type them in" full onPress={() => setEditing(true)} />
+                </View>
+              )}
+            </View>
+          ) : null}
           {serviceJob && dueNow(serviceJob) ? (
-            <ServicePanel job={serviceJob} tone={tone.action} onDone={() => setWorkSheet('service')} />
+            <ServicePanel job={serviceJob} onDone={() => setWorkSheet('service')} />
           ) : null}
         {labelCheck ? (
           <LabelReadingCard
@@ -1293,7 +1189,7 @@ export default function ThingDetailScreen() {
                 <Text style={styles.fromKey}>Installed during</Text>
                 <Text style={styles.fromName} numberOfLines={1}>
                   {thing.projectName}
-                  {thing.projectFinishedOn ? ` · ${formatLooseDate(thing.projectFinishedOn)}` : ''}
+                  {thing.projectFinishedOn ? `, ${formatLooseDate(thing.projectFinishedOn)}` : ''}
                 </Text>
               </View>
               <Icon name="chevron-forward" size="sm" color={Colors.primary} />
@@ -1310,95 +1206,15 @@ export default function ThingDetailScreen() {
         ) : null}
           <ItemView
             thing={thing}
-            things={placeThings}
-            vehicle={owner}
-            roomUrl={owner ? null : roomUrl}
             service={serviceJob}
             cover={cover}
             history={historyOf(thing, documents, serviceJob)}
             labelFacts={facts}
             onCopy={copy}
-            onRoom={() => {
-              if (owner) {
-                show(owner);
-                navigation.navigate('Main', { screen: 'House' });
-              } else navigation.navigate('HouseRoom', { room: thing.room });
-            }}
             onDocument={(documentId) => navigation.navigate('DocumentDetail', { documentId })}
             onNote={() => setNoteSheet(true)}
             onCart={shopping ? addToShoppingList : undefined}
           />
-        {/* ── what it goes with ──────────────────────────────────────────
-            A consumable says what it is used with, and each one opens; an
-            appliance says what it uses. One link, read from both ends
-            (`home.thing_uses`), so the two pages cannot disagree. */}
-        {thing.kind === 'consumable' ? (
-          <>
-            <Text style={styles.sectionLabel}>Used with</Text>
-            <View style={styles.chips}>
-              {(thing.usedWith ?? []).map((link) => (
-                <Pressable
-                  key={link.id}
-                  onPress={() => navigation.push('ThingDetail', { thingId: link.id })}
-                  style={styles.chipTap}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${link.name ?? 'it'}`}
-                >
-                  <View style={styles.chip}>
-                    <Text style={styles.chipLabel}>{link.name ?? 'Unnamed'}</Text>
-                  </View>
-                </Pressable>
-              ))}
-              {(thing.usedWith ?? []).length === 0 ? (
-                <View style={styles.chipTap}>
-                  <Text style={styles.serviceNow}>Nothing</Text>
-                </View>
-              ) : null}
-              <Pressable
-                onPress={openUses}
-                disabled={busy}
-                style={styles.change}
-                accessibilityRole="button"
-                accessibilityLabel="Change what it is used with"
-              >
-                <Text style={styles.changeLabel}>Change</Text>
-              </Pressable>
-            </View>
-            {/* The cart beside a part, for the pack itself. */}
-            {shopping ? <Pressable
-              onPress={() => addToShoppingList(consumableItem(thing))}
-              disabled={busy}
-              style={styles.addDetail}
-              accessibilityRole="button"
-              accessibilityLabel="Running low — add it to the shopping list"
-            >
-              <Icon name="cart-outline" size="sm" color={Colors.primary} />
-              <Text style={styles.addDetailLabel}>Running low — add to the shopping list</Text>
-            </Pressable> : null}
-          </>
-        ) : (thing.uses ?? []).length > 0 ? (
-          <>
-            <Text style={styles.sectionLabel}>Uses</Text>
-            <View style={styles.chips}>
-              {(thing.uses ?? []).map((link) => (
-                <Pressable
-                  key={link.id}
-                  onPress={() => navigation.push('ThingDetail', { thingId: link.id })}
-                  style={styles.chipTap}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${link.name ?? 'it'}`}
-                >
-                  <View style={styles.chip}>
-                    <Text style={styles.chipLabel}>
-                      {[link.make, link.name].filter(Boolean).join(' ') || 'Unnamed'}
-                    </Text>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-          </>
-        ) : null}
-
         {/* ── what the maker says ──────────────────────────────────────
             Beside what it takes and how it is serviced, because those are the
             two things it answers — and each of its offers writes into one of
@@ -1407,9 +1223,7 @@ export default function ThingDetailScreen() {
           <ProductFactsCard
             thing={thing}
             lookup={lookup}
-            looking={looking}
             busy={busy}
-            onLookUp={lookItUp}
             onOpen={openUrl}
             onAddPart={addFactPart}
             onService={(days) => openService(days)}
@@ -1476,15 +1290,11 @@ export default function ThingDetailScreen() {
               <Text style={styles.none}>Such as the receipt, the warranty or the manual.</Text>
             ) : null}
           </Section>
-        {report ? <Pressable
-          onPress={() => setReporting(true)}
-          style={styles.addDetail}
-          accessibilityRole="button"
-          accessibilityLabel="Report a problem"
-        >
-          <Icon name="add" size="sm" color={Colors.primary} />
-          <Text style={styles.addDetailLabel}>Report a problem</Text>
-        </Pressable> : null}
+          {report ? (
+            <Section title="Something wrong?">
+              <OutlineButton label="Report a problem" icon="wrench" full onPress={() => setReporting(true)} />
+            </Section>
+          ) : null}
         </PicturePage>
       )}
 
@@ -1531,7 +1341,7 @@ export default function ThingDetailScreen() {
           />
           {KINDS_WITH_SERIAL.includes(thing.kind) ? (
             <Field
-              label="Serial"
+              label="Serial number"
               value={draft?.serial ?? ''}
               mono
               onCopy={copy}
@@ -1574,8 +1384,32 @@ export default function ThingDetailScreen() {
             />
           ))}
 
-          {/* A paint's note is *Where it went*, and that is the row of pills
-              above the photos. */}
+        {/* ── Where it went ──
+            Said beside the room while reading; changed here. Each opens the
+            sheet to change it, and the last adds another. */}
+        {isPaint ? (
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>Where it went</Text>
+            <View style={styles.chips}>
+              {areas.map((area, index) => (
+                <Chip
+                  key={`${area}-${index}`}
+                  label={area}
+                  on
+                  onPress={() => setAreaSheet({ index })}
+                  accessibilityLabel={`Where it went: ${area}. Change`}
+                />
+              ))}
+              <Chip
+                label={areas.length > 0 ? 'Add another' : 'Add a surface'}
+                on={false}
+                onPress={() => setAreaSheet({ index: null })}
+                accessibilityLabel={areas.length > 0 ? 'Add another place it went' : 'Add where it went'}
+              />
+            </View>
+          </View>
+        ) : null}
+          {/* A paint's note is *Where it went*, above. */}
           {isPaint ? null : (
             <Field
               label={words.notes}
@@ -1630,7 +1464,7 @@ export default function ThingDetailScreen() {
               ) : hexTyped ? (
                 <>
                   <Text style={styles.hexText}>{hexTyped}</Text>
-                  <Text style={styles.swatchMiss}>Six hex digits draw a swatch</Text>
+                  <Text style={styles.hexAdd}>Six hex digits draw a swatch</Text>
                 </>
               ) : (
                 <>
@@ -1642,136 +1476,62 @@ export default function ThingDetailScreen() {
           )
         ) : null}
 
-        {/* ── where it is ────────────────────────────────────────────────
-            The answer, not the question. Twelve room chips is a paragraph of
-            controls standing in for one word, on a page that is read far more
-            often than it is edited — and eleven of them are wrong. So: the room
-            it is in, and a Change beside it for the once in its life somebody
-            moves the dryer. */}
-        {thing.spec.vehicle ? null : <Text style={styles.sectionLabel}>Room</Text>}
-        {thing.spec.vehicle ? null : roomOpen ? (
-          <View style={styles.chips}>
-            {locations.map((location) => {
-              const on = thing.room === location.name;
-              return (
-                <Pressable
-                  key={location.id}
-                  onPress={() => {
-                    patch({ room: on ? null : location.name }, on ? 'Tag removed' : location.name);
-                    setRoomOpen(false);
-                  }}
-                  style={styles.chipTap}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                >
-                  <View style={[styles.chip, on && styles.chipOn]}>
-                    <Text style={[styles.chipLabel, on && styles.chipLabelOn]}>{location.name}</Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : (
-          <View style={styles.roomRow}>
-            <View style={styles.chip}>
-              <Text style={styles.chipLabel}>{thing.room ?? wholePlace(properties?.find((p) => p.id === thing.propertyId)?.kind)}</Text>
-            </View>
-            <Pressable
-              onPress={() => setRoomOpen(true)}
-              style={styles.change}
-              accessibilityRole="button"
-              accessibilityLabel="Change the room"
-            >
-              <Text style={styles.changeLabel}>Change</Text>
-            </Pressable>
-          </View>
+        {/* The answer, with *Change* for the once in its life somebody moves
+            the dryer. Every room as a chip was a paragraph standing in for one
+            word. */}
+        {thing.spec.vehicle ? null : (
+          <Section title={areaWord(kindOfPlace) === 'room' ? 'Room' : 'Area'}>
+            {roomOpen ? (
+              <View style={styles.chips}>
+                {locations.map((location) => {
+                  const on = thing.room === location.name;
+                  return (
+                    <Chip
+                      key={location.id}
+                      label={location.name}
+                      on={on}
+                      onPress={() => {
+                        patch({ room: on ? null : location.name }, on ? `Moved to ${wholePlace(kindOfPlace).toLowerCase()}` : `Moved to ${location.name}`);
+                        setRoomOpen(false);
+                      }}
+                    />
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={styles.line}>
+                <Text style={[styles.none, styles.grow]}>{thing.room ?? wholePlace(kindOfPlace)}</Text>
+                <LinkButton label="Change" onPress={() => setRoomOpen(true)} accessibilityLabel="Change the room" />
+              </View>
+            )}
+          </Section>
         )}
 
         {/* ── what it takes ──────────────────────────────────────────── */}
-        {KINDS_WITH_CONSUMABLES.includes(thing.kind) ? (
-          <>
-        <Text style={styles.sectionLabel}>Parts to rebuy</Text>
-        {thing.consumables.length > 0 ? (
-          <View style={styles.partsList}>
+        {KINDS_WITH_CONSUMABLES.includes(thing.kind) || thing.consumables.length > 0 ? (
+          <Section title="Parts to rebuy">
             {thing.consumables.map((item, index) => (
-              <View key={`${item}-${index}`} style={styles.partRow}>
-                <Pressable
-                  onPress={() => copy('Part', item)}
-                  style={styles.partTap}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Copy ${item}`}
-                >
-                  <Text style={styles.partText}>{item}</Text>
-                </Pressable>
-                {/* The cart and the × are siblings of the copy tap, never
-                    children of it — three intentions, three targets. */}
-                {shopping ? <Pressable
-                  onPress={() => addToShoppingList(item)}
-                  disabled={busy}
-                  style={styles.partRemove}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Add ${item} to the shopping list`}
-                >
-                  <Icon name="cart-outline" size="sm" color={Colors.primary} />
-                </Pressable> : null}
-                <Pressable
-                  onPress={() =>
-                    patch({ consumables: thing.consumables.filter((_, i) => i !== index) })
-                  }
-                  disabled={busy}
-                  style={styles.partRemove}
-                  accessibilityRole="button"
+              <View key={`${item}-${index}`} style={styles.line}>
+                <Text style={[styles.none, styles.grow]} selectable>{item}</Text>
+                <LinkButton
+                  label="Remove"
+                  colour={Colors.danger}
                   accessibilityLabel={`Remove ${item}`}
-                >
-                  <Icon name="close" size="sm" color={Colors.textMuted} />
-                </Pressable>
+                  onPress={() => patch({ consumables: thing.consumables.filter((_, i) => i !== index) }, 'Removed')}
+                />
               </View>
             ))}
-          </View>
-        ) : null}
-        <View style={styles.partAddRow}>
-          <TextInput
-            style={styles.partInput}
-            value={consumableDraft}
-            onChangeText={setConsumableDraft}
-            placeholder="A part number or a fitting…"
-            placeholderTextColor={Colors.textMuted}
-            maxLength={60}
-            autoCorrect={false}
-            returnKeyType="done"
-            onSubmitEditing={addConsumable}
-            blurOnSubmit={false}
-            accessibilityLabel="Something it takes"
-          />
-          <Pressable
-            onPress={addConsumable}
-            disabled={busy || !consumableDraft.trim()}
-            style={[styles.partAdd, (busy || !consumableDraft.trim()) && styles.partAddOff]}
-            accessibilityRole="button"
-            accessibilityLabel="Add what it takes"
-          >
-            <Icon
-              name="add"
-              size="md"
-              color={busy || !consumableDraft.trim() ? Colors.textMuted : Colors.white}
-            />
-          </Pressable>
-        </View>
-          </>
+            <LinkButton label="Add a part" onPress={() => setPartSheet(true)} accessibilityLabel="Add a part to rebuy" />
+          </Section>
         ) : null}
 
-        {/* ── servicing ──────────────────────────────────────────────────
-            A rail of intervals answered a question nobody asked and then did
-            nothing with the answer: `service_days` sat on the row and no job
-            ever appeared. One button, and behind it the whole arrangement —
-            how often, who does it, and the job itself in Upkeep. */}
+        {/* How often, who does it and when, behind one word. */}
         {KINDS_WITH_SERVICING.includes(thing.kind) ? (
-          <>
-            <Text style={styles.sectionLabel}>Service</Text>
+          <Section title="Service">
             {/* Read off the job on the list when there is one, so this line
                 and the list cannot say two different things. */}
             {serviceJob?.repeatDays || thing.serviceDays ? (
-              <Text style={styles.serviceNow}>
+              <Text style={styles.none}>
                 Every {describeCycle((serviceJob?.repeatDays ?? thing.serviceDays)!)}
                 {thing.spec.servicedBy ? `, ${thing.spec.servicedBy}` : ''}
                 {serviceJob
@@ -1781,27 +1541,17 @@ export default function ThingDetailScreen() {
                   : ', no date set'}
               </Text>
             ) : null}
-            <Pressable
-              onPress={() => openService()}
-              style={styles.addDetail}
-              accessibilityRole="button"
+            <LinkButton
+              label={serviceJob || thing.serviceDays ? 'Change the service dates' : 'Add a service date'}
               accessibilityLabel="Service dates"
-            >
-              <Icon name="calendar-outline" size="sm" color={Colors.primary} />
-              <Text style={styles.addDetailLabel}>
-                {serviceJob || thing.serviceDays ? 'Change the service dates' : 'Add a service date'}
-              </Text>
-            </Pressable>
-          </>
+              onPress={() => openService()}
+            />
+          </Section>
         ) : null}
 
-        <Pressable
-          onPress={() => setConfirmDelete(true)}
-          style={styles.remove}
-          accessibilityRole="button"
-        >
-          <Text style={styles.removeLabel}>Remove this item</Text>
-        </Pressable>
+        <View style={styles.remove}>
+          <LinkButton label="Remove this item" colour={Colors.danger} onPress={() => setConfirmDelete(true)} />
+        </View>
       </ScrollView>
       </View>
 
@@ -1860,14 +1610,12 @@ export default function ThingDetailScreen() {
           />
         )}
       >
-        <TextInput
-          style={styles.input}
+        <FieldBox
+          label="Its name and number"
           value={consumableDraft}
-          onChangeText={setConsumableDraft}
+          onChange={setConsumableDraft}
           maxLength={60}
-          autoCorrect={false}
           autoFocus
-          accessibilityLabel="The part's name and number"
         />
       </Sheet>
       <NoteSheet
@@ -1885,11 +1633,27 @@ export default function ThingDetailScreen() {
         }}
       />
       <WorkDoneSheet
-        visible={workSheet !== null}
-        service={workSheet === 'service' ? serviceJob : null}
-        by={thing.spec.servicedBy ?? null}
+        visible={workSheet === 'work'}
+        job={null}
+        by={null}
         onClose={() => setWorkSheet(null)}
-        onSave={saveWork}
+        onSave={async (done) => {
+          await keepWork(thing.propertyId, [thing.id], done);
+          setWorkSheet(null);
+          showToast('Saved');
+          void refreshDocuments();
+        }}
+      />
+      <MarkDoneSheet
+        job={workSheet === 'service' ? serviceJob : null}
+        by={thing.spec.servicedBy ?? null}
+        about={[thing.id]}
+        onClose={() => setWorkSheet(null)}
+        onDone={(job) => {
+          setWorkSheet(null);
+          setServiceJob(job);
+          void refreshDocuments();
+        }}
       />
 
       <AddDocumentSheet
@@ -1923,140 +1687,68 @@ export default function ThingDetailScreen() {
         }}
       />
 
-      {/* ── the servicing regime ──────────────────────────────────────
-          A modal rather than a section, because it is four decisions that only
-          make sense together: a cycle with nobody to call is half an answer,
-          and a cycle with no first date never surfaces at all. */}
-      <Modal
+      {/* Together, because a cycle with nobody to call is half an answer and one
+          with no first date never surfaces at all. */}
+      <Sheet
         visible={!!service}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setService(null)}
+        title="Service dates"
+        subtitle={thingHeadline(thing)}
+        onClose={() => setService(null)}
+        footer={<PrimaryButton label="Save" busy={busy} onPress={scheduleService} />}
       >
-        <Pressable
-          style={styles.backdrop}
-          onPress={() => setService(null)}
-          accessibilityLabel="Close"
-        />
-        <View style={[styles.sheet, { marginBottom: keyboard, paddingBottom: (keyboard > 0 ? 0 : edge.bottom) + Spacing.lg }]}>
-          <View style={styles.grab} />
-          <Text style={styles.sheetTitle}>How often is it serviced?</Text>
+        <View style={styles.field}>
+          <Text style={styles.fieldLabel}>How often</Text>
           <View style={styles.chips}>
-            {SERVICE_CYCLES.map((days) => {
-              const on = service?.days === days;
-              return (
-                <Pressable
+            {(service && !SERVICE_CYCLES.includes(service.days)
+              ? [...SERVICE_CYCLES, service.days].sort((a, b) => a - b) : SERVICE_CYCLES).map((days) => (
+                <Chip
                   key={days}
-                  onPress={() =>
-                    setService((d) =>
-                      d ? { ...d, days, first: formatLooseDate(isoDate(addDays(new Date(), days))) } : d
-                    )
-                  }
-                  style={styles.chipTap}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Every ${describeCycle(days)}`}
-                  accessibilityState={{ selected: on }}
-                >
-                  <View style={[styles.chip, on && styles.chipOn]}>
-                    <Text style={[styles.chipLabel, on && styles.chipLabelOn]}>
-                      Every {describeCycle(days)}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
+                  label={`Every ${describeCycle(days)}`}
+                  on={service?.days === days}
+                  onPress={() => setService((d) => (
+                    d ? { ...d, days, first: formatLooseDate(isoDate(addDays(new Date(), days))) } : d
+                  ))}
+                />
+            ))}
           </View>
-
-          <View style={styles.sheetField}>
-            <DateField
-              label={serviceJob ? 'Next one due' : 'First one due'}
-              value={service?.first ?? ''}
-              onChangeValue={(v) => setService((d) => (d ? { ...d, first: v } : d))}
-              pickerTitle={serviceJob ? "When's the next one due?" : "When's the first one due?"}
-            />
-          </View>
-
-          <View style={styles.sheetField}>
-            <Text style={styles.fieldLabel}>Who services it</Text>
-            <TextInput
-              style={styles.input}
-              value={service?.by ?? ''}
-              onChangeText={(v) => setService((d) => (d ? { ...d, by: v } : d))}
-              placeholderTextColor={Colors.textMuted}
-              maxLength={120}
-              accessibilityLabel="Who services it"
-            />
-          </View>
-
-          <Text style={styles.sectionHint}>
-            A line appears on the first page when it is due. Nothing is sent to your phone.
-          </Text>
-
-          <Pressable
-            onPress={scheduleService}
-            disabled={busy}
-            style={[styles.cta, busy && styles.ctaOff]}
-            accessibilityRole="button"
-            accessibilityLabel="Save"
-          >
-            {busy ? (
-              <ActivityIndicator color={Colors.white} />
-            ) : (
-              <Text style={styles.ctaLabel}>Save</Text>
-            )}
-          </Pressable>
-
-          {thing.serviceDays || serviceJob ? (
-            <Pressable
-              onPress={stopService}
-              style={styles.stop}
-              accessibilityRole="button"
-              accessibilityLabel="Remove the service dates"
-            >
-              <Text style={styles.stopLabel}>Remove the service dates</Text>
-            </Pressable>
-          ) : null}
         </View>
-      </Modal>
-
-      {/* ── report a problem ──
-          The shared capture bar, in a sheet, filing into Snag. */}
-      {report ? <Modal
-        visible={reporting}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setReporting(false)}
-      >
-        <Pressable
-          style={styles.backdrop}
-          onPress={() => setReporting(false)}
-          accessibilityLabel="Close"
+        <DateField
+          label="Next due"
+          value={service?.first ?? ''}
+          onChangeValue={(v) => setService((d) => (d ? { ...d, first: v } : d))}
         />
-        <View style={[styles.sheet, { marginBottom: keyboard, paddingBottom: (keyboard > 0 ? 0 : edge.bottom) + Spacing.lg }]}>
-          <View style={styles.grab} />
-          <Text style={styles.sheetTitle}>
-            {`What's wrong with the ${thingHeadline(thing).toLowerCase()}?`}
-          </Text>
+        <FieldBox
+          label="Who services it"
+          optional
+          value={service?.by ?? ''}
+          onChange={(v) => setService((d) => (d ? { ...d, by: v } : d))}
+          maxLength={120}
+        />
+        <Text style={styles.hint}>
+          A line appears on the first page when it is due. Nothing is sent to your phone.
+        </Text>
+        {thing.serviceDays || serviceJob ? (
+          <LinkButton label="Remove the service dates" colour={Colors.danger} onPress={stopService} />
+        ) : null}
+      </Sheet>
+
+      {/* The shared capture bar, in a sheet, filing into Snag. */}
+      {report ? (
+        <Sheet
+          visible={reporting}
+          title="Report a problem"
+          subtitle={thingHeadline(thing)}
+          onClose={() => setReporting(false)}
+        >
           <ComposeBar
-            pathPrefix={thing?.householdId ?? null}
+            pathPrefix={thing.householdId}
             onAdd={fileReport}
-            words={{ placeholder: 'Describe it, or take a photo', sendLabel: 'Add to Snag' }}
+            words={{ placeholder: 'What is wrong?', sendLabel: 'Add to Snag' }}
             embedded
           />
-        </View>
-      </Modal> : null}
-
-      <LinkAssetsSheet
-        visible={usesOpen}
-        things={usable}
-        loading={usableLoading}
-        linkedIds={(thing.usedWith ?? []).map((link) => link.id)}
-        room={thing.room}
-        locations={locations}
-        busy={busy}
-        onSave={saveUses}
-        onCancel={() => setUsesOpen(false)}
-      />
+          <Text style={styles.hint}>It goes on your list in Snag.</Text>
+        </Sheet>
+      ) : null}
 
       {isPaint ? (
         <PaintAreaSheet
@@ -2125,306 +1817,102 @@ function Field({
   /** Take the cursor as it appears: a box somebody has just opened from its pill. */
   autoFocus?: boolean;
 }) {
+  const copies = !!onCopy && !!savedValue;
   return (
     <View style={styles.field}>
-      <View style={styles.fieldHead}>
-        <Text style={styles.fieldLabel}>{label}</Text>
-        {onCopy && savedValue ? (
+      <Text style={styles.fieldLabel}>{label}</Text>
+      {/* No placeholder. Grey example text in a box on this page reads as a
+          value somebody already entered. The label above says what it wants. */}
+      <View>
+        <TextInput
+          style={[styles.input, mono && styles.inputMono, multiline && styles.inputMulti, copies && styles.inputCopies]}
+          value={value}
+          onChangeText={onChange}
+          onBlur={onBlur}
+          autoCorrect={!mono}
+          autoCapitalize={mono ? 'characters' : 'sentences'}
+          multiline={multiline}
+          maxLength={multiline ? 1000 : 80}
+          returnKeyType="done"
+          autoFocus={autoFocus}
+          accessibilityLabel={label}
+        />
+        {/* Inside the box it copies, and as big as anything else pressed here. */}
+        {copies ? (
           <Pressable
-            onPress={() => onCopy(label, savedValue)}
+            onPress={() => onCopy!(label, savedValue!)}
             style={styles.copy}
             accessibilityRole="button"
             accessibilityLabel={`Copy ${label}`}
           >
-            <Icon name="copy-outline" size="sm" color={Colors.textMuted} />
+            <Icon name="copy-outline" size={20} color={Colors.textPrimary} />
           </Pressable>
         ) : null}
       </View>
-      {/* No placeholder. Grey example text in a box on this page reads as a
-          value somebody already entered — which on the one screen people open
-          in a shop to read a serial number back is the worst thing it could
-          read as. The label above says what the box wants. */}
-      <TextInput
-        style={[styles.input, mono && styles.inputMono, multiline && styles.inputMulti]}
-        value={value}
-        onChangeText={onChange}
-        onBlur={onBlur}
-        autoCorrect={!mono}
-        autoCapitalize={mono ? 'characters' : 'sentences'}
-        multiline={multiline}
-        maxLength={multiline ? 1000 : 80}
-        returnKeyType="done"
-        autoFocus={autoFocus}
-        accessibilityLabel={label}
-      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: Colors.background },
-  swatchMiss: { fontSize: Typography.xs, color: Colors.textMuted },
-  hexLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    alignSelf: 'flex-start',
-    minHeight: MIN_TOUCH_TARGET,
-    marginTop: -Spacing.lg,
-    marginBottom: -Spacing.sm,
-  },
-  hexText: { fontFamily: Fonts.mono, fontSize: Typography.xs, color: Colors.textMuted },
-  hexAdd: { fontSize: Typography.xs, color: Colors.textMuted },
-  hexInput: {
-    alignSelf: 'flex-start',
-    width: 160,
-    minWidth: 0,
-    minHeight: 36,
-    marginTop: -Spacing.xs,
-    paddingHorizontal: Spacing.sm,
-    borderRadius: Radius.input,
-    backgroundColor: Colors.sunken,
-    fontFamily: Fonts.mono,
-    fontSize: Typography.sm,
-    color: Colors.textPrimary,
-  },
-  // Where it went: one row that scrolls sideways, running to the screen edge
-  // like the photo strip under it.
-  areas: { flexGrow: 0, marginTop: Spacing.sm, marginRight: -Spacing.lg },
-  areasRow: { alignItems: 'center', gap: Spacing.xs + 2, paddingRight: Spacing.lg },
-  areaTap: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' },
-  area: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 28,
-    paddingLeft: Spacing.md,
-    paddingRight: Spacing.sm + 2,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.primaryLight,
-  },
-  areaLabel: { fontSize: Typography.sm, fontWeight: Typography.semibold, color: Colors.primary },
-  areaAdd: {
-    width: 28,
-    height: 28,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.sunken,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  areaAddWide: {
-    width: 'auto',
-    flexDirection: 'row',
-    gap: Spacing.xs,
-    paddingLeft: Spacing.sm + 1,
-    paddingRight: Spacing.md,
-  },
-  areaAddLabel: { fontSize: Typography.sm, fontWeight: Typography.medium, color: Colors.textSecondary },
-  // The offered fields: the app's sunken well, smaller than a chip, inside the
-  // usual 48px target.
-  offers: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.sm, marginTop: -Spacing.xs },
-  offerTap: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' },
-  offer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    height: 30,
-    paddingLeft: Spacing.sm + 1,
-    paddingRight: Spacing.md,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.sunken,
-  },
-  offerLabel: { fontSize: Typography.sm, fontWeight: Typography.medium, color: Colors.textSecondary },
+  hidden: { display: 'none' },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.background },
+  grow: { flex: 1, minWidth: 0 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: MIN_TOUCH_TARGET },
+  none: { fontSize: 16, lineHeight: 22, color: Colors.textPrimary },
+  hint: { fontSize: Typography.subhead, lineHeight: 20, color: Colors.textMuted },
+  // An item with nothing on its label recorded, asked for where its model would be.
+  missing: { borderRadius: Radius.card, padding: 16, marginTop: 14, gap: 6, backgroundColor: Colors.primaryLight },
+  missingTitle: { fontSize: 19, lineHeight: 25, fontWeight: Typography.bold, color: Colors.textPrimary },
+  missingButtons: { gap: 10, marginTop: 8 },
+  reading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: MIN_TOUCH_TARGET },
   fromRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.primaryLight,
-    borderRadius: Radius.button,
-    paddingLeft: Spacing.md,
-    marginBottom: Spacing.md,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.primaryLight,
+    borderRadius: Radius.button, paddingLeft: Spacing.md, marginTop: 14,
   },
-  from: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    minHeight: MIN_TOUCH_TARGET,
-  },
+  from: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: MIN_TOUCH_TARGET },
   fromTitles: { flex: 1, minWidth: 0 },
-  fromKey: {
-    fontSize: 14,
-    color: Colors.primary,
-  },
-  fromName: { fontSize: Typography.sm, fontWeight: Typography.semibold, color: Colors.textPrimary },
-  fromClear: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.background,
-  },
-  content: { padding: Spacing.lg, paddingBottom: Spacing.xxxl, gap: Spacing.sm },
+  fromKey: { fontSize: 14, color: Colors.primary },
+  fromName: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  fromClear: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   photoStrip: { marginBottom: Spacing.sm },
   photoWrap: { marginRight: Spacing.sm },
-  photo: {
-    width: 220,
-    height: 165,
-    borderRadius: Radius.card,
-    backgroundColor: Colors.border,
-  },
-  docRemove: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rail: { flexDirection: 'row', gap: Spacing.sm },
-  rows: {
-    gap: Spacing.md,
-  },
-  field: { gap: Spacing.xs, minWidth: 0 },
-  fieldHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  fieldLabel: {
-    fontSize: 14,
-    fontWeight: Typography.semibold,
-    color: Colors.textPrimary,
-  },
+  photo: { width: 220, height: 165, borderRadius: Radius.card, backgroundColor: Colors.border },
+  docRemove: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
+  // ── Edit details ──
+  content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 40 },
+  rows: { gap: Spacing.lg },
+  field: { gap: 6, minWidth: 0 },
+  fieldLabel: { fontSize: 14, lineHeight: 19, fontWeight: Typography.semibold, color: Colors.textPrimary },
   input: {
     // Without minWidth an <input> keeps its intrinsic twenty-character width on
-    // web and pushes the row past the card. This is the whole overflow fix.
-    minWidth: 0,
-    width: '100%',
-    fontSize: Typography.base,
-    color: Colors.textPrimary,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.sm,
-    minHeight: MIN_TOUCH_TARGET,
-    backgroundColor: Colors.sunken,
-    borderRadius: Radius.button,
+    // web and pushes the row past the card.
+    minWidth: 0, width: '100%', minHeight: 52, paddingHorizontal: 13, paddingVertical: Spacing.sm,
+    fontSize: Typography.body, color: Colors.textPrimary, backgroundColor: Colors.sunken, borderRadius: Radius.input,
   },
   inputMono: { fontFamily: Fonts.mono },
-  inputMulti: { minHeight: 88, textAlignVertical: 'top', paddingTop: Spacing.sm },
-  copy: { padding: Spacing.xs },
-  addDetail: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    minHeight: MIN_TOUCH_TARGET,
+  inputMulti: { minHeight: 104, textAlignVertical: 'top', paddingTop: 13 },
+  inputCopies: { paddingRight: MIN_TOUCH_TARGET + 6 },
+  copy: {
+    position: 'absolute', right: 2, top: 2, width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET,
+    alignItems: 'center', justifyContent: 'center',
   },
-  addDetailLabel: {
-    fontSize: Typography.sm,
-    fontWeight: Typography.semibold,
-    color: Colors.primary,
-  },
-  // The job page's section title: 20pt, sentence case. It was small capitals
-  // here, which made two heading systems across two pages.
-  sectionLabel: {
-    fontSize: Typography.title3,
-    fontWeight: Typography.bold,
-    letterSpacing: -0.4,
-    color: Colors.textPrimary,
-    marginTop: Spacing.xl,
-  },
-  hidden: { display: 'none' },
-  none: { fontSize: 16, lineHeight: 22, color: Colors.textPrimary },
-  doneTap: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', alignSelf: 'flex-end', paddingHorizontal: Spacing.sm },
-  doneLabel: { fontSize: Typography.subhead, fontWeight: Typography.semibold, color: Colors.primary },
-  sectionHint: { fontSize: Typography.sm, color: Colors.textMuted, lineHeight: 19 },
-  chipTap: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  chip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Radius.chip,
-    backgroundColor: Colors.sunken,
+  // What nearly every record leaves empty: named, and a box once it is wanted.
+  offerTap: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 14,
+    borderRadius: Radius.pill, borderWidth: 1, borderStyle: 'dashed', borderColor: FIELD_LINE ?? Colors.border,
   },
-  chipOn: { backgroundColor: Colors.selected },
-  chipLabel: { fontSize: Typography.sm, fontWeight: Typography.medium, color: Colors.textSecondary },
-  chipLabelOn: { color: Colors.white, fontWeight: Typography.semibold },
-  partsList: { gap: Spacing.xs },
-  partRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.button,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingLeft: Spacing.md,
-    minHeight: MIN_TOUCH_TARGET,
+  offerLabel: { fontSize: 15, fontWeight: Typography.semibold, color: Colors.primary },
+  hexLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, alignSelf: 'flex-start', minHeight: MIN_TOUCH_TARGET, marginTop: Spacing.sm },
+  hexText: { fontFamily: Fonts.mono, fontSize: 14, color: Colors.textMuted },
+  hexAdd: { fontSize: 14, color: Colors.textMuted },
+  hexInput: {
+    alignSelf: 'flex-start', width: 170, minWidth: 0, minHeight: MIN_TOUCH_TARGET, marginTop: Spacing.sm,
+    paddingHorizontal: 13, borderRadius: Radius.input, backgroundColor: Colors.sunken,
+    fontFamily: Fonts.mono, fontSize: Typography.body, color: Colors.textPrimary,
   },
-  partTap: { flex: 1, justifyContent: 'center', minHeight: MIN_TOUCH_TARGET },
-  // No `flex: 1`: the tap target around it is a column, so a flexing Text
-  // grows to fill it and the row comes out three times its height.
-  partText: { fontFamily: Fonts.mono, fontSize: Typography.sm, color: Colors.textPrimary },
-  partRemove: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  partAddRow: { flexDirection: 'row', gap: Spacing.sm },
-  partInput: {
-    flex: 1,
-    backgroundColor: Colors.sunken,
-    borderRadius: Radius.input,
-    paddingHorizontal: Spacing.md,
-    minHeight: MIN_TOUCH_TARGET,
-    fontSize: Typography.base,
-    color: Colors.textPrimary,
-  },
-  partAdd: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    borderRadius: Radius.button,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // A disabled filled button goes neutral, never faded: fern at half strength
-  // reads as broken rather than as not-ready, and white on pale sage fails
-  // contrast on the way past.
-  partAddOff: { backgroundColor: Colors.sunken },
-  roomRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  change: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: Spacing.xs },
-  changeLabel: { fontSize: Typography.sm, fontWeight: Typography.semibold, color: Colors.primary },
-  serviceNow: { fontSize: Typography.base, color: Colors.textPrimary },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: Colors.scrim },
-  sheet: {
-    // The app's column on a wide screen (AppColumn): a Modal is drawn over
-    // the whole page, so the sheet keeps itself to the same width.
-    width: '100%', maxWidth: 640, marginHorizontal: 'auto',
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: Radius.card,
-    borderTopRightRadius: Radius.card,
-    padding: Spacing.lg,
-    gap: Spacing.sm,
-  },
-  grab: { width: 36, height: 4, borderRadius: 2, backgroundColor: Colors.border, alignSelf: 'center' },
-  sheetTitle: { fontSize: Typography.lg, fontWeight: Typography.bold, color: Colors.textPrimary },
-  sheetField: { gap: Spacing.xs, minWidth: 0 },
-  cta: {
-    minHeight: MIN_TOUCH_TARGET,
-    borderRadius: Radius.button,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Spacing.xs,
-  },
-  ctaOff: { backgroundColor: Colors.sunken },
-  ctaLabel: { fontSize: Typography.base, fontWeight: Typography.semibold, color: Colors.white },
-  stop: { minHeight: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-  stopLabel: { fontSize: Typography.sm, fontWeight: Typography.semibold, color: Colors.danger },
-  remove: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', marginTop: Spacing.xl },
-  removeLabel: { fontSize: Typography.sm, fontWeight: Typography.semibold, color: Colors.danger },
+  doneTap: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', alignSelf: 'flex-end', paddingHorizontal: Spacing.sm },
+  doneLabel: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.primary },
+  remove: { borderTopWidth: 1, borderTopColor: Colors.hairline, marginTop: 20, paddingTop: 12 },
 });

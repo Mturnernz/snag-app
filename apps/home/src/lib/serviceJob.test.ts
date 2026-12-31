@@ -58,7 +58,7 @@ describe('fileServiceJob', () => {
     const input = mock_createSnag.mock.calls[0][0];
     expect(input).toMatchObject({
       propertyId: 'p', room: 'Living room', thingId: 't1', repeatDays: 365,
-      description: 'Service the heat pump · Cool Co',
+      description: 'Service the heat pump, Cool Co',
     });
     const days = Math.round((new Date(input.dueAt).getTime() - Date.now()) / 86_400_000);
     expect(days).toBeGreaterThanOrEqual(364);

@@ -3,7 +3,7 @@ import TestRenderer from 'react-test-renderer';
 import { cleanup, render, type RenderResult } from '@snag/app-core/test/render';
 import CheckPapersScreen from './CheckPapersScreen';
 import FindPapersScreen from './FindPapersScreen';
-import { gmailSearch, PAPER_SEARCHES } from '../lib/findPapers';
+import { gmailSearch, PAPER_SEARCH } from '../lib/findPapers';
 import { missedWords } from '../hooks/usePapersToCheck';
 import { document, item } from '../test/documentFixture';
 import type { HouseDocument } from '../types';
@@ -169,19 +169,17 @@ it('says what was sent and not kept', async () => {
 describe('Find my house papers', () => {
   it('opens Gmail on the search, with the address to copy', async () => {
     const r = await open([], FindPapersScreen);
-    await act(() => by(r, 'Council and consents').props.onPress());
     await act(() => by(r, 'Copy the address').props.onPress());
     expect(mock_copy).toHaveBeenCalledWith('abc@bills.snaghq.co.nz');
     await act(() => by(r, 'Open Gmail').props.onPress());
-    expect(mock_openUrl).toHaveBeenCalledWith(gmailSearch(PAPER_SEARCHES[0].query));
+    expect(mock_openUrl).toHaveBeenCalledWith(gmailSearch(PAPER_SEARCH));
   });
   it('gives a phone the words to paste, since a link cannot fill in the app’s search', async () => {
     mock_platform = 'ios';
     const r = await open([], FindPapersScreen);
-    await act(() => by(r, 'Insurance').props.onPress());
     expect(by(r, 'Open Gmail')).toBeUndefined();
     await act(() => by(r, 'Copy the search words').props.onPress());
-    expect(mock_copy).toHaveBeenCalledWith(PAPER_SEARCHES.find((s) => s.id === 'insurance')!.query);
+    expect(mock_copy).toHaveBeenCalledWith(PAPER_SEARCH);
   });
   it('leads to the ones that have come', async () => {
     const r = await open([paper('a'), paper('b')], FindPapersScreen);
@@ -189,10 +187,15 @@ describe('Find my house papers', () => {
     await act(() => by(r, 'Check your papers').props.onPress());
     expect(mock_nav.navigate).toHaveBeenCalledWith('CheckPapers');
   });
-  it('always asks for emails with a file, and keeps the whole search in the link', () => {
-    for (const { query } of PAPER_SEARCHES) {
-      expect(query).toMatch(/^has:attachment /);
-      expect(decodeURIComponent(gmailSearch(query).split('#search/')[1])).toBe(query);
-    }
+  it('is one search, for emails with a file, that reaches every kind of document', () => {
+    expect(PAPER_SEARCH).toMatch(/^has:attachment \(.+\)$/);
+    for (const words of [
+      'invoice', 'receipt', 'quote', 'warranty', 'manual', 'certificate', '"building consent"', 'LIM', '"building report"',
+      '"site plan"', 'insurance', '"sale and purchase"', '"warrant of fitness"',
+    ]) expect(PAPER_SEARCH.slice(16, -1).split(' OR ')).toContain(words);
+    const link = gmailSearch(PAPER_SEARCH);
+    expect(decodeURIComponent(link.split('#search/')[1])).toBe(PAPER_SEARCH);
+    // Browsers and mail programs both start cutting an address off past 2,000.
+    expect(link.length).toBeLessThan(2000);
   });
 });

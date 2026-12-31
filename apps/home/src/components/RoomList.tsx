@@ -17,8 +17,7 @@ const SORTS: { title: string; kinds: Thing['kind'][] }[] = [
   { title: 'Appliances', kinds: ['appliance'] },
   { title: 'Finishes', kinds: ['finish', 'tile'] },
   { title: 'Fittings', kinds: ['fitting'] },
-  { title: 'Consumables', kinds: ['consumable'] },
-  { title: 'Other items', kinds: ['fabric', 'contact'] },
+  { title: 'Other items', kinds: ['fabric', 'contact', 'consumable'] },
 ];
 
 export interface ListedRoom extends HouseRoom { key: string }

@@ -24,7 +24,7 @@ import { DOCUMENT_KIND_LABELS, type RootStackParamList } from '../types';
  *
  * The ones Snag could match are ticked and saved together. One it could not has
  * no tick, because there is nothing yet to save, and a copy of something here
- * already starts unticked. Whatever is left stays here and under *To sort*.
+ * already starts unticked. Whatever is left stays here and under *All documents*.
  */
 export default function CheckPapersScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();

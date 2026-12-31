@@ -12,10 +12,11 @@ export interface DocumentDraft {
   amount: string;
   endsOn: string;
   notes: string;
+  /** Set when papers could be left out of shared records. Nothing asks now; an older answer is kept. */
   private: boolean;
 }
 
-/** What it is for: rooms and items together, or the whole house. None is *To sort*. */
+/** What it is for: rooms and items together, or the whole house. With none, its row offers *Sort*. */
 export interface DocumentFor {
   wholeHouse: boolean;
   thingIds: string[];

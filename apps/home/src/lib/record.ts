@@ -6,6 +6,7 @@ import { roomIcon } from '@snag/app-core/lib/roomIcon';
 
 import type { DrawingName } from '../drawings/art';
 import type { HouseDocument, Snag, Thing } from '../types';
+import { doneName } from './upkeep';
 
 /**
  * What a home keeps that is not an item: where to turn something off, a fact
@@ -45,12 +46,11 @@ export const factsOf = (things: Thing[]) => things
   .filter((thing) => roleOf(thing) === 'fact' && !ownerOf(thing, things))
   .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-const SHUT_ORDER = ['Water', 'Power', 'Gas'];
 /** Water, power and gas, then anything else in the order it was added. */
 export const shutOffsOf = (things: Thing[]) => things
   .filter((thing) => roleOf(thing) === 'shutoff')
   .sort((a, b) => {
-    const rank = (t: Thing) => (SHUT_ORDER.indexOf(t.name ?? '') + 1) || 9;
+    const rank = (t: Thing) => (USUAL_SHUT_OFFS.indexOf(t.name ?? '') + 1) || 9;
     return rank(a) - rank(b) || a.createdAt.localeCompare(b.createdAt);
   });
 
@@ -162,6 +162,9 @@ export function itemPicture(thing: Pick<Thing, 'kind' | 'name' | 'spec' | 'photo
   };
 }
 
+/** What nearly every home has, and is asked for until it is recorded or said not to be there. */
+export const USUAL_SHUT_OFFS = ['Water', 'Power', 'Gas'];
+
 export const SHUT_OFFS: Record<string, { drawing: DrawingName; icon: IconName; colour: string }> = {
   Water: { drawing: 'water', icon: 'drop', colour: '#2F6F9D' },
   Power: { drawing: 'power', icon: 'bolt', colour: '#8A5C00' },
@@ -171,15 +174,15 @@ export const OTHER_SHUT_OFF = { drawing: null, icon: 'wrench' as IconName, colou
 
 // ----------------------------------------------------------------------- tone
 
-/** A room's own pair: buttons, and the panel its items show their model on. */
-export interface Tone { action: string; panel: string }
+/** The panel a room's items show their model on. Buttons are one green everywhere. */
+export interface Tone { panel: string }
 
 const TONES = {
-  green: { action: '#2F6354', panel: '#C9E9DD' },
-  blue: { action: '#2C5D7C', panel: '#CBE5F5' },
-  gold: { action: '#735A00', panel: '#FBE59B' },
-  clay: { action: '#8B4A3A', panel: '#FFDCCF' },
-  grey: { action: '#4B5B63', panel: '#DBE6EB' },
+  green: { panel: '#C9E9DD' },
+  blue: { panel: '#CBE5F5' },
+  gold: { panel: '#FBE59B' },
+  clay: { panel: '#FFDCCF' },
+  grey: { panel: '#DBE6EB' },
 } satisfies Record<string, Tone>;
 
 const ROOM_TONES: Partial<Record<IconName, Tone>> = {
@@ -223,6 +226,11 @@ export function itemLine(thing: Thing, inRoom = false): string {
   const areas = thing.kind === 'finish' || thing.kind === 'tile' ? paintAreas(thing.notes).join(', ') : '';
   const facts = [areas, thingDetailLine(thing)].filter(Boolean).join(', ');
   return facts || (inRoom || thing.spec?.vehicle || thing.spec?.role === 'vehicle' ? '' : thing.room ?? 'Whole house');
+}
+
+/** The same line said away from its room: the room first, so one paint in two rooms reads as two. */
+export function itemLineAway(thing: Thing): string {
+  return [thing.room ?? 'Whole house', itemLine(thing, true)].filter(Boolean).join(', ');
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
@@ -271,11 +279,11 @@ export function historyOf(thing: Thing, documents: HouseDocument[], service: Sna
   }));
   if (service?.lastDoneAt) {
     const when = dayKey(service.lastDoneAt);
-    const said = work.some((d) => /servic/i.test(d.name)
+    const said = work.some((d) => (/servic/i.test(d.name) || d.name === doneName(service))
       && Math.abs(new Date(d.dated!).getTime() - new Date(when).getTime()) < 45 * 86_400_000);
     if (!said) {
       entries.push({
-        key: 'service', title: 'Serviced', when, by: thing.spec.servicedBy ?? null, amount: null, documentId: null,
+        key: 'service', title: doneName(service), when, by: thing.spec.servicedBy ?? null, amount: null, documentId: null,
       });
     }
   }
@@ -285,4 +293,34 @@ export function historyOf(thing: Thing, documents: HouseDocument[], service: Sna
     });
   }
   return entries.sort((a, b) => b.when.localeCompare(a.when));
+}
+
+/**
+ * The room or item a document is for, short enough for a pill: the item first,
+ * because it says more than its room does, and how many others there are. A
+ * document about the whole house is linked to no one thing, so it has none.
+ */
+export function documentTag(
+  document: Pick<HouseDocument, 'things' | 'rooms'>, about?: string,
+): { name: string; more: number } | null {
+  const names = [
+    ...document.things.filter((t) => t.id !== about)
+      .map((t) => t.name || [t.make, t.model].filter(Boolean).join(' ') || 'Item'),
+    ...document.rooms.map((r) => r.name),
+  ];
+  return names.length > 0 ? { name: names[0], more: names.length - 1 } : null;
+}
+
+/** Documents under the month on each one, in the order they come (newest first), with the undated last. */
+export function documentsByMonth(documents: HouseDocument[]): { title: string; documents: HouseDocument[] }[] {
+  const months = new Map<string, HouseDocument[]>();
+  for (const one of documents) {
+    // The date is a day with no time in it, so its month is read off the words.
+    const key = one.dated?.slice(0, 7) ?? '';
+    months.set(key, [...(months.get(key) ?? []), one]);
+  }
+  return [...months].sort(([a], [b]) => b.localeCompare(a)).map(([key, held]) => ({
+    title: key ? `${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}` : 'No date',
+    documents: held,
+  }));
 }

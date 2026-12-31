@@ -18,7 +18,7 @@ export const config: AppConfig = {
   },
   // Its bar has no + (`navigation/RecordBar.tsx`): each page's Add button is its own.
   dockFallback: { label: 'Add', route: 'House', params: () => ({}) },
-  accountPlace: 'Account, in Documents',
+  accountPlace: 'Account, at the top of Records',
   roomsChangeLater: 'Records, under Add a room',
   tour: {
     stepId: 'home-tour',

@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import Button from './Button';
 import { TextButton } from './Grouped';
 import { Text, TextInput } from './Text';
-import { Colors, MIN_TOUCH_TARGET, Radius, Spacing, Typography } from '../constants/theme';
+import { Colors, MIN_TOUCH_TARGET, Radius, Spacing, Typography, ROW_INSET } from '../constants/theme';
 
 interface Props {
   placeName: string;
@@ -65,8 +65,8 @@ export default function InviteEmailBox({ placeName, onInvite }: Props) {
         accessibilityLabel="Their email address"
       />
       <Text style={styles.hint}>
-        Snag doesn't email them, so tell them yourself. The invitation waits on their You tab, or
-        until they sign up with that address.
+        Snag doesn't email them, so tell them yourself. The invitation waits on{' '}
+        {ROW_INSET === 0 ? 'their Account page' : 'their You tab'}, or until they sign up with that address.
       </Text>
       <Button
         label="Invite them"

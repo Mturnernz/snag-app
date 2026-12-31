@@ -13,8 +13,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 
 import Icon from '@snag/app-core/components/Icon';
-import { Pill, TextButton } from '@snag/app-core/components/Grouped';
-import { Colors, Fonts, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
+import { Colors, FIELD_LINE, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '@snag/app-core/constants/theme';
 import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import { compressAndUpload, photoFileName, pickPhotos, takePhoto } from '@snag/app-core/lib/photoUpload';
 import { failureReason } from '@snag/app-core/lib/deadline';
@@ -25,13 +24,17 @@ import { labelReadingEnabled } from '../lib/labelReading';
 import { readLabel, resolveLabelReading, uploadFile } from '@snag/app-core/lib/supabase';
 import {
   applyLabelReading, catalogueSuggestions, describeCycle, documentFileName, documentName,
-  LabelReadError, areaWord, matchSuggestions, sameNamedThing, suggestionsForRoom, suggestRoom, swatchColour, thingsUsedFor,
+  LabelReadError, areaWord, matchSuggestions, sameNamedThing, suggestionsForRoom, suggestRoom, swatchColour,
   wholePlace,
   type LabelGuess, type LabelReading, type ThingInput,
 } from '@snag/supabase-queries';
 import {
   Location, PlaceKind, SERVICE_CYCLES, Thing, ThingKind, ThingSpec, THING_KINDS, THING_KIND_LABELS,
 } from '../types';
+import { itemPicture, roomPicture } from '../lib/record';
+import { Chip } from './DocumentFields';
+import FieldBox from './FieldBox';
+import { iconPicture, LinkButton, OutlineButton, RecordRow, SolidButton } from './RecordParts';
 
 /**
  * Adding something to the house record: the photo first, then four questions.
@@ -188,10 +191,6 @@ export default function AddThingSheet({
   const [note, setNote] = useState('');
   const [docPath, setDocPath] = useState<string | null>(null);
   const [docLabel, setDocLabel] = useState<string | null>(null);
-  /** For a consumable: the recorded things it is used with, by id. */
-  const [usedWith, setUsedWith] = useState<string[]>([]);
-  /** Once somebody has ticked or unticked one, the pack's own answer never lands over it. */
-  const usedWithTouched = useRef(false);
   /** What they typed into the room step's search. Never a value, only a filter. */
   const [lookRoom, setLookRoom] = useState('');
   /** What they typed into *What is it?*'s search. Never a value, only a filter. */
@@ -206,8 +205,6 @@ export default function AddThingSheet({
     if (!visible) return;
     setRoom(start?.room ?? null);
     roomChosen.current = !!start && start.room !== undefined;
-    setUsedWith([]);
-    usedWithTouched.current = false;
     setRoomFromPhoto(null);
     setName(start?.name ?? '');
     setKind(start?.finish ? kindOfFinish(start.finish) : start?.kind ?? 'appliance');
@@ -265,13 +262,6 @@ export default function AddThingSheet({
   const surfacing = isFinish({ kind });
   const type = finishTypeOf({ kind, spec: start?.finish ? specOfFinish(start.finish) : {} });
   const fitting = kind === 'fitting';
-  const consuming = kind === 'consumable';
-  /** What a consumable can be used with: everything recorded here that is not itself used up. */
-  const usable = useMemo(
-    () => recorded.filter((one) => one.kind !== 'consumable' && !!one.name),
-    [recorded],
-  );
-
   /**
    * Something this room already has under this name, said above *Add it*.
    *
@@ -477,7 +467,7 @@ export default function AddThingSheet({
       readingId.current = answer.readingId;
       setGuess(answer.guess);
       if (!answer.reading) {
-        setReading({ state: 'failed', words: "Couldn't make out a label in that photo — type what it says." });
+        setReading({ state: 'failed', words: "Couldn't make out a label in that photo. Type what it says." });
         return;
       }
       landed.current = answer.reading;
@@ -511,18 +501,6 @@ export default function AddThingSheet({
     setReading({ state: 'read', filled });
   }, [step, reading.state, kind]);
 
-  // What the pack says it is for, ticked for them — an offer, never over a tap.
-  useEffect(() => {
-    if (!consuming || usedWithTouched.current || !landed.current?.usedFor) return;
-    const offered = thingsUsedFor(landed.current.usedFor, usable).map((one) => one.id);
-    if (offered.length) setUsedWith(offered);
-  }, [consuming, reading.state, usable]);
-
-  function toggleUsedWith(id: string) {
-    usedWithTouched.current = true;
-    setUsedWith((now) => (now.includes(id) ? now.filter((one) => one !== id) : [...now, id]));
-  }
-
   // The photo's room, chosen for them only while nobody has answered *Which
   // room?* — never over a tap, and only a room this place has. It usually lands
   // while they are on that step, which is the point: the answer is lit, and
@@ -530,11 +508,7 @@ export default function AddThingSheet({
   useEffect(() => {
     if (roomChosen.current || !guess) return;
     const names = locations.map((one) => one.name);
-    // A pack for the dishwasher lives where the dishwasher is.
-    const beside = guess.kind === 'consumable'
-      ? thingsUsedFor(landed.current?.usedFor, usable).find((one) => one.room && names.includes(one.room))?.room
-      : null;
-    const suggested = beside ?? suggestRoom(guess, names);
+    const suggested = suggestRoom(guess, names);
     if (!suggested) return;
     setRoom(suggested);
     setRoomFromPhoto(suggested);
@@ -547,8 +521,6 @@ export default function AddThingSheet({
     if (step !== 'what' || !guess?.name || guessOffered.current) return;
     guessOffered.current = true;
     const guessKind = guess.kind ?? 'appliance';
-    // A consumable is parked (`THING_KINDS`): a pack read off the photo is not
-    // chosen as one, and the person names it themselves.
     if (name.trim() || naming || guessKind === 'finish' || guessKind === 'tile' || guessKind === 'consumable') return;
     setKind(guessKind);
     setName(guess.name);
@@ -637,23 +609,18 @@ export default function AddThingSheet({
         model: model.trim() || null,
         // Both only ever arrive from the label. A paint has no serial, and
         // offering the row would invent one — the thing page's own rule.
-        serial: !surfacing && !consuming && serial.trim() ? serial.trim() : null,
+        serial: !surfacing && serial.trim() ? serial.trim() : null,
         // A paint's sheen, tint and swatch; for anything else only the year
         // it was made, which the plate gives and nothing else here asks.
         spec: painting
           ? cleanSpec(spec)
           : surfacing
             ? cleanSpec(specOfFinish(type))
-          : consuming
-            ? cleanSpec({ size: spec.size ?? '' })
             : cleanSpec({ manufactured: spec.manufactured ?? '' }),
         // A paint answers the last step with a surface; everything else answers
         // it with a part and a cycle. Neither carries the other's fields.
-        // A pack is the thing that gets taken: it takes nothing and is never
-        // serviced, and what it goes with is the link below instead.
-        consumables: surfacing || consuming ? [] : takesList,
-        serviceDays: surfacing || consuming || fitting ? null : serviceDays,
-        usedWith: consuming ? usedWith : undefined,
+        consumables: surfacing ? [] : takesList,
+        serviceDays: surfacing || fitting ? null : serviceDays,
         // `notes` is one column doing two jobs, and the kind decides which. For
         // a paint it is the surface — the only thing telling two colours in one
         // room apart — so it is asked in those words. For everything else it is
@@ -680,19 +647,18 @@ export default function AddThingSheet({
   const canLeaveWhat = !!name.trim();
   const swatch = painting ? swatchColour(spec) : null;
   const specLine = painting
-    ? [spec.product, spec.sheen, spec.tint ? `tint ${spec.tint}` : null].filter(Boolean).join(' · ')
+    ? [spec.product, spec.sheen, spec.tint ? `tint ${spec.tint}` : null].filter(Boolean).join(', ')
     : '';
   // The photo step with no photo yet: the camera is the step's filled button,
   // and passing it over is a quiet word under it.
   const skipping = step === 'photo' && !localUri;
-  const nextLabel = skipping ? 'Skip for now' : 'Next';
   const takesList = takes.trim() ? [takes.trim()] : [];
-  // The plate gave both halves, so read-label has started looking the model up
-  // on the maker's website. Said here so nobody goes looking for the answer in
-  // this sheet: it lands on the thing's page, checked, or says it found nothing.
-  const lookingUp =
-    kind === 'appliance' && reading.state === 'read' && !!landed.current?.make && !!landed.current?.model;
   const guessKind = guess?.kind ?? 'appliance';
+  // A box of tablets or filters is a part of something, not an item of its own.
+  const offered = guess?.name && guess.kind !== 'consumable' ? guess.name : null;
+  const drawn = (one: { name: string; kind: ThingKind }) => itemPicture({ ...one, spec: {}, photoPaths: [] });
+
+  const noLeaving = (step === 'room' && !canLeaveRoom) || (step === 'what' && !canLeaveWhat);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
@@ -707,94 +673,65 @@ export default function AddThingSheet({
 
         <View style={styles.head}>
           <Pressable onPress={back} style={styles.headTap} accessibilityRole="button" accessibilityLabel="Back">
-            <Icon name="chevron-back" size="md" color={Colors.textMuted} />
+            <Icon name="chevron-back" size={24} color={Colors.textPrimary} />
           </Pressable>
-          <Text style={styles.step}>
-            Step {index + 1} of {flow.length}{step === 'room' ? ' · required' : ''}
-          </Text>
-          <Pressable onPress={onCancel} style={styles.headTap} accessibilityRole="button" accessibilityLabel="Cancel">
-            <Icon name="close" size="md" color={Colors.textMuted} />
+          <Text style={styles.step}>Step {index + 1} of {flow.length}</Text>
+          <Pressable
+            onPress={onCancel}
+            style={[styles.headTap, styles.headEnd]}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel"
+          >
+            <Text style={styles.cancel}>Cancel</Text>
           </Pressable>
         </View>
 
         {/* ── 1. the photo ────────────────────────────────────────────── */}
         {step === 'photo' ? (
           <>
-            <Text style={styles.question}>
+            <Text style={styles.question} accessibilityRole="header">
               {painting ? 'Photograph the tin lid' : surfacing || fitting ? 'Take a photo' : 'Photograph the label'}
             </Text>
-            <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.fields} keyboardShouldPersistTaps="handled">
+              <Text style={styles.words}>
+                {surfacing && !painting
+                  ? 'The box, the invoice or a sample shows its name and code.'
+                  : fitting ? 'Its label or box shows the brand and part number.'
+                    : painting ? 'It shows the colour code and the tint.'
+                      : 'It shows the make, model and serial number.'}
+                {labelReadingEnabled() ? ' It is read while you carry on.' : ''}
+              </Text>
               {localUri ? (
                 <View style={styles.previewRow}>
                   <Image source={{ uri: localUri }} style={styles.preview} accessibilityLabel="The photo" />
-                  <View style={styles.previewSide}>
+                  <View style={styles.grow}>
                     <PhotoStatus upload={upload} reading={reading} />
                   </View>
                 </View>
+              ) : null}
+              {localUri ? (
+                <OutlineButton
+                  label="Take another" accessibilityLabel="Take another photo" icon="camera" full
+                  disabled={!pathPrefix} onPress={() => shoot('camera')}
+                />
               ) : (
-                <Pressable
-                  onPress={() => shoot('camera')}
-                  disabled={!pathPrefix}
-                  style={styles.shoot}
-                  accessibilityRole="button"
-                  accessibilityLabel="Photograph the label"
-                >
-                  <Icon name="camera-outline" size="lg" color={Colors.onPrimary} />
-                  <Text style={styles.shootLabel}>
-                    {painting
-                      ? 'Take a photo of the tin lid'
-                      : surfacing || fitting ? 'Take a photo of it, or its label' : 'Take a photo of the rating plate'}
-                  </Text>
-                </Pressable>
+                <SolidButton
+                  label="Take a photo" accessibilityLabel="Photograph the label" icon="camera" full
+                  disabled={!pathPrefix} onPress={() => shoot('camera')}
+                />
               )}
+              <OutlineButton
+                label={localUri ? 'Choose another' : 'Choose a photo'} accessibilityLabel="Choose a photo"
+                icon="photos" full disabled={!pathPrefix} onPress={() => shoot('library')}
+              />
               {/* For a thing with no plate to photograph, or somebody holding
                   the details on paper: straight on, the photo passed over. */}
-              {!localUri ? (
-                <TextButton
-                  label="Enter details manually"
-                  onPress={() => {
-                    setSkipped((was) => (was.includes('photo') ? was : [...was, 'photo']));
-                    next();
-                  }}
+              {localUri ? null : (
+                <LinkButton
+                  label="Enter the details myself"
+                  onPress={next}
                 />
-              ) : null}
-              <View style={styles.photoActions}>
-                {localUri ? (
-                  <Pressable
-                    onPress={() => shoot('camera')}
-                    disabled={!pathPrefix}
-                    style={styles.attach}
-                    accessibilityRole="button"
-                    accessibilityLabel="Take another photo"
-                  >
-                    <Icon name="camera-outline" size="sm" color={Colors.primary} />
-                    <Text style={styles.attachLabel}>Take another</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable
-                  onPress={() => shoot('library')}
-                  disabled={!pathPrefix}
-                  style={styles.attach}
-                  accessibilityRole="button"
-                  accessibilityLabel="Choose a photo"
-                >
-                  <Icon name="images-outline" size="sm" color={Colors.primary} />
-                  <Text style={styles.attachLabel}>{localUri ? 'Choose another' : 'Choose a photo'}</Text>
-                </Pressable>
-              </View>
-              <Text style={styles.hint}>
-                {surfacing && !painting
-                  ? 'A photo of the box, the invoice or a sample shows the name and code.'
-                  : fitting
-                    ? 'A photo of the label or the box shows the brand and part number.'
-                  : labelReadingEnabled()
-                  ? painting
-                    ? 'The lid carries the colour code and the tint formula. It is read while you carry on.'
-                    : 'The plate carries the make, model and serial. It is read while you carry on — no need to wait.'
-                  : painting
-                    ? 'The lid carries the colour code and the tint formula, so it is the photo worth keeping.'
-                    : 'The plate carries the make, model and serial, so it is the photo worth keeping.'}
-              </Text>
+              )}
             </ScrollView>
           </>
         ) : null}
@@ -802,19 +739,19 @@ export default function AddThingSheet({
         {/* ── 2. which room ───────────────────────────────────────────── */}
         {step === 'room' ? (
           <>
-            <Text style={styles.question}>Which {areaWord(placeKind)}?</Text>
+            <Text style={styles.question} accessibilityRole="header">Which {areaWord(placeKind)} is it in?</Text>
             {roomFromPhoto && room === roomFromPhoto ? (
               <Text style={styles.hint}>
-                {roomFromPhoto}, from the photo — tap another {areaWord(placeKind)} to change it.
+                {roomFromPhoto}, from the photo. Tap another {areaWord(placeKind)} to change it.
               </Text>
             ) : null}
             <View style={styles.searchRow}>
-              <Icon name="search" size="sm" color={Colors.textMuted} />
+              <Icon name="search" size={20} color={Colors.textPrimary} />
               <TextInput
                 style={styles.searchField}
                 value={lookRoom}
                 onChangeText={setLookRoom}
-                placeholder={placeKind === 'home' ? 'Start typing a room…' : 'Start typing an area…'}
+                placeholder={placeKind === 'home' ? 'Search rooms' : 'Search areas'}
                 placeholderTextColor={Colors.textMuted}
                 autoCorrect={false}
                 returnKeyType="done"
@@ -824,48 +761,38 @@ export default function AddThingSheet({
             </View>
             <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
               {noRoomMatch ? (
-                // Not a dead end. A conservatory is not an odd house, and the
-                // sheet has to be able to learn one without sending anybody to
-                // Profile → Location tags and back.
+                // Not a dead end: a conservatory is not an odd house, and the
+                // sheet has to be able to learn one without sending anybody away.
                 <View style={styles.fields}>
-                  <Text style={styles.hint}>
-                    No {areaWord(placeKind)} by that name yet. It joins the tags the list groups by and capture
-                    offers, not just this tab.
-                  </Text>
-                  <Pressable
-                    onPress={addRoom}
-                    disabled={busy}
-                    style={[styles.cta, busy && styles.ctaOff]}
-                    accessibilityRole="button"
+                  <Text style={styles.words}>No {areaWord(placeKind)} by that name yet.</Text>
+                  <SolidButton
+                    label={`Add “${lookRoom.trim()}”`}
                     accessibilityLabel={`Add ${lookRoom.trim()} as a room`}
-                  >
-                    {busy ? (
-                      <ActivityIndicator color={Colors.white} />
-                    ) : (
-                      <Text style={styles.ctaLabel} numberOfLines={1}>
-                        Add “{lookRoom.trim()}” as {placeKind === 'home' ? 'a room' : 'an area'}
-                      </Text>
-                    )}
-                  </Pressable>
+                    full
+                    disabled={busy}
+                    onPress={addRoom}
+                  />
                 </View>
               ) : (
-                <View style={styles.chips}>
+                <>
                   {roomMatches.map((location) => (
-                    <Chip
+                    <RecordRow
                       key={location.id}
-                      label={location.name}
-                      on={room === location.name}
+                      picture={roomPicture(location.name, recorded)}
+                      title={location.name}
+                      selected={room === location.name}
                       onPress={() => pickRoom(location.name)}
                     />
                   ))}
                   {wholeHouseMatches ? (
-                    <Chip
-                      label={wholePlace(placeKind)}
-                      on={room === null && !!start}
+                    <RecordRow
+                      picture={iconPicture('house')}
+                      title={wholePlace(placeKind)}
+                      selected={room === null && !!start}
                       onPress={() => pickRoom(null)}
                     />
                   ) : null}
-                </View>
+                </>
               )}
             </ScrollView>
           </>
@@ -874,37 +801,37 @@ export default function AddThingSheet({
         {/* ── 3. what is it ───────────────────────────────────────────── */}
         {step === 'what' ? (
           <>
-            <Text style={styles.question}>What is it?</Text>
+            <Text style={styles.question} accessibilityRole="header">What is it?</Text>
             {/* The photo's own answer, while there is a photo being read. The
                 line is there from the start of the read, so the offer arriving
                 takes the place of "looking" rather than pushing the list down
                 under somebody's finger. */}
-            {!naming && (upload === 'uploading' || reading.state === 'reading' || guess?.name) ? (
+            {!naming && (upload === 'uploading' || reading.state === 'reading' || offered) ? (
               <View style={styles.guessRow}>
-                {guess?.name ? (
+                {offered ? (
                   <Chip
-                    label={`From the photo: ${guess.name}`}
+                    label={`From the photo: ${offered}`}
                     on={guessKind === 'finish' || guessKind === 'tile'
                       ? naming && kind === guessKind
-                      : name === guess.name}
-                    onPress={() => choose({ name: guess.name!, kind: guessKind })}
+                      : name === offered}
+                    onPress={() => choose({ name: offered, kind: guessKind })}
                   />
                 ) : (
                   <View style={styles.readingRow}>
-                    <ActivityIndicator size="small" color={Colors.textMuted} />
-                    <Text style={styles.readingText}>Looking at the photo…</Text>
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                    <Text style={styles.hint}>Looking at the photo</Text>
                   </View>
                 )}
               </View>
             ) : null}
             {!naming ? (
               <View style={styles.searchRow}>
-                <Icon name="search" size="sm" color={Colors.textMuted} />
+                <Icon name="search" size={20} color={Colors.textPrimary} />
                 <TextInput
                   style={styles.searchField}
                   value={look}
                   onChangeText={setLook}
-                  placeholder={placeKind === 'home' ? 'Start typing — dishwasher, heat pump, paint…' : 'Start typing…'}
+                  placeholder="Search"
                   placeholderTextColor={Colors.textMuted}
                   autoCorrect={false}
                   autoCapitalize="none"
@@ -916,87 +843,64 @@ export default function AddThingSheet({
             <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
               {!naming && noMatch ? (
                 <View style={styles.fields}>
-                  <Text style={styles.hint}>
-                    Nothing in the list is that. Houses differ — add it and it becomes part of
-                    this one's record.
-                  </Text>
-                  <Pressable
-                    onPress={() => nameItYourself(look.trim())}
-                    style={styles.cta}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Add ${look.trim()}`}
-                  >
-                    <Text style={styles.ctaLabel} numberOfLines={1}>
-                      Add “{look.trim()}”
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
-              {!naming && !noMatch ? (
-                <View style={styles.chips}>
-                  {hereMatches.map((suggestion) => (
-                    <Chip
-                      key={suggestion.name}
-                      label={suggestion.name}
-                      on={name === suggestion.name}
-                      onPress={() => choose(suggestion)}
-                    />
-                  ))}
-                  {!searchingList ? (
-                    <Chip label="Something else…" on={false} onPress={() => nameItYourself('')} />
-                  ) : null}
-                </View>
-              ) : null}
-              {/* The rest of the house's vocabulary, below this room's own. A
-                  study with a heat pump in it is not an odd house. */}
-              {!naming && !noMatch && elsewhereMatches.length > 0 ? (
-                <>
-                  {/* Only when there is a group above it to be elsewhere *than*.
-                      A search the room itself does not match is just results,
-                      and a lone "Elsewhere in the house" heading over the only
-                      list on screen asks the reader "elsewhere than what?". */}
-                  {hereMatches.length > 0 ? (
-                    <Text style={styles.sectionLabel}>
-                      {searchingList ? `Elsewhere in the ${placeKind === 'home' ? 'house' : placeKind}` : 'Anything else'}
-                    </Text>
-                  ) : null}
-                  <View style={styles.chips}>
-                    {elsewhereMatches.map((suggestion) => (
-                      <Chip
-                        key={`else-${suggestion.name}`}
-                        label={suggestion.name}
-                        on={name === suggestion.name}
-                        onPress={() => choose(suggestion)}
-                      />
-                    ))}
-                  </View>
-                </>
-              ) : null}
-              {!naming && !noMatch && searchingList ? (
-                <View style={styles.chips}>
-                  <Chip
+                  <Text style={styles.words}>Nothing in the list is that. You can still add it.</Text>
+                  <SolidButton
                     label={`Add “${look.trim()}”`}
-                    on={false}
+                    accessibilityLabel={`Add ${look.trim()}`}
+                    full
                     onPress={() => nameItYourself(look.trim())}
                   />
                 </View>
               ) : null}
+              {!naming && !noMatch ? hereMatches.map((suggestion) => (
+                <RecordRow
+                  key={suggestion.name}
+                  picture={drawn(suggestion)}
+                  title={suggestion.name}
+                  selected={name === suggestion.name}
+                  onPress={() => choose(suggestion)}
+                />
+              )) : null}
+              {!naming && !noMatch ? (
+                <LinkButton
+                  label={searchingList ? `Add “${look.trim()}”` : 'Something else'}
+                  onPress={() => nameItYourself(searchingList ? look.trim() : '')}
+                />
+              ) : null}
+              {/* The rest of the house's vocabulary, below this room's own. A
+                  study with a heat pump in it is not an odd house. The heading
+                  only when there is a group above it to be elsewhere *than*. */}
+              {!naming && !noMatch && elsewhereMatches.length > 0 ? (
+                <>
+                  {hereMatches.length > 0 ? (
+                    <Text style={styles.sectionLabel} accessibilityRole="header">
+                      {searchingList ? `Elsewhere in the ${placeKind === 'home' ? 'house' : placeKind}` : 'Anything else'}
+                    </Text>
+                  ) : null}
+                  {elsewhereMatches.map((suggestion) => (
+                    <RecordRow
+                      key={`else-${suggestion.name}`}
+                      picture={drawn(suggestion)}
+                      title={suggestion.name}
+                      selected={name === suggestion.name}
+                      onPress={() => choose(suggestion)}
+                    />
+                  ))}
+                </>
+              ) : null}
               {naming ? (
                 <View style={styles.fields}>
-                  {painting ? <Text style={styles.hint}>Which colour?</Text> : null}
-                  <TextInput
-                    style={styles.input}
+                  <FieldBox
+                    label={painting ? 'Which colour' : 'Name'}
                     value={name}
-                    onChangeText={setName}
-                    placeholder={painting ? 'Half Spanish White' : fitting ? 'Kitchen tap' : 'Gas water heater'}
-                    placeholderTextColor={Colors.textMuted}
+                    onChange={setName}
                     maxLength={80}
                     autoFocus
                     accessibilityLabel={painting ? 'Which colour' : 'What is it'}
                   />
                   {!painting && start?.kind !== 'fitting' ? (
-                    <>
-                      <Text style={styles.hint}>And what sort of thing is it?</Text>
+                    <View style={styles.field}>
+                      <Text style={styles.label}>What sort of thing is it?</Text>
                       <View style={styles.chips}>
                         {KINDS.map((value) => (
                           <Chip
@@ -1007,7 +911,7 @@ export default function AddThingSheet({
                           />
                         ))}
                       </View>
-                    </>
+                    </View>
                   ) : null}
                 </View>
               ) : null}
@@ -1015,36 +919,21 @@ export default function AddThingSheet({
           </>
         ) : null}
 
-
         {/* ── 4. anything else ────────────────────────────────────────── */}
         {step === 'details' ? (
           <>
-            <Text style={styles.question}>{start?.finish ? 'Details' : 'Anything else?'}</Text>
-            <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
+            <Text style={styles.question} accessibilityRole="header">{start?.finish ? 'Details' : 'Anything else?'}</Text>
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.fields} keyboardShouldPersistTaps="handled">
               {localUri ? (
                 <View style={styles.previewRow}>
                   <Image source={{ uri: localUri }} style={styles.thumb} accessibilityLabel="The photo" />
-                  <View style={styles.previewSide}>
+                  <View style={styles.grow}>
                     {upload === 'failed' ? (
                       <>
-                        <Text style={styles.readingText}>The photo didn't upload.</Text>
-                        <View style={styles.photoActions}>
-                          <Pressable
-                            onPress={() => startUpload(localUri)}
-                            style={styles.attach}
-                            accessibilityRole="button"
-                            accessibilityLabel="Try the photo again"
-                          >
-                            <Text style={styles.attachLabel}>Try again</Text>
-                          </Pressable>
-                          <Pressable
-                            onPress={withoutPhoto}
-                            style={styles.attach}
-                            accessibilityRole="button"
-                            accessibilityLabel="Add it without the photo"
-                          >
-                            <Text style={styles.attachLabel}>Without the photo</Text>
-                          </Pressable>
+                        <Text style={styles.words}>{"The photo didn't upload."}</Text>
+                        <View style={styles.links}>
+                          <LinkButton label="Try again" accessibilityLabel="Try the photo again" onPress={() => startUpload(localUri)} />
+                          <LinkButton label="Leave it out" accessibilityLabel="Add it without the photo" onPress={withoutPhoto} />
                         </View>
                       </>
                     ) : (
@@ -1053,237 +942,139 @@ export default function AddThingSheet({
                   </View>
                 </View>
               ) : null}
+              <LabelStatus reading={reading} />
 
-              <View style={styles.fields}>
-                {start?.finish ? (
-                  <TextInput
-                    style={styles.input}
-                    value={name}
-                    onChangeText={setName}
-                    placeholder={painting ? 'Colour name' : `${type} name`}
-                    placeholderTextColor={Colors.textMuted}
-                    maxLength={80}
-                    accessibilityLabel={painting ? 'Colour name' : `${type} name`}
-                  />
-                ) : null}
-                <TextInput
-                  style={styles.input}
-                  value={make}
-                  onChangeText={setMake}
-                  placeholder={surfacing || fitting || consuming ? 'Brand' : 'Make'}
-                  placeholderTextColor={Colors.textMuted}
+              {start?.finish ? (
+                <FieldBox
+                  label={painting ? 'Colour name' : `${type} name`}
+                  value={name}
+                  onChange={setName}
                   maxLength={80}
-                  accessibilityLabel={surfacing || fitting || consuming ? 'Brand' : 'Make'}
                 />
-                <TextInput
-                  style={[styles.input, styles.inputMono]}
-                  value={model}
-                  onChangeText={setModel}
-                  placeholder={painting ? 'Colour code' : surfacing ? 'Colour or code' : consuming ? 'Product' : 'Model'}
-                  placeholderTextColor={Colors.textMuted}
-                  maxLength={80}
-                  autoCorrect={false}
-                  autoCapitalize={consuming ? 'sentences' : 'characters'}
-                  accessibilityLabel={painting ? 'Colour code' : surfacing ? 'Colour or code' : consuming ? 'Product' : 'Model'}
+              ) : null}
+              <FieldBox
+                label={surfacing || fitting ? 'Brand' : 'Make'}
+                optional
+                value={make}
+                onChange={setMake}
+                maxLength={80}
+              />
+              <FieldBox
+                label={painting ? 'Colour code' : surfacing ? 'Colour or code' : 'Model'}
+                optional
+                code
+                value={model}
+                onChange={setModel}
+                maxLength={80}
+              />
+              {/* Not asked for, but when the plate carried one it is shown in a
+                  box, so it is checked and can be corrected rather than saved
+                  unseen. The year made is the same. */}
+              {!surfacing && (serial || (reading.state === 'read' && reading.filled.includes('serial'))) ? (
+                <FieldBox label="Serial" optional code value={serial} onChange={setSerial} maxLength={80} />
+              ) : null}
+              {!surfacing && ((spec.manufactured ?? '') || (reading.state === 'read' && reading.filled.includes('year made'))) ? (
+                <FieldBox
+                  label="Year made"
+                  optional
+                  value={spec.manufactured ?? ''}
+                  onChange={(v) => setSpec((all) => ({ ...all, manufactured: v }))}
+                  maxLength={4}
+                  keyboardType="number-pad"
                 />
-                {consuming ? (
-                  <TextInput
-                    style={styles.input}
-                    value={spec.size ?? ''}
-                    onChangeText={(v) => setSpec((all) => ({ ...all, size: v }))}
-                    placeholder="Size"
-                    placeholderTextColor={Colors.textMuted}
-                    maxLength={40}
-                    accessibilityLabel="Size"
-                  />
-                ) : null}
-                {/* Not asked for — the walkthrough never has — but when the
-                    plate carried one it is shown in a box, so it is checked
-                    and can be corrected rather than saved unseen. */}
-                {!surfacing && !consuming && (serial || (reading.state === 'read' && reading.filled.includes('serial'))) ? (
-                  <TextInput
-                    style={[styles.input, styles.inputMono]}
-                    value={serial}
-                    onChangeText={setSerial}
-                    placeholder="Serial"
-                    placeholderTextColor={Colors.textMuted}
-                    maxLength={80}
-                    autoCorrect={false}
-                    autoCapitalize="characters"
-                    accessibilityLabel="Serial"
-                  />
-                ) : null}
-                {/* The same rule as the serial: only when the plate printed a
-                    date of manufacture, and in a box so it is checked. */}
-                {!surfacing && !consuming && ((spec.manufactured ?? '') || (reading.state === 'read' && reading.filled.includes('year made'))) ? (
-                  <TextInput
-                    style={[styles.input, styles.inputMono]}
-                    value={spec.manufactured ?? ''}
-                    onChangeText={(v) => setSpec((all) => ({ ...all, manufactured: v }))}
-                    placeholder="Year made"
-                    placeholderTextColor={Colors.textMuted}
-                    maxLength={4}
-                    keyboardType="number-pad"
-                    accessibilityLabel="Year made"
-                  />
-                ) : null}
-                {painting && (swatch || specLine) ? (
-                  <View style={styles.specRow}>
-                    {swatch ? (
-                      <View
-                        style={[styles.swatch, { backgroundColor: swatch }]}
-                        accessibilityLabel={`Swatch ${swatch}`}
-                      />
-                    ) : null}
-                    {specLine ? (
-                      <Text style={styles.specText} numberOfLines={2}>{specLine}</Text>
-                    ) : null}
-                  </View>
-                ) : null}
-                <LabelStatus reading={reading} />
-              </View>
+              ) : null}
+              {painting && (swatch || specLine) ? (
+                <View style={styles.specRow}>
+                  {swatch ? (
+                    <View
+                      style={[styles.swatch, { backgroundColor: swatch }]}
+                      accessibilityLabel={`Swatch ${swatch}`}
+                    />
+                  ) : null}
+                  {specLine ? <Text style={[styles.words, styles.grow]} numberOfLines={2}>{specLine}</Text> : null}
+                </View>
+              ) : null}
 
               {surfacing ? (
                 // A tin of paint takes nothing and is never serviced. What it
                 // has instead is a surface, and in a room with two paints that
-                // note is the only thing telling them apart.
+                // is the only thing telling them apart.
                 <>
-                  <Text style={styles.question2}>Where did it go?</Text>
-                  <View style={styles.fields}>
-                    <TextInput
-                      style={styles.input}
-                      value={where}
-                      onChangeText={setWhere}
-                      placeholder={painting ? 'Main wall, ceiling, trim' : FINISH_AREAS[type].slice(0, 3).join(', ')}
-                      placeholderTextColor={Colors.textMuted}
-                      maxLength={200}
-                      accessibilityLabel="Where did it go"
-                    />
-                  </View>
-                </>
-              ) : consuming ? (
-                // A pack goes with things rather than taking them: the dishwasher
-                // tablets with the dishwasher, one box of filters with three
-                // heat pump heads, the weed killer with nothing at all.
-                <>
-                  <Text style={styles.question2}>What's it used with?</Text>
-                  {usable.length ? (
-                    <View style={styles.chips}>
-                      {usable.map((one) => (
-                        <Chip
-                          key={one.id}
-                          label={one.room ? `${one.name} · ${one.room}` : one.name!}
-                          on={usedWith.includes(one.id)}
-                          onPress={() => toggleUsedWith(one.id)}
-                        />
-                      ))}
-                    </View>
-                  ) : (
-                    <Text style={styles.hint}>Nothing recorded here yet to use it with.</Text>
-                  )}
-                  <View style={styles.fields}>
-                    <TextInput
-                      style={[styles.input, styles.inputMulti]}
-                      value={note}
-                      onChangeText={setNote}
-                      placeholder="Anything worth writing down — where it's kept, where it's cheapest"
-                      placeholderTextColor={Colors.textMuted}
-                      maxLength={1000}
-                      multiline
-                      accessibilityLabel="Notes"
-                    />
-                  </View>
+                  <FieldBox
+                    label="Where did it go?"
+                    optional
+                    value={where}
+                    onChange={setWhere}
+                    maxLength={200}
+                    accessibilityLabel="Where did it go"
+                  />
+                  <Text style={styles.hint}>
+                    Such as {(painting ? ['main wall', 'ceiling'] : FINISH_AREAS[type].slice(0, 2)).join(' or ').toLowerCase()}.
+                  </Text>
                 </>
               ) : (
                 <>
-                  <Text style={styles.question2}>Anything you re-buy for it?</Text>
-                  <View style={styles.fields}>
-                    <TextInput
-                      style={[styles.input, styles.inputMono]}
-                      value={takes}
-                      onChangeText={setTakes}
-                      placeholder="A filter, a bulb, a cartridge…"
-                      placeholderTextColor={Colors.textMuted}
-                      maxLength={60}
-                      autoCorrect={false}
-                      accessibilityLabel="What it takes"
-                    />
-                  </View>
-                  {lookingUp ? (
-                    <Text style={styles.hint}>
-                      {`${landed.current!.make}'s own website is being searched for the ${landed.current!.model}'s manual, parts and servicing. What can be checked will be on its page.`}
-                    </Text>
-                  ) : null}
-                  {fitting ? null : <>
-                  <Text style={styles.question2}>Serviced how often?</Text>
-                  <View style={styles.chips}>
-                    <Chip label="Never" on={serviceDays === null} onPress={() => setServiceDays(null)} />
-                    {/* The thing page's own list, so the two places a service
-                        cycle is chosen offer the same answers in the same words. */}
-                    {SERVICE_CYCLES.map((days) => (
-                      <Chip
-                        key={days}
-                        label={`Every ${describeCycle(days)}`}
-                        on={serviceDays === days}
-                        onPress={() => setServiceDays(days)}
-                      />
-                    ))}
-                  </View>
-                  {/* Said here because it is now true: the answer is a job on the
-                      list, not a note on the record. */}
-                  {serviceDays ? (
-                    <Text style={styles.hint}>
-                      {`It goes on the list as a job every ${describeCycle(serviceDays)}.`}
-                    </Text>
-                  ) : null}
-                  </>}
-                  <View style={styles.fields}>
-                    <TextInput
-                      style={[styles.input, styles.inputMulti]}
-                      value={note}
-                      onChangeText={setNote}
-                      placeholder="Anything worth writing down — where it is, who installed it, what it cost"
-                      placeholderTextColor={Colors.textMuted}
-                      maxLength={1000}
-                      multiline
-                      accessibilityLabel="Notes"
-                    />
-                  </View>
+                  <FieldBox
+                    label="A part you rebuy for it"
+                    optional
+                    value={takes}
+                    onChange={setTakes}
+                    maxLength={60}
+                    accessibilityLabel="What it takes"
+                  />
+                  {fitting ? null : (
+                    <View style={styles.field}>
+                      <Text style={styles.label}>How often is it serviced?</Text>
+                      <View style={styles.chips}>
+                        <Chip label="Never" on={serviceDays === null} onPress={() => setServiceDays(null)} />
+                        {/* The item page's own list, so both say it in the same words. */}
+                        {SERVICE_CYCLES.map((days) => (
+                          <Chip
+                            key={days}
+                            label={`Every ${describeCycle(days)}`}
+                            on={serviceDays === days}
+                            onPress={() => setServiceDays(days)}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                  )}
+                  <FieldBox
+                    label="Notes"
+                    optional
+                    value={note}
+                    onChange={setNote}
+                    maxLength={1000}
+                    multiline
+                  />
                 </>
               )}
 
-              {/* The paperwork, at the moment somebody has it in their hand.
-                  Asking for it later means asking somebody to go and find it,
-                  which is the thing this whole tab exists to stop. */}
+              {/* The paperwork, at the moment somebody has it in their hand. */}
               {docPath ? (
-                <View style={styles.doc}>
-                  <Icon name="document-text-outline" size="sm" color={Colors.textSecondary} />
-                  <Text style={styles.docName} numberOfLines={2}>{docLabel}</Text>
-                  <Pressable
-                    onPress={() => {
-                      setDocPath(null);
-                      setDocLabel(null);
-                    }}
-                    style={styles.docRemove}
-                    accessibilityRole="button"
-                    accessibilityLabel="Remove the file"
-                  >
-                    <Icon name="close" size="sm" color={Colors.textMuted} />
-                  </Pressable>
-                </View>
+                <RecordRow
+                  picture={iconPicture('document')}
+                  title={docLabel ?? ''}
+                  accessory={(
+                    <LinkButton
+                      label="Remove"
+                      accessibilityLabel="Remove the file"
+                      onPress={() => {
+                        setDocPath(null);
+                        setDocLabel(null);
+                      }}
+                    />
+                  )}
+                />
               ) : (
-                <Pressable
-                  onPress={attachDocument}
-                  disabled={busy || !pathPrefix}
-                  style={styles.attach}
-                  accessibilityRole="button"
+                <OutlineButton
+                  label="Attach a PDF"
                   accessibilityLabel="Attach a file"
-                >
-                  <Icon name="attach-outline" size="sm" color={Colors.primary} />
-                  <Text style={styles.attachLabel}>
-                    Attach a file — invoice, certificate, manual
-                  </Text>
-                </Pressable>
+                  icon="document"
+                  full
+                  disabled={busy || !pathPrefix}
+                  onPress={attachDocument}
+                />
               )}
             </ScrollView>
           </>
@@ -1291,11 +1082,11 @@ export default function AddThingSheet({
 
         {already ? (
           <View style={styles.already}>
-            <Text style={styles.alreadyText} accessibilityLiveRegion="polite">
+            <Text style={styles.words} accessibilityLiveRegion="polite">
               {room ?? wholePlace(placeKind)} already has {already.name}
             </Text>
             {onOpenThing ? (
-              <Pill
+              <LinkButton
                 label="Open that one"
                 accessibilityLabel={`Open the ${already.name} already recorded`}
                 onPress={() => onOpenThing(already.id)}
@@ -1306,71 +1097,21 @@ export default function AddThingSheet({
 
         {/* ── the one control that moves ──────────────────────────────── */}
         {step === 'details' ? (
-          <Pressable
-            onPress={submit}
-            disabled={busy || saving}
-            style={[styles.cta, (busy || saving) && styles.ctaOff]}
-            accessibilityRole="button"
+          <SolidButton
+            // The one wait left, and it says what it is waiting on.
+            label={saving ? 'Uploading the photo' : busy ? 'Adding' : `Add to ${room ?? wholePlace(placeKind).toLowerCase()}`}
             accessibilityLabel="Add it to the house"
-          >
-            {saving ? (
-              // The one wait left, and it says what it is waiting on.
-              <View style={styles.readingRow}>
-                <ActivityIndicator color={Colors.textMuted} />
-                <Text style={styles.ctaLabelOff}>Uploading the photo…</Text>
-              </View>
-            ) : busy ? (
-              <ActivityIndicator color={Colors.white} />
-            ) : (
-              <Text style={styles.ctaLabel}>Add it</Text>
-            )}
-          </Pressable>
-        ) : (step === 'what' && noMatch && !naming) || (step === 'room' && noRoomMatch) ? null : (
-          // Nothing matched, so the only thing to do is add it — and a dead
-          // Next sitting under the one live control is a choice that isn't one.
-          <View style={styles.footer}>
-            <Pressable
-              onPress={next}
-              disabled={step === 'room' ? !canLeaveRoom : step === 'what' ? !canLeaveWhat : false}
-              style={[
-                styles.cta,
-                styles.ctaGrow,
-                ((step === 'room' && !canLeaveRoom) || (step === 'what' && !canLeaveWhat)) && styles.ctaOff,
-                skipping && styles.ctaQuiet,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={nextLabel}
-            >
-              <Text
-                style={[
-                  styles.ctaLabel,
-                  ((step === 'room' && !canLeaveRoom) || (step === 'what' && !canLeaveWhat)) && styles.ctaLabelOff,
-                  skipping && styles.ctaLabelQuiet,
-                ]}
-              >
-                {nextLabel}
-              </Text>
-            </Pressable>
-          </View>
+            full
+            disabled={busy || saving}
+            onPress={() => { void submit(); }}
+          />
+        ) : skipping || (step === 'what' && noMatch && !naming) || (step === 'room' && noRoomMatch) ? null : (
+          // Nothing matched, so the only thing to do is add it, and a dead
+          // Next under the one live control is a choice that isn't one.
+          <SolidButton label="Next" full disabled={noLeaving} onPress={next} />
         )}
       </View>
     </Modal>
-  );
-}
-
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={styles.chipTap}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: on }}
-    >
-      <View style={[styles.chip, on && styles.chipOn]}>
-        <Text style={[styles.chipLabel, on && styles.chipLabelOn]}>{label}</Text>
-      </View>
-    </Pressable>
   );
 }
 
@@ -1388,58 +1129,38 @@ function cleanSpec(spec: ThingSpec): ThingSpec | undefined {
  * words of somebody who does not have to wait for either.
  */
 function PhotoStatus({ upload, reading }: { upload: Upload; reading: Reading }) {
-  if (upload === 'uploading') {
+  const busy = upload === 'uploading' ? 'Sending the photo' : reading.state === 'reading' ? 'Reading the label' : null;
+  if (upload === 'failed') return <Text style={styles.hint}>{"The photo didn't upload."}</Text>;
+  if (busy) {
     return (
       <View style={styles.readingRow}>
-        <ActivityIndicator size="small" color={Colors.textMuted} />
-        <Text style={styles.readingText}>Sending the photo — carry on.</Text>
+        <ActivityIndicator size="small" color={Colors.primary} />
+        <Text style={styles.hint}>{busy}. You can carry on.</Text>
       </View>
     );
   }
-  if (upload === 'failed') return <Text style={styles.readingText}>The photo didn't upload.</Text>;
-  if (reading.state === 'reading') {
-    return (
-      <View style={styles.readingRow}>
-        <ActivityIndicator size="small" color={Colors.textMuted} />
-        <Text style={styles.readingText}>Reading the label — carry on.</Text>
-      </View>
-    );
-  }
-  if (reading.state === 'landed' || reading.state === 'read') {
-    return <Text style={styles.readingText}>Label read.</Text>;
-  }
-  if (reading.state === 'failed') return <Text style={styles.readingText}>{reading.words}</Text>;
-  return <Text style={styles.readingText}>Got it.</Text>;
+  if (reading.state === 'landed' || reading.state === 'read') return <Text style={styles.hint}>Label read</Text>;
+  if (reading.state === 'failed') return <Text style={styles.hint}>{reading.words}</Text>;
+  return <Text style={styles.hint}>Photo added</Text>;
 }
 
 /**
- * One line under the boxes saying where reading the label has got to.
+ * One line over the boxes saying where reading the label has got to.
  *
  * It names what it filled, because "read from the photo" over five boxes when
  * it managed two would have somebody trust three it never touched. While the
- * read is still out it says that *Add it* does not have to wait for it.
+ * read is still out it says that adding it does not have to wait.
  */
 function LabelStatus({ reading }: { reading: Reading }) {
-  if (reading.state === 'idle' || reading.state === 'landed') return null;
   if (reading.state === 'reading') {
-    return (
-      <View style={styles.readingRow}>
-        <ActivityIndicator size="small" color={Colors.textMuted} />
-        <Text style={styles.readingText}>
-          Still reading the label — add it now if you like, and you'll be asked to check it on the
-          item's page.
-        </Text>
-      </View>
-    );
+    return <Text style={styles.hint}>{"You can add it now, and check what was read on the item's page."}</Text>;
   }
-  if (reading.state === 'failed') {
-    return <Text style={styles.readingText}>{reading.words}</Text>;
-  }
+  if (reading.state !== 'read') return null;
   return (
-    <Text style={styles.readingText}>
+    <Text style={styles.hint}>
       {reading.filled.length
-        ? `Read from the photo: ${reading.filled.join(', ')}. Check against the label before you save.`
-        : "Nothing read off that label that the boxes didn't already have."}
+        ? `Read from the photo: ${reading.filled.join(', ')}. Check it against the label.`
+        : 'The label said nothing more than the boxes already do.'}
     </Text>
   );
 }
@@ -1450,167 +1171,44 @@ const styles = StyleSheet.create({
     // The app's column on a wide screen (AppColumn): a Modal is drawn over
     // the whole page, so the sheet keeps itself to the same width.
     width: '100%', maxWidth: 640, marginHorizontal: 'auto',
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    maxHeight: '86%',
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: Radius.card,
-    borderTopRightRadius: Radius.card,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    gap: Spacing.md,
+    position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '92%',
+    backgroundColor: Colors.background,
+    borderTopLeftRadius: Radius.sheet, borderTopRightRadius: Radius.sheet,
+    paddingHorizontal: 20, paddingTop: Spacing.sm, gap: Spacing.md,
   },
-  grab: { width: 36, height: 4, borderRadius: 2, backgroundColor: Colors.border, alignSelf: 'center' },
+  grab: { width: 36, height: 5, borderRadius: 3, backgroundColor: Colors.border, alignSelf: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headTap: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: -Spacing.md,
+  headTap: { minWidth: 64, height: MIN_TOUCH_TARGET, alignItems: 'flex-start', justifyContent: 'center' },
+  headEnd: { alignItems: 'flex-end' },
+  cancel: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.primary },
+  step: { fontSize: 15, lineHeight: 20, color: Colors.textMuted },
+  question: {
+    fontSize: Typography.title2, lineHeight: 29, letterSpacing: -0.3, fontWeight: Typography.bold, color: Colors.textPrimary,
   },
-  step: {
-    fontFamily: Fonts.mono,
-    fontSize: Typography.xs,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    color: Colors.textMuted,
-  },
-  question: { fontSize: Typography.xl, fontWeight: Typography.bold, color: Colors.textPrimary },
-  question2: {
-    fontSize: Typography.base,
-    fontWeight: Typography.semibold,
-    color: Colors.textPrimary,
-    marginTop: Spacing.md,
-  },
-  scroll: { flexGrow: 0 },
-  hint: { fontSize: Typography.sm, color: Colors.textMuted, lineHeight: 19, marginTop: Spacing.sm },
+  words: { fontSize: 16, lineHeight: 22, color: Colors.textPrimary },
+  hint: { fontSize: 15, lineHeight: 20, color: Colors.textMuted },
+  label: { fontSize: 14, lineHeight: 19, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  grow: { flex: 1, minWidth: 0 },
+  // The 4 at each side is room for a focused box's ring, which a scroller clips.
+  scroll: { flexGrow: 0, marginHorizontal: -4, paddingHorizontal: 4 },
+  fields: { gap: Spacing.lg, paddingVertical: 4 },
+  field: { gap: 6 },
   searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    minHeight: MIN_TOUCH_TARGET,
-    backgroundColor: Colors.sunken,
-    borderRadius: Radius.input,
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingLeft: 13, minHeight: 52,
+    backgroundColor: Colors.white, borderRadius: Radius.input, borderWidth: 1, borderColor: FIELD_LINE ?? Colors.border,
   },
-  searchField: { flex: 1, fontSize: Typography.base, color: Colors.textPrimary },
-  sectionLabel: {
-    fontSize: Typography.xs,
-    fontWeight: Typography.bold,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    color: Colors.textMuted,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.sm,
-  },
+  searchField: { flex: 1, minWidth: 0, minHeight: MIN_TOUCH_TARGET, fontSize: Typography.body, color: Colors.textPrimary },
+  sectionLabel: { fontSize: 20, lineHeight: 26, fontWeight: Typography.bold, color: Colors.textPrimary, marginTop: Spacing.lg, marginBottom: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  chipTap: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' },
-  chip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Radius.chip,
-    backgroundColor: Colors.sunken,
-  },
-  chipOn: { backgroundColor: Colors.selected },
-  chipLabel: { fontSize: Typography.sm, fontWeight: Typography.medium, color: Colors.textSecondary },
-  chipLabelOn: { color: Colors.white, fontWeight: Typography.semibold },
-  fields: { gap: Spacing.sm, marginTop: Spacing.sm },
-  input: {
-    backgroundColor: Colors.sunken,
-    borderRadius: Radius.input,
-    paddingHorizontal: Spacing.md,
-    minHeight: MIN_TOUCH_TARGET,
-    fontSize: Typography.base,
-    color: Colors.textPrimary,
-  },
-  inputMono: { fontFamily: Fonts.mono, fontSize: Typography.sm },
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.xl },
   specRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  // The paint's own colour, not a hue the app spends; hairline because most
-  // paint is a white and a white circle on a white sheet is not there.
-  swatch: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.border,
-  },
-  specText: { flex: 1, fontFamily: Fonts.mono, fontSize: Typography.sm, color: Colors.textSecondary },
+  // The paint's own colour, not a hue the app spends; a line because most paint is a white.
+  swatch: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: Colors.border },
   readingRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  readingText: { fontSize: Typography.sm, color: Colors.textMuted, lineHeight: 19 },
-  inputMulti: { minHeight: 80, paddingTop: Spacing.sm, textAlignVertical: 'top' },
-  attach: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    minHeight: MIN_TOUCH_TARGET,
-  },
-  attachLabel: { fontSize: Typography.sm, fontWeight: Typography.semibold, color: Colors.primary },
-  doc: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    marginTop: Spacing.sm,
-    paddingLeft: Spacing.md,
-    paddingRight: Spacing.xs,
-    minHeight: MIN_TOUCH_TARGET,
-    backgroundColor: Colors.sunken,
-    borderRadius: Radius.input,
-  },
-  // The filename is the label — it is why the storage key keeps it — so it
-  // wraps rather than truncating to a name every invoice shares.
-  docName: { flex: 1, minWidth: 0, fontSize: Typography.sm, color: Colors.textPrimary },
-  docRemove: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  shoot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    minHeight: 56,
-    borderRadius: Radius.button,
-    // The step's one filled button (November 2026). It was a grey well over a
-    // filled *Skip for now*, so the loudest control on the step that asks for
-    // a photo was the one that skips it.
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.lg,
-  },
   previewRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   preview: { width: 120, height: 120, borderRadius: Radius.card, backgroundColor: Colors.sunken },
-  thumb: { width: 56, height: 56, borderRadius: Radius.input, backgroundColor: Colors.sunken },
-  previewSide: { flex: 1, minWidth: 0, gap: Spacing.xs },
-  photoActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.lg },
+  thumb: { width: 62, height: 52, borderRadius: Radius.input, backgroundColor: Colors.sunken },
   // As tall as the chip it becomes, so the offer landing moves nothing.
   guessRow: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' },
-  shootLabel: {
-    fontSize: Typography.base,
-    fontWeight: Typography.semibold,
-    color: Colors.onPrimary,
-    flexShrink: 1,
-  },
-  footer: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  already: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: Spacing.sm },
-  alreadyText: { flexShrink: 1, fontSize: Typography.footnote, color: Colors.textSecondary },
-  cta: {
-    minHeight: MIN_TOUCH_TARGET,
-    borderRadius: Radius.button,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xl,
-  },
-  ctaGrow: { flex: 1 },
-  // A disabled filled button goes neutral, never faded: fern at half strength
-  // reads as broken rather than as not-ready.
-  ctaOff: { backgroundColor: Colors.sunken },
-  ctaLabel: { fontSize: Typography.base, fontWeight: Typography.semibold, color: Colors.white },
-  ctaLabelOff: { color: Colors.textMuted },
-  ctaQuiet: { backgroundColor: 'transparent' },
-  ctaLabelQuiet: { color: Colors.primary },
+  already: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: Spacing.md },
 });

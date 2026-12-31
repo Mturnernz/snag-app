@@ -168,11 +168,10 @@ export function PartSheet({ visible, vehicle, onClose, onSaved }: {
 const REPEATS = [90, 180, 365, 4 * 365];
 
 /** One date: when, and how often it comes round. */
-export function VehicleDateSheet({ date, vehicle, finishLabel, onFinish, onClose, onSave, onClear }: {
+export function VehicleDateSheet({ date, vehicle, onFinish, onClose, onSave, onClear }: {
   /** The one being set, or null while closed. */
   date: VehicleDate | null;
   vehicle: Thing;
-  finishLabel: string;
   onFinish: () => void;
   onClose: () => void;
   onSave: (day: string, days: number) => Promise<void>;
@@ -214,7 +213,7 @@ export function VehicleDateSheet({ date, vehicle, finishLabel, onFinish, onClose
       </View>
       {date?.job ? (
         <View>
-          <LinkButton label={finishLabel} onPress={onFinish} />
+          <LinkButton label="Mark done" onPress={onFinish} />
           <LinkButton label="Remove this date" colour={Colors.danger} onPress={() => { void write(onClear); }} />
         </View>
       ) : null}

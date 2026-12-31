@@ -15,10 +15,12 @@ import FieldBox from './FieldBox';
 const OTHER = 'Something else';
 
 /** Where to turn one thing off, and how. */
-export default function ShutOffForm({ visible, propertyId, shutOff, onClose, onSaved }: {
+export default function ShutOffForm({ visible, propertyId, shutOff, turnsOff = null, onClose, onSaved }: {
   visible: boolean;
   propertyId: string;
   shutOff: Thing | null;
+  /** What a new one turns off, when that is already said. */
+  turnsOff?: string | null;
   onClose: () => void;
   onSaved: (saved: Thing) => void;
 }) {
@@ -30,14 +32,14 @@ export default function ShutOffForm({ visible, propertyId, shutOff, onClose, onS
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!visible) return;
-    const now = shutOff?.name ?? null;
+    const now = shutOff?.name ?? turnsOff;
     setKind(now ? (SHUT_OFFS[now] ? now : OTHER) : null);
     setName(now && !SHUT_OFFS[now] ? now : '');
     setWhere(shutOff?.spec.where ?? '');
     setHow(shutOff?.notes ?? '');
     setProblem(null);
     setBusy(false);
-  }, [visible, shutOff]);
+  }, [visible, shutOff, turnsOff]);
 
   async function save() {
     if (busy) return;

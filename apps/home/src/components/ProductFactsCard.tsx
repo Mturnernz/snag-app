@@ -1,8 +1,8 @@
 import React from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Text } from '@snag/app-core/components/Text';
 
-import { Group, Pill, Row, SectionTitle, TextButton } from '@snag/app-core/components/Grouped';
+import { Group, Pill, Row, SectionTitle } from '@snag/app-core/components/Grouped';
 import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
 import {
   describeCycle, monthsToDays, productOffers, type ProductFacts, type ProductLookup,
@@ -18,17 +18,11 @@ import type { Thing } from '../types';
  * heat pump gave three different answers — two with part numbers that were not
  * this heat pump's. `lookup-product` searches instead, opens every page the
  * answer cites, and keeps a value only if the maker's own page states it for
- * this model. So every row here opens the page it came from, and a lookup
- * that could confirm nothing says exactly that rather than offering something
- * vaguer. "Air cleaning filter" with no number is not an answer.
+ * this model. So every row here opens the page it came from. "Air cleaning filter" with no number is not an answer.
  *
- * **Looked up once per model.** A second scan, or a second unit of the same
- * model, shows the same answer. *Try again* is offered when the lookup failed.
- * *Nothing found* is an answer only when the server could confirm it — the
- * maker's own page for this model, opened and read, stating none of it — but
- * lookups before that rule filed a search that simply came back empty as the
- * same permanent answer, so *Look again* is offered there too, as a press that
- * costs one of the day's reads like any other.
+ * **Drawn only once something was found** (the owner's decision). Most lookups
+ * confirm nothing, and a card saying so on every appliance is not worth its
+ * place. The search still starts itself when a label is read.
  *
  * Offers, never writes: a part is added to the thing's list with *Add*, the
  * interval opens *Schedule service* already set. The screen does the writes.
@@ -37,101 +31,21 @@ import type { Thing } from '../types';
 interface Props {
   thing: Thing;
   lookup: ProductLookup | null;
-  /** A lookup this page asked for, still on its way. */
-  looking: boolean;
   busy: boolean;
-  onLookUp: (again: boolean) => void;
   onOpen: (url: string) => void;
   onAddPart: (part: ProductFacts['parts'][number]) => void;
   onService: (days: number) => void;
 }
 
-const FAILED_WORDS: Record<NonNullable<ProductLookup['reason']>, string> = {
-  busy: 'The search was busy when this was looked up.',
-  quota: "That day's reads were used up when this was looked up.",
-  limit: "Google wouldn't run the search — SnagHQ's allowance for web searches is used up.",
-  error: "Couldn't finish looking this up.",
-};
-
 export default function ProductFactsCard({
-  thing, lookup, looking, busy, onLookUp, onOpen, onAddPart, onService,
+  thing, lookup, busy, onOpen, onAddPart, onService,
 }: Props) {
   const make = thing.make?.trim() ?? '';
   const model = thing.model?.trim() ?? '';
   if (!make || !model) return null;
   const title = `What ${make} says`;
 
-  if (looking || lookup?.status === 'pending') {
-    return (
-      <View style={styles.block}>
-        <SectionTitle title={title} />
-        <Group>
-          <View style={styles.pending}>
-            <ActivityIndicator size="small" color={Colors.textMuted} />
-            <Text style={styles.caption}>
-              {`Looking on ${make}'s own website. This can take a minute.`}
-            </Text>
-          </View>
-        </Group>
-      </View>
-    );
-  }
-
-  if (!lookup) {
-    return (
-      <View style={styles.block}>
-        <SectionTitle title={title} />
-        <Group>
-          <Row
-            title="Manual, parts and servicing"
-            subtitle={`Only what ${make}'s own website says for the ${model}`}
-            accessory={
-              <Pill
-                label="Look it up"
-                onPress={() => onLookUp(false)}
-                disabled={busy}
-                accessibilityLabel={`Look up the ${model} on ${make}'s website`}
-              />
-            }
-          />
-        </Group>
-      </View>
-    );
-  }
-
-  if (lookup.status === 'failed') {
-    return (
-      <View style={styles.block}>
-        <SectionTitle title={title} />
-        <Group>
-          <View style={styles.body}>
-            <Text style={styles.caption}>{FAILED_WORDS[lookup.reason ?? 'error']}</Text>
-          </View>
-          <View style={styles.actions}>
-            <TextButton label="Try again" onPress={() => onLookUp(true)} bold accessibilityLabel="Look it up again" />
-          </View>
-        </Group>
-      </View>
-    );
-  }
-
-  if (lookup.status === 'nothing' || !lookup.facts) {
-    return (
-      <View style={styles.block}>
-        <SectionTitle title={title} />
-        <Group>
-          <View style={styles.body}>
-            <Text style={styles.caption}>
-              {`Nothing for the ${model} could be confirmed on ${make}'s own website.`}
-            </Text>
-          </View>
-          <View style={styles.actions}>
-            <TextButton label="Look again" onPress={() => onLookUp(true)} bold accessibilityLabel="Look it up again" />
-          </View>
-        </Group>
-      </View>
-    );
-  }
+  if (lookup?.status !== 'found' || !lookup.facts) return null;
 
   const facts = lookup.facts;
   const offers = productOffers(thing, facts);
@@ -151,7 +65,7 @@ export default function ProductFactsCard({
         {facts.service ? (
           <Row
             title={`Serviced every ${describeCycle(monthsToDays(facts.service.months))}`}
-            subtitle={`“${facts.service.quote}” · ${facts.service.source}`}
+            subtitle={`“${facts.service.quote}”, ${facts.service.source}`}
             onPress={() => onOpen(facts.service!.url)}
             accessibilityLabel={`Where ${make} says so, on ${facts.service.source}`}
             accessory={
@@ -172,7 +86,7 @@ export default function ProductFactsCard({
             <Row
               key={part.code}
               title={part.item}
-              subtitle={`${part.code} · ${taken ? 'on its list' : part.source}`}
+              subtitle={`${part.code}, ${taken ? 'on its list' : part.source}`}
               onPress={() => onOpen(part.url)}
               accessibilityLabel={`Where ${make} lists ${part.code}, on ${part.source}`}
               accessory={

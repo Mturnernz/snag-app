@@ -23,7 +23,7 @@ screen is in, this section wins**; the sections themselves still hold for the sc
 | App | Folder | Address | Tabs |
 |---|---|---|---|
 | **Snag** — one-off jobs and the shopping list | `apps/mobile` | app.snaghq.co.nz | List · You |
-| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | Records · Documents, and a Shut-offs button |
+| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | Records · All documents, and a Shut-offs button |
 | **Snag Projects** — renovations | `apps/projects` | projects.snaghq.co.nz | Projects · You |
 
 - **They share everything below the screens**: one Supabase project, the `home` schema, one login, one
@@ -55,15 +55,14 @@ kept Bone & Glass and must not change by a pixel.
   has the row, section, link and button every Snag Home page uses. A button's word is the word in the
   message that follows it.
 - **Records** (route `House`) is search and *Add*, one line when something is due this week, the rooms as
-  pictures with an *Add a room* tile last, and nothing after them.
-  **Whole house, Finishes, Service dates, Share records and Account are rows at the top of Documents**, above the
-  documents (the owner's decision; they were under the rooms). They give way to a search, and are drawn even when
-  the documents could not be read, because signing out is one of them.
+  pictures with an *Add a room* tile last, then **The house**: Whole house, Finishes and Service dates.
+  Account is the person at the top right, beside the search. (The owner's decision, 31 December 2026: these were rows
+  at the top of Documents, so that page opened on five things that were not documents.)
 - **A room opens as a card over the page it was opened from, closed by an x at the top right** (the owner's
   decision; it was a page with Back). `PicturePage`'s `modal`, on a `transparentModal` route, never an RN `Modal`:
   an item opens over the room and comes back to it. Whole house is still a page.
 - A plus ends the top row, always in view, and is the one way to add a house, boat, car or caravan (the owner's
-  decision; it was a row near the foot). Upkeep, Schedule and Account are pages reached from Documents; their addresses still work.
+  decision; it was a row near the foot). Upkeep and Account are pages reached from Records; their addresses still work.
   Search covers items, facts, shut-offs and documents, across every home.
 - **A picture is a photo, or a drawing** (`drawings/`, `lib/record.ts`): the room's own photo, else a
   drawing with its wall in the main wall colour. An item's photo never stands for its room.
@@ -75,8 +74,10 @@ kept Bone & Glass and must not change by a pixel.
   pencil opens the boxes, which stay mounted, so writing on blur and on leaving is unchanged. *Add* holds
   photos, a document, work done and a part to rebuy.
 - **Work done is a dated `note` document about the item with no pages** (`isWorkDone`). It shows under
-  *History* and in no list of documents. **Mark as serviced** finishes the round first and writes the note
-  after: a note that fails is said, and the service is never offered for ticking twice.
+  *History* and in no list of documents. **Mark done is one sheet everywhere** (`MarkDoneSheet`: Service dates, a
+  date's own page, an item, a vehicle), asking when, who, cost and the next date. It finishes the round first and
+  writes the note after: a note that fails is said, and it is never offered for ticking twice. One about no item
+  keeps what was done in its own notes. One with no date offers *Set date* instead.
 - **A room with nothing recorded is not drawn on the first page** (the owner's decision). An item, a fact or
   a photo of the room shows it. *Add a room* offers a hidden one again as a card, and pressing it writes
   nothing: the room is already the home's, and its tile is drawn for the rest of the visit, as a new one's is.
@@ -91,7 +92,7 @@ kept Bone & Glass and must not change by a pixel.
   element it began on.
 - **The rooms are cards or a list** (`useRecordsView`, the owner's decision), changed by a round button halfway down
   the right side whose icon is the view it goes to. The list is each room, then the room page's
-  own headings: *Appliances*, *Finishes*, *Fittings*, *Consumables* and *Other items* (the owner's decision: fittings are
+  own headings: *Appliances*, *Finishes*, *Fittings* and *Other items* (the owner's decision: fittings are
   never merged with finishes). Remembered per device. **The room being looked at stays put both ways**, never the
   top of the page (`roomInView`, `scrollToRoom`); changing straight back returns to the same pixel. The change is
   *little boxes*, chosen from three: each picture turns over as a box and lands by its name. It is the browser's
@@ -99,12 +100,52 @@ kept Bone & Glass and must not change by a pixel.
   just change. A room must stay a direct child of the list's outer view, or it cannot unfold on its own.
 - **Ghosts are gone from the rooms.** An empty room says *No items recorded*; the add walkthrough still
   suggests what a room usually has. No screen reads or writes `absent_things` any more.
-- **Share records** makes one PDF of what was chosen, with the documents themselves at the end
-  (`attachPapers`, its PDF library fetched only then). One that will not open is named, never fatal.
 - **It is quiet**: nothing is sent to a phone, and the due line is the only prompt.
 
+#### The 31 December 2026 pass
+
+A review of this app and a mock-up of 21 changes, all but one approved by the owner. **Where anything below or above
+disagrees about a Snag Home screen, this wins.** The one turned down: moving the round cards-or-list button. Leave it.
+
+- **One green for every button.** A room keeps its coloured panel (`roomTone`), never a coloured button.
+- **Red is only for overdue** (`overdue`, `DueText`); due this week is the dark gold. Both are also said in words.
+- **The due line says whose it is** (*2 due at 12 Kauri Street*) once there is more than one home.
+- **An item says its room under its name**, a way into it, with where a paint or tile is (*Kitchen, main walls*).
+  *Where it went* is changed in *Edit details*. There is no Room section while reading.
+- **An appliance or fitting with no make and no model asks for them** where its model would be: *Photograph the label*
+  (kept, read, and checked on the *Read from the label* card, never saved unseen) or *Type them in*.
+- **What the maker says is drawn only once something was found.** *Look it up*, *Try again* and the reasons for a
+  failure are gone from the page, so only a label read starts a lookup; a model typed in is not looked up.
+- **The warranty comes from its document** (`coveredUntil`). The box shows only on an item that already holds a date.
+- **Shut-offs offers a missing Water, Power or Gas** as a dashed tile. *This home has no gas* is kept in
+  `home.absent_things` (room *Whole house*, name *Gas*).
+- **The calendar is gone.** `/schedule` opens Service dates. The `calendar` seam and `scheduleMarks` stay, unused here.
+- **A consumable is a part to rebuy**, never an item: the walkthrough does not offer one and a room has no heading for
+  it. One recorded before still opens, under *Other items*. *Used with* and *Uses* are gone from the page.
+- **Report a problem is on** (`EXPO_PUBLIC_SEAM_REPORT_PROBLEM`, in `apps/home/netlify.toml`), under *Something wrong?*.
+- **Papers from your email is one row**, at the foot of Documents and in *Add a document*, to one page: forward new
+  ones, or find old ones.
+- **Account and Household follow the look** through `ROW_INSET === 0` (`PLAIN`), in the shared files. The other two
+  apps' pages did not move.
+
 `recordsView.test.ts` pins which room is kept in view; `record.test.ts` pins what is an item and the history; `roomOrder.test.ts` the order and where a tile lands; `ShutOffsSheet.test.tsx`,
-`ShareRecordsScreen.test.tsx` and the screens' own specs the rest.
+the screens' own specs the rest.
+
+#### All documents (1 January 2027)
+
+The owner's decisions. **Where anything here disagrees about documents in Snag Home, this wins.**
+
+- **Every document is in one list, *All documents***, the second tab, under the month on each (`documentsByMonth`),
+  newest first and undated last. There is no *To sort* section: one nobody has placed has *Sort* at the end of its row.
+  Emailed papers waiting to be checked are still one row at the top. Files with no details yet have no date, so they
+  come last.
+- **What a document is for is a pill at the end of its row** (`documentTag`): the item before its room, *+1* for the
+  rest, nothing for the whole house. It is part of the row's own tap, so a room or item is opened from the document.
+- **Whole house has no documents on it now**, only facts and items in no one room.
+- **Share records is gone**, with its PDF library. One document is still shared from its own page. *Private to us* went
+  with it, because leaving papers out of shared records was all it did; `documents.private` keeps what was answered.
+- **Find old ones is one search** (`PAPER_SEARCH`), covering every kind of document, where it was six. Its Gmail link is
+  held under 2,000 characters by a test, so add words with care.
 
 #### Finishes and fittings
 
@@ -112,11 +153,11 @@ By the owner's decision: paint, tiles, flooring and the like are kept apart from
 handles and lights. `lib/finishes.ts` is the rule; there was no migration.
 
 - **A room page has a heading for each sort it holds** (`RoomRecords`): *Appliances*, *Finishes*, *Fittings*,
-  *Consumables*, *Other items*. This replaced *In this room* over everything but paint.
+  *Other items*. This replaced *In this room* over everything but paint.
 - **A finish is still one record per room**, because where it went and what is left differ. `finishesOf` reads
   them as one: the same code (brand the same, or blank on one), else the same brand and name where one has no
   code. Two codes are two finishes. **A generic name (*Paint*, *Wall Tile*) never matches by name.**
-- **Finishes** (a row on Documents, once there is one) lists each once with its rooms. One opens to its code, with
+- **Finishes** (a row on Records, once there is one) lists each once with its rooms. One opens to its code, with
   *Copy*, and every room it is in.
 - **Adding one offers those already recorded first**, and then asks only where it went (`AddFinishSheet`,
   `addFinish`). The name, brand, code and colour are copied. The sheen, tint and what is left are not: nobody
@@ -177,10 +218,10 @@ it. `read-document/ask.ts` is the one loop that asks the models about a document
 
 #### Find my house papers
 
-A row on Documents, for bringing in what is already in somebody's email (`20270102090000`). Connecting Gmail itself was
+The second half of *Papers from your email*, for bringing in what is already in somebody's email (`20270102090000`). Connecting Gmail itself was
 turned down: Google's policy refuses one-off exports, and it needs a yearly outside review.
 
-- **Snag never sees the inbox.** `FindPapersScreen` offers six searches (`lib/findPapers.ts`) and opens Gmail with one
+- **Snag never sees the inbox.** `FindPapersScreen` has one search (`lib/findPapers.ts`) and opens Gmail with one
   already run. A phone gets the words to paste instead: its app takes no search from a link, and forwards one at a time.
 - **Gmail's *Forward as attachment* sends each email whole**, as a `.eml`. `inbound-bill/mime.ts` opens them, and
   `papersIn` lists the papers: logos are judged by the email they are on, the same bytes twice are one paper, and an
@@ -218,8 +259,7 @@ set **and never takes it back**, or stopping a repeat would drop the job into th
 ### Documents (Snag Home)
 
 A receipt, warranty, manual, policy or council paper is a row in `home.documents` (`20261229090000`),
-where it was only a storage key on `things.document_paths`. Four tabs is still the most the dock holds,
-so **Schedule left the tab bar** and opens from the calendar in Upkeep's header. `/schedule` still works.
+where it was only a storage key on `things.document_paths`.
 
 - **What it is for is a join table** (`document_things`), or `whole_house`, or neither. Neither is *To
   sort*, at the top of the tab. Deleting an item leaves its documents; they go back under *To sort*.
@@ -281,7 +321,7 @@ that already exist. `seam('shopping')` answers null while off, so the control ca
 | `shopping` | Home | The cart and *Running low* |
 | `handover` | Home, Projects | *Installed during*; what a project left behind |
 | `punchList` | Projects | *To sort out* |
-| `calendar` | Home | Project dates in Schedule |
+| `calendar` | Home | Nothing now: Snag Home's calendar has gone |
 
 - **An app never imports another, and never calls another's functions itself.** `appSeparation.test.ts`
   holds both. Add to a port, or add a port.

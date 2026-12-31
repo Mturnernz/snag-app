@@ -66,7 +66,7 @@ describe('history', () => {
   });
 
   it('is newest first, and says one service once', () => {
-    const job = upkeep({ lastDoneAt: '2026-08-05T00:00:00Z' });
+    const job = upkeep({ description: 'Heat pump service', lastDoneAt: '2026-08-05T00:00:00Z' });
     const thing = item({ installedAt: '2020-03-01' });
     expect(historyOf(thing, [work()], job).map((e) => e.title)).toEqual(['Serviced', 'Installed']);
     expect(historyOf(thing, [], job).map((e) => e.title)).toEqual(['Serviced', 'Installed']);

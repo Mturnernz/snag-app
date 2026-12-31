@@ -72,12 +72,6 @@ export function DocumentFields({ draft, onChange, focusNote = false }: {
         />
       ) : null}
       <FieldBox label="Notes" value={draft.notes} onChange={set('notes')} multiline autoFocus={focusNote} />
-      <RecordRow
-        title="Private to us"
-        detail="Left out when you share records"
-        selected={draft.private}
-        onPress={() => onChange({ ...draft, private: !draft.private })}
-      />
     </>
   );
 }

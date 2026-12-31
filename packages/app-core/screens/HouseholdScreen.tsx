@@ -21,7 +21,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import InviteEmailBox from '../components/InviteEmailBox';
 import InviteLinkPanel from '../components/InviteLinkPanel';
 import { Pill, TextButton } from '../components/Grouped';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET, ROW_INSET } from '../constants/theme';
 import { useHousehold } from '../hooks/useHousehold';
 import { placeIcon } from '../lib/placeIcon';
 import {
@@ -429,11 +429,13 @@ export default function HouseholdScreen({
         {mine.map((invitation) => {
           const where = describePlaces(invitation.propertyNames ?? [], invitation.householdName);
           return (
-            <Card key={invitation.id} elevation="md" style={styles.section}>
+            <Card key={invitation.id} elevation={PLAIN ? undefined : 'md'} style={styles.section}>
               <Text style={styles.sectionTitle}>Join {where}?</Text>
               <Text style={styles.sectionHint}>
-                {invitation.invitedByName} invited you to {where}. It joins your other homes — switch
-                between them from the top of the List — and you can leave whenever you like.
+                {invitation.invitedByName} invited you to {where}.
+                {PLAIN
+                  ? ' It joins your others along the top of Records. You can leave whenever you like.'
+                  : ' It joins your other homes — switch between them from the top of the List — and you can leave whenever you like.'}
               </Text>
               <View style={styles.answerRow}>
                 <Button
@@ -464,7 +466,7 @@ export default function HouseholdScreen({
             || (i.propertyIds.length === 0 && properties.length === 1));
           const notHere = members.filter((m) => !onPlace.some((p) => p.profileId === m.profileId));
           return (
-            <Card key={place.id} elevation="md" style={styles.section}>
+            <Card key={place.id} elevation={PLAIN ? undefined : 'md'} style={styles.section}>
               <View style={styles.placeHeader}>
                 <Icon name={placeIcon(place.kind)} size="md" color={Colors.primary} />
                 {renaming?.id === place.id ? (
@@ -553,6 +555,7 @@ export default function HouseholdScreen({
                 </Pressable>
               )}
 
+              {PLAIN ? <Text style={[styles.subTitle, styles.who]} accessibilityRole="header">{"Who's here"}</Text> : null}
               {onPlace.map((person) => {
                 const isYou = person.profileId === profile.id;
                 return (
@@ -616,7 +619,9 @@ export default function HouseholdScreen({
                   </View>
                   <View style={styles.waitingBody}>
                     <Text style={styles.waitingEmail} numberOfLines={1}>{invitation.email}</Text>
-                    <Text style={styles.waitingHint}>Waiting — they need to sign up with this address</Text>
+                    <Text style={styles.waitingHint}>{PLAIN
+                      ? 'Waiting for them to sign up with this address'
+                      : 'Waiting — they need to sign up with this address'}</Text>
                   </View>
                   {owner ? (
                     <Pressable
@@ -647,7 +652,7 @@ export default function HouseholdScreen({
 
               {owner ? (
                 <View style={styles.codeBlock}>
-                  <Text style={styles.subTitle}>Share {place.name}</Text>
+                  <Text style={styles.subTitle}>{PLAIN ? 'Invite someone' : `Share ${place.name}`}</Text>
                   {/* The link first, into the phone's own share sheet, with the
                       QR beside it. It lets them into this place only, as a
                       member. The address invitation stays, second. */}
@@ -771,16 +776,19 @@ export default function HouseholdScreen({
   );
 }
 
+/** Snag Home's white page: no cards, a line above each part, its own sizes. The others keep theirs. */
+const PLAIN = ROW_INSET === 0;
+
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.lg, gap: Spacing.lg },
-  section: { gap: Spacing.sm },
+  content: { padding: PLAIN ? 20 : Spacing.lg, gap: Spacing.lg },
+  section: { gap: Spacing.sm, ...(PLAIN ? { padding: 0 } : null) },
   sectionTitle: {
-    fontSize: Typography.lg,
-    fontWeight: Typography.semibold,
+    fontSize: PLAIN ? 20 : Typography.lg,
+    fontWeight: PLAIN ? Typography.bold : Typography.semibold,
     color: Colors.textPrimary,
   },
-  sectionHint: { fontSize: Typography.sm, color: Colors.textMuted },
+  sectionHint: { fontSize: PLAIN ? 15 : Typography.sm, color: Colors.textMuted, ...(PLAIN ? { lineHeight: 21 } : null) },
   memberRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -790,10 +798,13 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.border,
   },
   memberBody: { flex: 1, minWidth: 0 },
-  memberName: { fontSize: Typography.base, color: Colors.textPrimary },
+  memberName: { fontSize: PLAIN ? 16 : Typography.base, color: Colors.textPrimary },
   // A label, not a hue: ownership is a fact about a person, not a state.
-  ownerLabel: { fontSize: Typography.xs, color: Colors.textMuted, fontWeight: Typography.semibold },
-  subTitle: { fontSize: Typography.base, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  ownerLabel: PLAIN
+    ? { fontSize: 14, color: Colors.textMuted }
+    : { fontSize: Typography.xs, color: Colors.textMuted, fontWeight: Typography.semibold },
+  who: { marginTop: Spacing.md },
+  subTitle: { fontSize: PLAIN ? 20 : Typography.base, fontWeight: PLAIN ? Typography.bold : Typography.semibold, color: Colors.textPrimary },
   // Muted and small on purpose: removing somebody is rare, and a destructive
   // control drawn loudly is one that gets pressed by accident.
   rowAction: {
@@ -814,13 +825,13 @@ const styles = StyleSheet.create({
   },
   waitingBody: { flex: 1, minWidth: 0 },
   waitingEmail: { fontSize: Typography.base, color: Colors.textSecondary },
-  waitingHint: { fontSize: Typography.sm, color: Colors.textMuted },
+  waitingHint: { fontSize: PLAIN ? 14 : Typography.sm, color: Colors.textMuted },
   answerRow: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.xs },
   answerButton: { flex: 1 },
   codeBlock: {
     gap: Spacing.sm,
     marginTop: Spacing.md,
-    paddingTop: Spacing.md,
+    paddingTop: PLAIN ? 20 : Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },
@@ -857,7 +868,7 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
     minHeight: MIN_TOUCH_TARGET,
   },
-  whereLabel: { flex: 1, fontSize: Typography.xs, color: Colors.textMuted },
+  whereLabel: { flex: 1, fontSize: PLAIN ? 15 : Typography.xs, color: Colors.textMuted },
   linkRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   linkChip: {
     flexDirection: 'row',
@@ -886,6 +897,6 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   note: { flexDirection: 'row', gap: Spacing.sm, paddingHorizontal: Spacing.xs },
-  noteText: { flex: 1, fontSize: Typography.sm, color: Colors.textMuted, lineHeight: 19 },
+  noteText: { flex: 1, fontSize: PLAIN ? 14 : Typography.sm, color: Colors.textMuted, lineHeight: 19 },
   leave: { marginBottom: Spacing.xxxl },
 });

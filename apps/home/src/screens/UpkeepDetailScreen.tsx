@@ -29,10 +29,12 @@ import {
   deleteSnag, deleteStoredFiles, getComments, getSnag, getThings, setSnagStatus, setSnagThings, updateSnag,
 } from '@snag/app-core/lib/supabase';
 
-import { Foot, GUTTER, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import MarkDoneSheet from '../components/MarkDoneSheet';
+import { DueText, Foot, GUTTER, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import SetDateSheet from '../components/SetDateSheet';
 import { useVehicles } from '../hooks/useVehicles';
 import { itemPicture, itemsOf } from '../lib/record';
-import { doneWords, dueNow, howOften } from '../lib/upkeep';
+import { howOften } from '../lib/upkeep';
 import { vehicleJobTitle } from '../lib/vehicles';
 import type { Comment, RootStackParamList, Snag, Thing } from '../types';
 
@@ -44,8 +46,8 @@ const reason = (err: unknown) => (err instanceof Error ? err.message : 'Please t
  * and what was said last time.
  *
  * **It is the issue page's rows with the issue left out.** No shopping list and
- * no status: a job here is always waiting for its next date. *Mark done* rolls
- * the date forward (`set_snag_status`), and *Stop doing this* is the one way a
+ * no status: a job here is always waiting for its next date. *Mark done* asks
+ * what every other one asks and rolls the date forward, and *Stop doing this* is the one way a
  * job leaves — it clears the repeat and then finishes it, so its notes stay on
  * the record. Clearing the repeat alone would leave a job that never comes
  * round sitting in a list of things that do.
@@ -69,6 +71,8 @@ export default function UpkeepDetailScreen() {
   const [confirming, setConfirming] = useState<'stop' | 'delete' | null>(null);
   const [things, setThings] = useState<Thing[] | null>(null);
   const [picking, setPicking] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [dating, setDating] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -129,12 +133,6 @@ export default function UpkeepDetailScreen() {
     }
   }
 
-  async function finish() {
-    if (!job) return;
-    const next = await write("Couldn't mark that done", () => setSnagStatus(job.id, 'done'));
-    if (next) showToast(doneWords(next));
-  }
-
   /** The repeat goes first, or finishing would roll the job forward again. */
   async function stop() {
     setConfirming(null);
@@ -192,10 +190,7 @@ export default function UpkeepDetailScreen() {
   const stopped = job.status === 'done';
   const vehicle = vehicles.find((one) => linked.some((t) => t.id === one.id));
   const title = vehicleJobTitle(job, vehicles) ?? snagHeadline(job);
-  const dates: [string, string, boolean][] = [
-    ['Next due', stopped ? 'Stopped' : job.dueAt ? formatExactDate(dayKey(job.dueAt)) ?? '' : 'No date', !stopped && dueNow(job)],
-    ...(job.lastDoneAt ? [['Last done', formatExactDate(dayKey(job.lastDoneAt)) ?? '', false] as [string, string, boolean]] : []),
-  ];
+  const nextDue = stopped ? 'Stopped' : job.dueAt ? formatExactDate(dayKey(job.dueAt)) : 'No date yet';
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -256,12 +251,16 @@ export default function UpkeepDetailScreen() {
             <Text style={styles.pairLabel}>How often</Text>
             <Text style={[styles.pairValue, styles.pairLink]}>{(howOften(job) ?? 'Add how often').replace(/^e/, 'E')}</Text>
           </Pressable>
-          {dates.map(([label, value, late]) => (
-            <View key={label} style={styles.pair}>
-              <Text style={styles.pairLabel}>{label}</Text>
-              <Text style={[styles.pairValue, late && styles.pairLate]}>{value}</Text>
+          <View style={styles.pair}>
+            <Text style={styles.pairLabel}>Next due</Text>
+            <Text style={styles.pairValue}>{stopped ? nextDue : <DueText job={job}>{nextDue}</DueText>}</Text>
+          </View>
+          {job.lastDoneAt ? (
+            <View style={styles.pair}>
+              <Text style={styles.pairLabel}>Last done</Text>
+              <Text style={styles.pairValue}>{formatExactDate(dayKey(job.lastDoneAt))}</Text>
             </View>
-          ))}
+          ) : null}
         </View>
 
         <JobNotes
@@ -301,7 +300,9 @@ export default function UpkeepDetailScreen() {
                 if (await write("Couldn't start that again", () => setSnagStatus(job.id, 'open'))) setRepeating(true);
               }}
             />
-          ) : <SolidButton label="Mark done" disabled={busy} onPress={finish} />}
+          ) : job.dueAt
+            ? <SolidButton label="Mark done" disabled={busy} onPress={() => setFinishing(true)} />
+            : <SolidButton label="Set date" disabled={busy} onPress={() => setDating(true)} />}
         </Foot>
       </View>
 
@@ -315,6 +316,29 @@ export default function UpkeepDetailScreen() {
       </Sheet>
 
       {photos.overlays}
+
+      <MarkDoneSheet
+        job={finishing ? job : null}
+        title={title}
+        vehicle={!!vehicle}
+        onClose={() => setFinishing(false)}
+        onDone={(next) => {
+          setFinishing(false);
+          setJob(next);
+          // One about no item keeps what was done in its notes, which are on this page.
+          void load();
+        }}
+      />
+      <SetDateSheet
+        job={dating ? job : null}
+        title={title}
+        onClose={() => setDating(false)}
+        onSaved={(next) => {
+          setDating(false);
+          setJob(next);
+          showToast('Saved');
+        }}
+      />
 
       <RepeatSheet
         visible={repeating}
@@ -396,5 +420,4 @@ const styles = StyleSheet.create({
   pairLabel: { fontSize: 16, lineHeight: 22, color: Colors.textPrimary },
   pairValue: { flexShrink: 1, textAlign: 'right', fontSize: 16, lineHeight: 22, fontWeight: Typography.semibold, color: Colors.textPrimary },
   pairLink: { color: Colors.primary },
-  pairLate: { color: Colors.danger },
 });

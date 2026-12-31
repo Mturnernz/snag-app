@@ -10,6 +10,8 @@ import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useVehicles } from '../hooks/useVehicles';
 import { hasOwnPlace } from '../lib/vehicles';
 import type { Picture } from '../lib/record';
+import { dueNow, overdue } from '../lib/upkeep';
+import type { Snag } from '../types';
 import PictureView from './PictureView';
 
 /** The page's own gutter. */
@@ -25,18 +27,20 @@ export const PAPERS_UNDER_ROW = { marginLeft: 76 };
 
 /** One line of a list: a picture, a name, a fact under it and a chevron. */
 export function RecordRow({
-  picture, url, title, detail, onPress, accessibilityLabel, accessory, selected,
+  picture, url, title, detail, onPress, accessibilityLabel, accessory, selected, tag,
 }: {
   picture?: Picture | null;
   url?: string | null;
   title: string;
-  detail?: string | null;
+  detail?: React.ReactNode;
   onPress?: () => void;
   accessibilityLabel?: string;
   /** A control after the words. A sibling of the row's own tap, never inside it. */
   accessory?: React.ReactNode;
   /** In a list somebody ticks: a round mark in place of the chevron. */
   selected?: boolean;
+  /** What the row is about, in a pill at its end in place of the chevron. Part of the row's own tap. */
+  tag?: { name: string; more: number } | null;
 }) {
   const body = (
     <>
@@ -45,11 +49,17 @@ export function RecordRow({
         <Text style={styles.title} numberOfLines={2}>{title}</Text>
         {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
       </View>
+      {tag ? (
+        <View style={styles.tag}>
+          <Text style={[styles.tagText, styles.tagName]} numberOfLines={1}>{tag.name}</Text>
+          {tag.more > 0 ? <Text style={styles.tagText}>{`+${tag.more}`}</Text> : null}
+        </View>
+      ) : null}
       {selected !== undefined ? (
         <View style={[styles.mark, selected && styles.markOn]}>
           {selected ? <Icon name="check" size={18} color={Colors.white} /> : null}
         </View>
-      ) : onPress && !accessory ? <Icon name="chevron-right" size={18} color={Colors.textPrimary} /> : null}
+      ) : onPress && !accessory && !tag ? <Icon name="chevron-right" size={18} color={Colors.textPrimary} /> : null}
     </>
   );
   return (
@@ -101,8 +111,8 @@ export function LinkButton({ label, onPress, colour, accessibilityLabel }: {
   );
 }
 
-export function SolidButton({ label, onPress, colour, full, disabled, accessibilityLabel }: {
-  label: string; onPress: () => void; colour?: string; full?: boolean; disabled?: boolean;
+export function SolidButton({ label, icon, onPress, full, disabled, accessibilityLabel }: {
+  label: string; icon?: IconName; onPress: () => void; full?: boolean; disabled?: boolean;
   accessibilityLabel?: string;
 }) {
   return (
@@ -110,30 +120,49 @@ export function SolidButton({ label, onPress, colour, full, disabled, accessibil
       onPress={onPress}
       disabled={disabled}
       style={[
-        styles.solid, { backgroundColor: colour ?? Colors.primary }, full && styles.full,
+        styles.solid, full && styles.full,
         disabled && styles.solidOff,
       ]}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       accessibilityLabel={accessibilityLabel ?? label}
     >
+      {icon ? <Icon name={icon} size={20} color={disabled ? Colors.textMuted : Colors.white} /> : null}
       <Text style={[styles.solidText, disabled && styles.solidTextOff]}>{label}</Text>
     </Pressable>
   );
 }
 
-export function OutlineButton({ label, onPress, disabled, accessibilityLabel }: {
-  label: string; onPress: () => void; disabled?: boolean; accessibilityLabel?: string;
+export function OutlineButton({ label, icon, full, onPress, disabled, accessibilityLabel }: {
+  label: string; icon?: IconName; full?: boolean; onPress: () => void; disabled?: boolean; accessibilityLabel?: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={styles.outline}
+      style={[styles.outline, full && styles.full]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
     >
+      {icon ? <Icon name={icon} size={20} color={Colors.textPrimary} /> : null}
       <Text style={styles.outlineText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** When something is due: red once it is late, dark gold within the week, quiet otherwise. */
+export function DueText({ job, children }: { job: Snag; children: React.ReactNode }) {
+  const colour = overdue(job) ? Colors.danger : dueNow(job) ? Colors.due.soonFg : null;
+  return <Text style={colour ? { color: colour, fontWeight: Typography.semibold } : null}>{children}</Text>;
+}
+
+/** A round outlined button beside the pill at the top of a tab. */
+export function RoundButton({ icon, onPress, accessibilityLabel }: {
+  icon: IconName; onPress: () => void; accessibilityLabel: string;
+}) {
+  return (
+    <Pressable onPress={onPress} style={styles.round} accessibilityRole="button" accessibilityLabel={accessibilityLabel}>
+      <Icon name={icon} size={22} color={Colors.textPrimary} />
     </Pressable>
   );
 }
@@ -184,7 +213,7 @@ export function HomeChips({ flush = false, homesOnly = false, onAdd }: {
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={styles.chips}
+      style={[styles.chips, flush && styles.chipsOut]}
       contentContainerStyle={[styles.chipsRow, flush && styles.chipsFlush, onAdd && styles.chipsBeforeAdd]}
       accessibilityLabel="Your records"
     >
@@ -207,7 +236,7 @@ export function HomeChips({ flush = false, homesOnly = false, onAdd }: {
       {row}
       <Pressable
         onPress={onAdd}
-        style={styles.chipAdd}
+        style={[styles.round, styles.chipAdd]}
         accessibilityRole="button"
         accessibilityLabel="Add a house, boat, car or caravan"
       >
@@ -262,6 +291,12 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   title: { fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
   detail: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
+  tag: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0, maxWidth: 124, minHeight: 32,
+    paddingHorizontal: 12, borderRadius: 16, backgroundColor: Colors.well,
+  },
+  tagName: { flexShrink: 1 },
+  tagText: { fontSize: 14, lineHeight: 19, fontWeight: Typography.medium, color: Colors.textPrimary },
   mark: {
     width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#7C868A',
     alignItems: 'center', justifyContent: 'center',
@@ -276,6 +311,7 @@ const styles = StyleSheet.create({
   link: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', alignSelf: 'flex-start' },
   linkText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.primary },
   solid: {
+    flexDirection: 'row', gap: 8, backgroundColor: Colors.primary,
     minHeight: 50, paddingHorizontal: 21, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
   },
   full: { alignSelf: 'stretch' },
@@ -283,6 +319,7 @@ const styles = StyleSheet.create({
   solidText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.white },
   solidTextOff: { color: Colors.textMuted },
   outline: {
+    flexDirection: 'row', gap: 8,
     minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 15, borderRadius: 12, borderWidth: 1, borderColor: '#6B7478',
     alignItems: 'center', justifyContent: 'center',
   },
@@ -295,12 +332,14 @@ const styles = StyleSheet.create({
   chips: { flexGrow: 0, flexShrink: 1 },
   chipsAndAdd: { flexDirection: 'row', alignItems: 'flex-start', paddingRight: 16 },
   chipsBeforeAdd: { paddingRight: 0 },
-  chipAdd: {
-    marginLeft: 8,
+  chipAdd: { marginLeft: 8 },
+  round: {
     width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, borderRadius: MIN_TOUCH_TARGET / 2,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border,
   },
   chipsRow: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
+  // `flush` is inside a page's own gutter: out to the edges, so the row scrolls under them, and in again.
+  chipsOut: { marginHorizontal: -GUTTER, marginTop: 14 },
   chipsFlush: { paddingHorizontal: GUTTER },
   chip: {
     minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 16, borderRadius: MIN_TOUCH_TARGET / 2,

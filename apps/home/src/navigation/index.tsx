@@ -19,8 +19,6 @@ import FinishScreen from '../screens/FinishScreen';
 import FinishesScreen from '../screens/FinishesScreen';
 import HouseRoomScreen from '../screens/HouseRoomScreen';
 import HouseScreen from '../screens/HouseScreen';
-import ScheduleScreen from '../screens/ScheduleScreen';
-import ShareRecordsScreen from '../screens/ShareRecordsScreen';
 import ShutOffScreen from '../screens/ShutOffScreen';
 import ThingDetailScreen from '../screens/ThingDetailScreen';
 import UpkeepDetailScreen from '../screens/UpkeepDetailScreen';
@@ -50,7 +48,7 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
         screenOptions={{ headerShown: false }}
       >
         <Tab.Screen name="House" component={HouseScreen} options={{ tabBarLabel: 'Records' }} />
-        <Tab.Screen name="Documents" component={DocumentsScreen} options={{ tabBarLabel: 'Documents' }} />
+        <Tab.Screen name="Documents" component={DocumentsScreen} options={{ tabBarLabel: 'All documents' }} />
       </Tab.Navigator>
       <ShutOffsSheet
         visible={shutOffs}
@@ -91,9 +89,6 @@ export default function RootNavigator() {
         <Stack.Screen name="ShutOff" component={ShutOffScreen} />
         <Stack.Screen name="Upkeep" component={UpkeepScreen} />
         <Stack.Screen name="UpkeepDetail" component={UpkeepDetailScreen} />
-        {/* Service dates by month, opened from Service dates. A read; it never writes. */}
-        <Stack.Screen name="Schedule" component={ScheduleScreen} />
-        <Stack.Screen name="ShareRecords" component={ShareRecordsScreen} />
         <Stack.Screen name="Profile" component={Account} />
         <Stack.Screen name="Household" component={HouseholdScreen} />
       </Stack.Navigator>

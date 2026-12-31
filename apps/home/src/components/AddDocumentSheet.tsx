@@ -41,12 +41,12 @@ interface Props {
   locations: Location[];
   /** Added from an item's page: that item is already chosen. */
   about?: Thing | null;
-  /** Added from the whole house's page. */
-  wholeHouse?: boolean;
   /** Added from a room's page: that room is already chosen, and an item may join it. */
   room?: Location | null;
   /** A file already attached to an item, being given its details. It moves into the document. */
   file?: { path: string; thing: Thing } | null;
+  /** Offers the papers already in somebody's email, where the page can open that. */
+  onEmail?: () => void;
   onClose: () => void;
   onAdded: (documentId: string) => void;
 }
@@ -70,7 +70,7 @@ const stem = (path: string) => documentName(path).replace(/\.[a-z0-9]{2,4}$/i, '
  * ever point at them. A file that was already on an item stays there.
  */
 export default function AddDocumentSheet({
-  visible, householdId, propertyId, things, locations, about = null, wholeHouse = false, room = null, file = null, onClose, onAdded,
+  visible, householdId, propertyId, things, locations, about = null, room = null, file = null, onEmail, onClose, onAdded,
 }: Props) {
   const [step, setStep] = useState<'choose' | 'pages' | 'details'>('choose');
   const [photos, setPhotos] = useState<string[]>([]);
@@ -101,14 +101,14 @@ export default function AddDocumentSheet({
     keep.current = false;
     stored.current = [];
     const item = file?.thing ?? about;
-    answered.current = !!item || wholeHouse;
+    answered.current = !!item;
     setStep(file ? 'details' : 'choose');
     setPhotos([]);
     setFiles(file ? [file.path] : []);
     setNote(false);
     setDraft(EMPTY_DRAFT);
     setTarget({
-      wholeHouse: wholeHouse && !item, thingIds: item ? [item.id] : [], locationIds: room ? [room.id] : [],
+      wholeHouse: false, thingIds: item ? [item.id] : [], locationIds: room ? [room.id] : [],
     });
     setMatched(null);
     setReading('no');
@@ -343,6 +343,14 @@ export default function AddDocumentSheet({
               setStep('details');
             }}
           />
+          {onEmail ? (
+            <RecordRow
+              picture={iconPicture('mail')}
+              title="From your email"
+              detail="Find old ones, or forward new ones"
+              onPress={onEmail}
+            />
+          ) : null}
         </View>
       ) : null}
 

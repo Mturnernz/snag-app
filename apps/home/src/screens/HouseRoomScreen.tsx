@@ -28,7 +28,7 @@ import { useAddThing } from '../hooks/useAddThing';
 import { usePlace } from '../hooks/usePlace';
 import { finishesOf } from '../lib/finishes';
 import {
-  countRoom, factsOf, itemsOf, papersInRoom, papersNotUnder, roomPhotoOf, roomPicture, roomTone, subjectsOf,
+  countRoom, factsOf, itemsOf, papersInRoom, papersNotUnder, roomPhotoOf, roomPicture, subjectsOf,
   type Picture,
 } from '../lib/record';
 import { removeRoomPhoto, setRoomPhoto } from '../lib/thingPhotos';
@@ -81,7 +81,6 @@ function Room({ room }: { room: string }) {
   const picture = roomPicture(room, things ?? []);
   const own = roomPhotoOf(things ?? [], room);
   const link = urls[picture.path ?? ''];
-  const { action } = roomTone(room);
 
   async function photo(source: PhotoSource) {
     setOpen(null);
@@ -146,7 +145,6 @@ function Room({ room }: { room: string }) {
           <Foot hint="Items, documents or photos">
             <SolidButton
               label="Add"
-              colour={action}
               onPress={() => setOpen('add')}
               accessibilityLabel={`Add to ${room}`}
             />
@@ -157,7 +155,7 @@ function Room({ room }: { room: string }) {
           failed ? <Failed onPress={reload} /> : <ActivityIndicator color={Colors.primary} style={styles.waiting} />
         ) : (
           <>
-            {own ? null : <LinkButton label="Add a photo of this room" colour={action} onPress={() => setOpen('photo')} />}
+            {own ? null : <LinkButton label="Add a photo of this room" onPress={() => setOpen('photo')} />}
             <RoomRecords items={items} all={all} documents={documents} urls={urls} />
             {rest.length > 0 ? <Section title="Documents">{rest.map(paperRow)}</Section> : null}
           </>
@@ -269,8 +267,8 @@ function Room({ room }: { room: string }) {
         visible={open === 'remove'}
         title={`Remove ${room}?`}
         message={items.length > 0
-          ? `It won't be offered in any Snag app. The ${items.length === 1 ? 'item' : `${items.length} items`} here, and any job filed in ${room}, keep the name, so this page stays while they are here.${papers.length > 0 ? ' Its documents stay under Documents.' : ''}`
-          : `It won't be offered in any Snag app. Any job filed in ${room} keeps the name.${papers.length > 0 ? ' Its documents stay under Documents.' : ''}`}
+          ? `It won't be offered in any Snag app. The ${items.length === 1 ? 'item' : `${items.length} items`} here, and any job filed in ${room}, keep the name, so this page stays while they are here.${papers.length > 0 ? ' Its documents stay under All documents.' : ''}`
+          : `It won't be offered in any Snag app. Any job filed in ${room} keeps the name.${papers.length > 0 ? ' Its documents stay under All documents.' : ''}`}
         confirmLabel="Remove"
         destructive
         onCancel={() => setOpen(null)}
@@ -312,20 +310,18 @@ function Room({ room }: { room: string }) {
   );
 }
 
-/** The facts and papers that belong to no one room, and any item filed in none. */
+/** The facts that belong to no one room, and any item filed in none. Its documents are under All documents. */
 function WholeHouse() {
   const navigation = useNavigation<Nav>();
-  const { locations } = useHousehold();
   const { showToast } = useToast();
   const { place, things, documents, urls, failed, reload } = usePlace(navigation, {
     cover: (t) => t.room === null, papers: true,
   });
-  const [open, setOpen] = useState<'add' | 'fact' | 'document' | null>(null);
+  const [open, setOpen] = useState<'add' | 'fact' | null>(null);
   const [fact, setFact] = useState<Thing | null>(null);
   const adding = useAddThing(reload, null);
   const facts = factsOf(things ?? []);
   const items = thingsInArea(itemsOf(things ?? []), null);
-  const papers = papersNotUnder(items, documents.filter((d) => d.wholeHouse));
 
   const openFact = (one: Thing | null) => {
     setFact(one);
@@ -338,7 +334,7 @@ function WholeHouse() {
         picture={HOUSE_PICTURE}
         title={WHOLE_HOUSE}
         footer={(
-          <Foot hint="Insurance, council or reports">
+          <Foot hint="Facts, and items in no one room">
             <SolidButton label="Add" onPress={() => setOpen('add')} accessibilityLabel="Add to whole house" />
           </Foot>
         )}
@@ -366,31 +362,12 @@ function WholeHouse() {
               <LinkButton label="Add a fact" onPress={() => openFact(null)} />
             </Section>
             <RoomRecords items={items} all={itemsOf(things)} documents={documents} urls={urls} />
-            <Section title="Documents">
-              {papers.map((document) => (
-                <DocumentRecordRow
-                  key={document.id}
-                  document={document}
-                  hideFor
-                  onPress={() => navigation.navigate('DocumentDetail', { documentId: document.id })}
-                />
-              ))}
-              {papers.length === 0 ? (
-                <Text style={styles.words}>Such as your insurance policy or a building report.</Text>
-              ) : null}
-            </Section>
           </>
         )}
       </PicturePage>
 
       <Sheet visible={open === 'add'} title="Add to whole house" onClose={() => setOpen(null)}>
         <View>
-          <RecordRow
-            picture={iconPicture('document')}
-            title="A document"
-            detail="Take a photo, choose a file or write a note"
-            onPress={() => setOpen('document')}
-          />
           <RecordRow
             picture={iconPicture('house')}
             title="A fact"
@@ -411,33 +388,17 @@ function WholeHouse() {
       </Sheet>
       <AddThingSheet {...adding.sheet} recorded={itemsOf(things ?? [])} />
       {place ? (
-        <>
-          <FactSheet
-            visible={open === 'fact'}
-            propertyId={place.id}
-            fact={fact}
-            onClose={() => setOpen(null)}
-            onSaved={(words) => {
-              setOpen(null);
-              showToast(words);
-              void reload();
-            }}
-          />
-          <AddDocumentSheet
-            visible={open === 'document'}
-            householdId={place.householdId}
-            propertyId={place.id}
-            things={itemsOf(things ?? [])}
-            locations={locations}
-            wholeHouse
-            onClose={() => setOpen(null)}
-            onAdded={() => {
-              setOpen(null);
-              showToast('Saved');
-              void reload();
-            }}
-          />
-        </>
+        <FactSheet
+          visible={open === 'fact'}
+          propertyId={place.id}
+          fact={fact}
+          onClose={() => setOpen(null)}
+          onSaved={(words) => {
+            setOpen(null);
+            showToast(words);
+            void reload();
+          }}
+        />
       ) : null}
     </>
   );

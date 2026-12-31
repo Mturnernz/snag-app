@@ -56,6 +56,7 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   updateThing: (...a: unknown[]) => mock_updateThing(...a),
   deleteThing: (...a: unknown[]) => mock_deleteThing(...a),
   deleteStoredFiles: jest.fn(),
+  getFileUrl: async () => null,
   getFileUrls: (...a: unknown[]) => mock_getFileUrls(...a),
   createThing: (...a: unknown[]) => mock_createThing(...a),
   renameLocation: (...a: unknown[]) => mock_renameLocation(...a),
@@ -248,7 +249,7 @@ describe('adding to a room', () => {
     const r = await open('Laundry');
     expect(sheet().visible).toBe(false);
 
-    await TestRenderer.act(async () => pressable(r, 'Add to Laundry').props.onPress());
+    await TestRenderer.act(async () => pressable(r, 'Add').props.onPress());
     await TestRenderer.act(async () => pressable(r, 'An item').props.onPress());
     expect(sheet().visible).toBe(true);
     expect(sheet().start).toEqual({ room: 'Laundry' });
@@ -260,15 +261,23 @@ describe('adding a finish', () => {
     id: 'w', kind: 'finish', name: 'Wan White', make: 'Resene', model: 'N93', room: 'Kitchen', notes: 'Walls',
     spec: { hex: '#E8E6E1', leftOver: '2L' }, ...over,
   });
-  const choose = async (r: ReturnType<typeof render>, ...labels: string[]) => {
+  /** The walkthrough hands back one already recorded, and then only where it went is asked. */
+  const use = async (r: ReturnType<typeof render>, room: string, ...labels: string[]) => {
+    const { finishesOf } = require('../lib/finishes');
+    await TestRenderer.act(async () => { sheet().onUseFinish(finishesOf(sheet().recorded)[0], room); });
     for (const label of labels) await TestRenderer.act(async () => { pressable(r, label).props.onPress(); });
   };
+  /** The sheet's own Add, not the page's. */
+  const keep = async (r: ReturnType<typeof render>) => TestRenderer.act(async () => {
+    r.root.findAll((n: any) => n.props?.label === 'Add' && 'busy' in n.props, { deep: true })[0].props.onPress();
+  });
 
   it('uses one already recorded, asking only where it went', async () => {
     mock_getThings.mockResolvedValue([wan()]);
     mock_createThing.mockResolvedValue(wan({ id: 'new', room: 'Laundry' }));
     const r = await open('Laundry');
-    await choose(r, 'Add to Laundry', 'A finish', 'Wan White, Resene', 'Ceiling', 'Doors', 'Add');
+    await use(r, 'Laundry', 'Ceiling', 'Doors');
+    await keep(r);
     expect(mock_createThing).toHaveBeenCalledWith({
       propertyId: 'p', kind: 'finish', room: 'Laundry', name: 'Wan White', make: 'Resene', model: 'N93',
       notes: 'Ceiling · Doors', photoPaths: [], documentPaths: [], spec: { hex: '#E8E6E1' },
@@ -279,17 +288,10 @@ describe('adding a finish', () => {
   it('adds the surface to the record the room already has, never a second one', async () => {
     mock_getThings.mockResolvedValue([wan()]);
     const r = await open('Kitchen');
-    await choose(r, 'Add to Kitchen', 'A finish', 'Wan White, Resene', 'Ceiling', 'Add');
+    await use(r, 'Kitchen', 'Ceiling');
+    await keep(r);
     expect(mock_createThing).not.toHaveBeenCalled();
     expect(mock_updateThing).toHaveBeenCalledWith('w', { notes: 'Walls · Ceiling' });
-  });
-
-  it('opens the walkthrough for a new one, and for a fitting', async () => {
-    const r = await open('Laundry');
-    await choose(r, 'Add to Laundry', 'A finish', 'Flooring');
-    expect(sheet().start).toEqual({ room: 'Laundry', finish: 'Flooring' });
-    await choose(r, 'Add to Laundry', 'A fitting');
-    expect(sheet().start).toEqual({ room: 'Laundry', kind: 'fitting' });
   });
 });
 
@@ -353,7 +355,7 @@ describe('Whole house', () => {
     expect(all).not.toContain('Dryer');
 
     // Null is a choice here: the walkthrough opens on "what is it".
-    await TestRenderer.act(async () => pressable(r, 'Add to whole house').props.onPress());
+    await TestRenderer.act(async () => pressable(r, 'Add').props.onPress());
     await TestRenderer.act(async () => pressable(r, 'An item').props.onPress());
     expect(sheet().start).toEqual({ room: null });
   });

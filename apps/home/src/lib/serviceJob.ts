@@ -11,17 +11,18 @@ import { Thing } from '../types';
  * is the only place this app tells anybody anything. It is the same job the thing page's
  * *Schedule service* files: about this thing, in its room, **created already
  * dated and repeating** in one call, so it arrives open rather than
- * as a job somebody has started. The first one lands a whole cycle out.
+ * as a job somebody has started. The first is on the day given (`2027-03-08`),
+ * or a whole cycle out.
  *
  * Returns the words for the toast. The thing is saved either way; a job that
  * could not be filed is said, never thrown, because failing it would read as
  * the record not having saved.
  */
-export async function fileServiceJob(thing: Thing): Promise<string | null> {
+export async function fileServiceJob(thing: Thing, first?: string | null): Promise<string | null> {
   if (!thing?.serviceDays) return null;
-  const due = new Date();
+  const due = first ? new Date(`${first}T00:00:00`) : new Date();
   due.setHours(0, 0, 0, 0);
-  due.setDate(due.getDate() + thing.serviceDays);
+  if (!first) due.setDate(due.getDate() + thing.serviceDays);
   const servicedBy = thing.spec?.servicedBy;
   try {
     await createSnag({

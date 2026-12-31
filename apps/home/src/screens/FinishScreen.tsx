@@ -12,8 +12,8 @@ import { copyToClipboard } from '@snag/app-core/lib/clipboard';
 import AddFinishSheet from '../components/AddFinishSheet';
 import { CodePanel } from '../components/ItemView';
 import PicturePage from '../components/PicturePage';
-import { Foot, iconPicture, RecordRow, Section, SolidButton } from '../components/RecordParts';
-import { useAddThing } from '../hooks/useAddThing';
+import { AddFoot, iconPicture, LinkButton, RecordRow, Section } from '../components/RecordParts';
+import { useAdd } from '../hooks/useAdd';
 import { usePlace } from '../hooks/usePlace';
 import {
   fieldWords, finishesOf, finishOf, finishPicture, FINISH_HEADINGS, isFinish, placeOf, surfacesOf,
@@ -28,12 +28,13 @@ export default function FinishScreen({ route }: NativeStackScreenProps<RootStack
   const { locations } = useHousehold();
   const { showToast } = useToast();
   const { things, urls, failed, reload } = usePlace(navigation, { cover: isFinish });
-  const [adding, setAdding] = useState(false);
-  const { addFinish } = useAddThing(reload);
+  const [again, setAgain] = useState(false);
   /** The records this page was showing, so deleting the one it was opened by leaves it on the rest. */
   const [shown, setShown] = useState<string[]>([thingId]);
   const finishes = useMemo(() => finishesOf(itemsOf(things ?? [])), [things]);
   const finish = shown.map((id) => finishOf(finishes, id)).find(Boolean) ?? null;
+  // One finish in several rooms is several records, and a note says which.
+  const adding = useAdd({ things, item: finish?.records.length === 1 ? finish.records[0] : null, onAdded: reload });
   const ids = finish?.records.map((one) => one.id).join() ?? '';
   useEffect(() => { if (ids) setShown(ids.split(',')); }, [ids]);
   const picture = finish ? finishPicture(finish) : iconPicture('paint');
@@ -49,11 +50,7 @@ export default function FinishScreen({ route }: NativeStackScreenProps<RootStack
         url={urls[picture.path ?? '']}
         title={finish?.name ?? 'Finish'}
         detail={finish && finish.name !== finish.type ? FINISH_HEADINGS[finish.type] : null}
-        footer={finish ? (
-          <Foot hint="Used in another room">
-            <SolidButton label="Add" onPress={() => setAdding(true)} accessibilityLabel="Add another room" />
-          </Foot>
-        ) : null}
+        footer={finish ? <AddFoot onPress={adding.menu} /> : null}
       >
         {things === null && !failed ? (
           <ActivityIndicator color={Colors.primary} style={styles.waiting} />
@@ -82,18 +79,18 @@ export default function FinishScreen({ route }: NativeStackScreenProps<RootStack
                   onPress={() => navigation.navigate('ThingDetail', { thingId: one.id })}
                 />
               ))}
+              <LinkButton label="Add another room" onPress={() => setAgain(true)} />
             </Section>
           </>
         )}
       </PicturePage>
+      {adding.sheets}
       <AddFinishSheet
-        visible={adding}
-        finishes={finishes}
+        visible={again}
         finish={finish}
         locations={locations}
-        onNew={() => {}}
-        onAdd={addFinish}
-        onClose={() => setAdding(false)}
+        onAdd={adding.addFinish}
+        onClose={() => setAgain(false)}
       />
     </>
   );

@@ -13,11 +13,14 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 const mock_nav = { navigate: jest.fn(), addListener: () => () => {}, isFocused: () => true };
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => mock_nav }));
-jest.mock('./AddThingSheet', () => ({ __esModule: true, default: () => null }));
+jest.mock('./AddThingSheet', () => ({
+  __esModule: true,
+  default: (props: any) => { (global as any).__addSheet = props; return null; },
+}));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 const mock = {
   getThings: jest.fn(), getThingsByRole: jest.fn(), getSnags: jest.fn(), getDocuments: jest.fn(),
-  getFileUrls: jest.fn(), getLabelReadingsToCheck: jest.fn(), createThing: jest.fn(), updateThing: jest.fn(),
+  getFileUrls: jest.fn(), getFileUrl: jest.fn(async () => null), getLabelReadingsToCheck: jest.fn(), createThing: jest.fn(), updateThing: jest.fn(),
   createVehicle: jest.fn(), renameProperty: jest.fn(),
   createDocument: jest.fn(), createSnag: jest.fn(), setSnagStatus: jest.fn(), updateSnag: jest.fn(),
   deleteThing: jest.fn(), deleteSnag: jest.fn(), deleteStoredFiles: jest.fn(), createLocation: jest.fn(),
@@ -226,6 +229,21 @@ it('never offers to tick twice when the note is what failed', async () => {
   await press(r, 'Save');
   expect(mock_alert).toHaveBeenCalledWith('Partly saved', expect.stringContaining('It is marked done'));
   expect(r.queryByText('Mark done')).toBeNull();
+});
+
+it('has the same Add as every page, and an item added there is the boat’s', async () => {
+  const r = await open({});
+  await showBoat(r);
+  await press(r, 'Add');
+  for (const label of ['An item', 'A document', 'A note']) expect(by(r, label)).toBeTruthy();
+  expect(by(r, 'Work done')).toBeUndefined();
+  await press(r, 'An item');
+  const sheet = (global as any).__addSheet;
+  expect(sheet).toMatchObject({ visible: true, start: { room: null }, placeKind: 'boat', placeName: 'Boat' });
+  mock.createThing.mockResolvedValue(part({ id: 'x' }));
+  await act(() => sheet.onAdd({ kind: 'appliance', room: null, name: 'Battery', photoPaths: [] }));
+  expect(mock.createThing).toHaveBeenCalledWith(expect.objectContaining({ name: 'Battery', propertyId: 'p', spec: { vehicle: 'boat' } }));
+  expect(mock_toast).toHaveBeenCalledWith('Added to Boat', undefined);
 });
 
 it('adds a part to the boat, not to the home', async () => {

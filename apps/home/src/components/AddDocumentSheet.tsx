@@ -75,7 +75,6 @@ export default function AddDocumentSheet({
   const [step, setStep] = useState<'choose' | 'pages' | 'details'>('choose');
   const [photos, setPhotos] = useState<string[]>([]);
   const [files, setFiles] = useState<string[]>([]);
-  const [note, setNote] = useState(false);
   const [draft, setDraft] = useState<DocumentDraft>(EMPTY_DRAFT);
   const [target, setTarget] = useState<DocumentFor>(FOR_NOTHING);
   const [matched, setMatched] = useState<DocumentMatch['by'] | null>(null);
@@ -105,7 +104,6 @@ export default function AddDocumentSheet({
     setStep(file ? 'details' : 'choose');
     setPhotos([]);
     setFiles(file ? [file.path] : []);
-    setNote(false);
     setDraft(EMPTY_DRAFT);
     setTarget({
       wholeHouse: false, thingIds: item ? [item.id] : [], locationIds: room ? [room.id] : [],
@@ -262,10 +260,6 @@ export default function AddDocumentSheet({
       setProblem(result.problem);
       return;
     }
-    if (note && !result.details.notes) {
-      setProblem('Write the note first.');
-      return;
-    }
     setBusy('saving');
     setProblem(null);
     const input: NewDocument = {
@@ -307,7 +301,7 @@ export default function AddDocumentSheet({
   return (
     <Sheet
       visible={visible}
-      title={step === 'details' && !note ? 'Check the details' : note ? 'Write a note' : 'Add a document'}
+      title={step === 'details' ? 'Check the details' : 'Add a document'}
       onClose={onClose}
       footer={footer}
     >
@@ -333,15 +327,6 @@ export default function AddDocumentSheet({
             title="Choose a file"
             detail="Such as a PDF receipt or manual"
             onPress={pdf}
-          />
-          <RecordRow
-            picture={iconPicture('edit')}
-            title="Write a note"
-            onPress={() => {
-              setNote(true);
-              setDraft({ ...EMPTY_DRAFT, kind: 'note' });
-              setStep('details');
-            }}
           />
           {onEmail ? (
             <RecordRow
@@ -409,7 +394,7 @@ export default function AddDocumentSheet({
             locations={locations}
             note={matched ? MATCH_WORDS[matched] : null}
           />
-          <DocumentFields draft={draft} onChange={setDraft} focusNote={note} />
+          <DocumentFields draft={draft} onChange={setDraft} />
           {date && vehicle ? (
             <Text style={styles.hint}>
               {`Saving this also changes the ${date.name.toLowerCase()} date for ${vehicle.name} to ${formatDayFirst(endsOn)}.`}

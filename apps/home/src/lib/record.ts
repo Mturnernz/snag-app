@@ -215,6 +215,10 @@ export const papersInRoom = (documents: HouseDocument[], room: string) =>
 export const papersOf = (thing: Thing, documents: HouseDocument[]) =>
   documents.filter((d) => !isWorkDone(d) && d.things.some((one) => one.id === thing.id));
 
+/** How many documents are under an item, a file with no details of its own yet being one. */
+export const countPapers = (thing: Thing, documents: HouseDocument[]) =>
+  papersOf(thing, documents).length + thing.documentPaths.length;
+
 /** The documents not already drawn under one of these items. */
 export const papersNotUnder = (items: Thing[], documents: HouseDocument[]) =>
   documents.filter((d) => !items.some((thing) => d.things.some((one) => one.id === thing.id)));

@@ -423,13 +423,20 @@ export function describeDocumentFor(document: Pick<HouseDocument, 'wholeHouse' |
   return `${names[0]} and ${names.length - 1} more`;
 }
 
+/** What people call a kind when they look for one, where its own name is not it. */
+const KIND_WORDS: Partial<Record<DocumentKind, string>> = {
+  council: 'council consent',
+  plan: 'house plans architectural drawings',
+};
+
 /** Every word typed, anywhere in a document. */
 export function searchDocuments(documents: HouseDocument[], query: string): HouseDocument[] {
   const typed = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!typed.length) return documents;
   return documents.filter((d) => {
     const text = [
-      d.name, DOCUMENT_KIND_LABELS[d.kind], d.fromName, d.notes, d.dated?.slice(0, 4), describeDocumentFor(d),
+      d.name, DOCUMENT_KIND_LABELS[d.kind], KIND_WORDS[d.kind], d.fromName, d.notes, d.dated?.slice(0, 4),
+      describeDocumentFor(d),
       ...d.things.flatMap((t) => [t.name, t.make, t.model, t.room]),
       ...d.rooms.map((r) => r.name),
     ].filter(Boolean).join(' ').toLowerCase();

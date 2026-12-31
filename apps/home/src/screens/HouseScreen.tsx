@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import {
-  houseRooms, roomAlreadyHere, roomsToOffer, searchDocuments, searchThings, snagHeadline, swatchColour, wholePlace, type HouseRoom,
+  houseRooms, roomAlreadyHere, roomsToOffer, searchDocuments, snagHeadline, swatchColour, wholePlace, type HouseRoom,
 } from '@snag/supabase-queries';
 import AddPlaceSheet from '@snag/app-core/components/AddPlaceSheet';
 import AddRoomSheet from '@snag/app-core/components/AddRoomSheet';
@@ -24,13 +24,12 @@ import { RETURN_RELOAD_MS } from '@snag/app-core/lib/foreground';
 import { createSnag, getFileUrls, getSnags, getThings } from '@snag/app-core/lib/supabase';
 import { useDockClearance } from '@snag/app-core/navigation/Dock';
 
-import AddDocumentSheet from '../components/AddDocumentSheet';
-import AddThingSheet from '../components/AddThingSheet';
 import AddUpkeepSheet from '../components/AddUpkeepSheet';
 import { VehicleForm } from '../components/VehicleSheets';
 import VehicleView, { type VehicleSheet } from '../components/VehicleView';
 import { DocumentRecordRow } from '../components/DocumentRow';
 import PictureView from '../components/PictureView';
+import SearchHint from '../components/SearchHint';
 import RoomGrid from '../components/RoomGrid';
 import RoomList from '../components/RoomList';
 import ViewSwitch from '../components/ViewSwitch';
@@ -38,16 +37,17 @@ import { NO_OUTLINE } from '../components/noOutline';
 import {
   AddPill, DueText, GUTTER, HomeChips, iconPicture, RecordRow, RoundButton, Section,
 } from '../components/RecordParts';
-import { useAddThing } from '../hooks/useAddThing';
+import { useAdd } from '../hooks/useAdd';
 import { useRecordsView } from '../hooks/useRecordsView';
 import { useVehicles } from '../hooks/useVehicles';
 import { noteFound } from '../lib/notes';
 import { documentsAt } from '../lib/documentsAt';
 import { labelsToCheck } from '../lib/labelChecks';
 import {
-  countRoom, itemLine, itemPicture, itemsOf, ownerOf, papersInRoom, roleOf, roomPicture, roomSide, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
+  countRoom, itemLine, itemPicture, itemsOf, ownerOf, papersInRoom, roleOf, roomPicture, roomSide, SHUT_OFFS, OTHER_SHUT_OFF,
 } from '../lib/record';
 import { arrangeRooms, readRoomOrder, readRoomOrderHere, saveRoomOrder } from '../lib/roomOrder';
+import { findThings, searchExamples } from '../lib/searchExamples';
 import type { RecordsView } from '../lib/recordsView';
 import { isFinish } from '../lib/finishes';
 import { dueNow, dueWords, overdue } from '../lib/upkeep';
@@ -92,7 +92,7 @@ export default function HouseScreen() {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [refreshing, setRefreshing] = useState(false);
-  const [open, setOpen] = useState<'add' | 'document' | 'date' | 'room' | 'due' | 'record' | 'vehicle' | 'place' | null>(null);
+  const [open, setOpen] = useState<'date' | 'room' | 'due' | 'record' | 'vehicle' | 'place' | null>(null);
   const [sheet, setSheet] = useState<VehicleSheet>(null);
   const [type, setType] = useState<VehicleType>('car');
 
@@ -166,7 +166,12 @@ export default function HouseScreen() {
     return to - from;
   }
 
-  const adding = useAddThing(load);
+
+  // Its row as this page last read it, once the home it is kept with has landed.
+  const vehicle = shown ? things.find((one) => one.id === shown.id) ?? shown
+    // Its own place, before the read of every vehicle has landed.
+    : things.find((one) => isVehicle(one) && hasOwnPlace(one) && one.propertyId === placeId) ?? null;
+  const adding = useAdd({ things, vehicle, onAdded: load });
 
   /** Rooms added here are drawn for the rest of the visit, so adding one shows. */
   const [added, setAdded] = useState<string[]>([]);
@@ -185,13 +190,16 @@ export default function HouseScreen() {
     if (!placeId) return;
     const action = firstCapture.takeAction(['addRoom', 'addThing', 'addUpkeep']);
     if (action === 'addRoom') setOpen('room');
-    else if (action === 'addThing') adding.open(null);
+    else if (action === 'addThing') adding.openItem(null);
     else if (action === 'addUpkeep') setOpen('date');
     // `adding` is re-made every render; the hand-off is taken exactly once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeId, firstCapture]);
 
   const searching = query.trim().length > 0;
+  const searchBox = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const examples = useMemo(() => (state === 'ready'
+    ? searchExamples(things.filter((t) => roleOf(t) !== 'room'), documents) : []), [state, things, documents]);
   // The other homes are read the first time somebody searches, not on every visit.
   useEffect(() => {
     if (!searching || others || properties.length < 2) return;
@@ -210,10 +218,6 @@ export default function HouseScreen() {
     () => jobs.filter((job) => dueNow(job)).sort((a, b) => a.dueAt!.localeCompare(b.dueAt!)),
     [jobs],
   );
-  // Its row as this page last read it, once the home it is kept with has landed.
-  const vehicle = shown ? things.find((one) => one.id === shown.id) ?? shown
-    // Its own place, before the read of every vehicle has landed.
-    : things.find((one) => isVehicle(one) && hasOwnPlace(one) && one.propertyId === placeId) ?? null;
   const items = useMemo(() => itemsOf(things), [things]);
   /**
    * Rooms in the order somebody put them in, or the usual one; whole house has a
@@ -267,7 +271,7 @@ export default function HouseScreen() {
   const results = homes
     .map((home) => ({
       ...home,
-      things: searchThings(home.things.filter((t) => roleOf(t) !== 'room'), query),
+      things: findThings(home.things.filter((t) => roleOf(t) !== 'room'), query),
       documents: searchDocuments(home.documents, query),
     }))
     .filter((home) => home.things.length + home.documents.length > 0);
@@ -292,31 +296,39 @@ export default function HouseScreen() {
       <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
         <View style={[styles.search, typing && styles.searchOn]}>
           <Icon name="search" size={22} color={Colors.textPrimary} />
-          <TextInput
-            style={[styles.searchBox, NO_OUTLINE]}
-            ring={false}
-            onFocus={() => setTyping(true)}
-            onBlur={() => setTyping(false)}
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search everything"
-            placeholderTextColor={Colors.textPrimary}
-            autoCorrect={false}
-            autoCapitalize="none"
-            returnKeyType="search"
-            accessibilityLabel="Search everything"
-          />
-          {searching ? (
+          <View style={styles.searchWords}>
+            <TextInput
+              ref={searchBox}
+              style={[styles.searchBox, NO_OUTLINE]}
+              ring={false}
+              onFocus={() => setTyping(true)}
+              onBlur={() => setTyping(false)}
+              value={query}
+              onChangeText={setQuery}
+              placeholder={typing ? 'Search' : ''}
+              placeholderTextColor={Colors.textMuted}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              accessibilityLabel="Search everything"
+            />
+            {typing || query ? null : <SearchHint examples={examples} />}
+          </View>
+          {/* Add steps aside for the words: beside it there is room for about six letters. */}
+          {typing || query ? (
             <Pressable
-              onPress={() => setQuery('')}
+              onPress={() => {
+                if (!query) return searchBox.current?.blur();
+                setQuery('');
+                return searchBox.current?.focus();
+              }}
               style={styles.clear}
               accessibilityRole="button"
-              accessibilityLabel="Clear the search"
+              accessibilityLabel={query ? 'Clear the search' : 'Close the search'}
             >
               <Icon name="close" size={20} color={Colors.textPrimary} />
             </Pressable>
-          ) : null}
-          <AddPill onPress={() => setOpen('add')} accessibilityLabel="Add" />
+          ) : <AddPill onPress={adding.menu} />}
         </View>
         <RoundButton icon="person" onPress={() => navigation.navigate('Profile')} accessibilityLabel="Account" />
       </View>
@@ -459,7 +471,7 @@ export default function HouseScreen() {
                     void reloadVehicles();
                     void load();
                   }}
-                  onAddDocument={() => setOpen('document')}
+                  onAddDocument={adding.openDocument}
                   onAllDocuments={() => navigation.navigate('Main', { screen: 'Documents' })}
                 />
               ) : <View style={styles.rooms}>
@@ -542,32 +554,6 @@ export default function HouseScreen() {
         <ViewSwitch view={views.view} onPress={views.change} />
       ) : null}
 
-      <Sheet visible={open === 'add' && !!vehicle} title={`Add to ${vehicle?.name}`} onClose={() => setOpen(null)}>
-        <View>
-          <RecordRow
-            picture={iconPicture('document')}
-            title="A document"
-            detail="Such as a receipt, a warrant or insurance"
-            onPress={() => setOpen('document')}
-          />
-          {([
-            ['wrench', 'Work done', 'Such as a service or repair', 'work'],
-            ['thing', 'A part', 'Such as tyres, a battery or an engine', 'part'],
-            ['camera', 'A photo', null, 'photo'],
-          ] as const).map(([icon, title, detail, next]) => (
-            <RecordRow
-              key={next}
-              picture={iconPicture(icon)}
-              title={title}
-              detail={detail}
-              onPress={() => {
-                setOpen(null);
-                setSheet(next);
-              }}
-            />
-          ))}
-        </View>
-      </Sheet>
       <Sheet visible={open === 'record'} title="What do you want to add?" onClose={() => setOpen(null)}>
         <View>
           <RecordRow
@@ -608,31 +594,6 @@ export default function HouseScreen() {
           await setUpNewHome(saved.householdId, type === 'boat' ? 'boat' : 'vehicle');
         }}
       />
-      <Sheet visible={open === 'add' && !vehicle} title="Add" onClose={() => setOpen(null)}>
-        <View>
-          <RecordRow
-            picture={iconPicture('camera')}
-            title="An item"
-            detail="Take a photo of its label, or enter the details"
-            onPress={() => {
-              setOpen(null);
-              adding.open(null);
-            }}
-          />
-          <RecordRow
-            picture={iconPicture('document')}
-            title="A document"
-            detail="Take a photo, choose a file or write a note"
-            onPress={() => setOpen('document')}
-          />
-          <RecordRow
-            picture={iconPicture('calendar')}
-            title="A service date"
-            detail="Such as gutters, filters or a heat pump"
-            onPress={() => setOpen('date')}
-          />
-        </View>
-      </Sheet>
       <Sheet visible={open === 'due'} title="Due now" onClose={() => setOpen(null)} closeLabel="Close">
         <View>
           {due.map((job) => (
@@ -646,25 +607,7 @@ export default function HouseScreen() {
         </View>
       </Sheet>
 
-      <AddThingSheet {...adding.sheet} recorded={items} />
-      {activeProperty ? (
-        <AddDocumentSheet
-          visible={open === 'document'}
-          householdId={activeProperty.householdId}
-          propertyId={activeProperty.id}
-          things={subjectsOf(things)}
-          about={vehicle}
-          locations={locations}
-          onClose={() => setOpen(null)}
-          onAdded={(documentId) => {
-            setOpen(null);
-            showToast('Saved', {
-              label: 'Open', onPress: () => navigation.navigate('DocumentDetail', { documentId }),
-            });
-            void load();
-          }}
-        />
-      ) : null}
+      {adding.sheets}
       <AddUpkeepSheet
         visible={open === 'date'}
         locations={locations}
@@ -787,13 +730,14 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: Colors.background, zIndex: 2 },
   search: {
     flex: 1, minWidth: 0, height: 60, borderRadius: 30, borderWidth: 1, borderColor: Colors.hairline, backgroundColor: Colors.white,
-    flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 18, paddingRight: 5,
+    flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 17, paddingRight: 5,
     shadowColor: Colors.black, shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3,
   },
-  searchOn: { borderColor: Colors.primary, borderWidth: 2, paddingLeft: 17, paddingRight: 4 },
+  searchOn: { borderColor: Colors.primary, borderWidth: 2, paddingLeft: 16, paddingRight: 4 },
+  searchWords: { flex: 1, minWidth: 0, height: 48 },
   searchBox: {
-    flex: 1, minWidth: 0, height: 48, paddingHorizontal: 8, borderRadius: 18,
-    fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary,
+    width: '100%', height: 48, paddingHorizontal: 4, borderRadius: 18,
+    fontSize: 16, fontWeight: Typography.medium, color: Colors.textPrimary,
   },
   clear: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   waiting: { marginTop: 64 },

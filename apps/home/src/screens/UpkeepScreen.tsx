@@ -16,8 +16,9 @@ import { createSnag, getSnags } from '@snag/app-core/lib/supabase';
 
 import AddUpkeepSheet, { type NewUpkeep } from '../components/AddUpkeepSheet';
 import MarkDoneSheet from '../components/MarkDoneSheet';
-import { DueText, Foot, HomeChips, OutlineButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import { AddFoot, DueText, HomeChips, LinkButton, OutlineButton, RecordRow, Section } from '../components/RecordParts';
 import SetDateSheet from '../components/SetDateSheet';
+import { useAdd } from '../hooks/useAdd';
 import { useVehicles } from '../hooks/useVehicles';
 import { vehicleJobTitle } from '../lib/vehicles';
 import { dueWords, howOften, upkeepSections } from '../lib/upkeep';
@@ -74,6 +75,7 @@ export default function UpkeepScreen() {
     if (navigation.isFocused?.() ?? true) void load();
   }, RETURN_RELOAD_MS);
 
+  const everything = useAdd({ onAdded: load });
   const sections = useMemo(() => upkeepSections(jobs ?? []), [jobs]);
 
   /** The row as it came back, over any older read still on its way. */
@@ -155,11 +157,12 @@ export default function UpkeepScreen() {
             </Section>
           ))
         )}
+        {/* For what is no item: the gutters, a chimney. */}
+        {sections.length > 0 ? <LinkButton label="Add a service date" onPress={() => setAdding(true)} /> : null}
       </ScrollView>
 
-      <Foot hint="Gutters, filters or a heat pump">
-        <SolidButton label="Add" onPress={() => setAdding(true)} accessibilityLabel="Add a service date" />
-      </Foot>
+      <AddFoot onPress={everything.menu} />
+      {everything.sheets}
 
       <MarkDoneSheet
         job={finishing}

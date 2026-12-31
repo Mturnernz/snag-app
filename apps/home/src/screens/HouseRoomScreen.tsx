@@ -16,19 +16,15 @@ import type { PhotoSource } from '@snag/app-core/lib/addPhotos';
 import { showAlert } from '@snag/app-core/lib/alert';
 import { deleteLocation, renameLocation } from '@snag/app-core/lib/supabase';
 
-import AddDocumentSheet from '../components/AddDocumentSheet';
-import AddFinishSheet from '../components/AddFinishSheet';
-import AddThingSheet from '../components/AddThingSheet';
 import { DocumentRecordRow } from '../components/DocumentRow';
 import FactSheet from '../components/FactSheet';
 import PicturePage from '../components/PicturePage';
-import { Foot, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import { AddFoot, iconPicture, LinkButton, RecordRow, Section } from '../components/RecordParts';
 import RoomRecords from '../components/RoomRecords';
-import { useAddThing } from '../hooks/useAddThing';
+import { useAdd } from '../hooks/useAdd';
 import { usePlace } from '../hooks/usePlace';
-import { finishesOf } from '../lib/finishes';
 import {
-  countRoom, factsOf, itemsOf, papersInRoom, papersNotUnder, roomPhotoOf, roomPicture, subjectsOf,
+  countRoom, factsOf, itemsOf, papersInRoom, papersNotUnder, roomPhotoOf, roomPicture,
   type Picture,
 } from '../lib/record';
 import { removeRoomPhoto, setRoomPhoto } from '../lib/thingPhotos';
@@ -67,11 +63,11 @@ function Room({ room }: { room: string }) {
   /** This room's tag, when the place still has one by this name. */
   const location = locations.find((one) => one.name === room) ?? null;
 
-  const [open, setOpen] = useState<'add' | 'menu' | 'photo' | 'rename' | 'remove' | 'view' | 'document' | 'finish' | null>(null);
+  const [open, setOpen] = useState<'menu' | 'photo' | 'rename' | 'remove' | 'view' | null>(null);
   const [newName, setNewName] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const renameBusy = useRef(false);
-  const adding = useAddThing(reload, room);
+  const adding = useAdd({ things, room, onAdded: reload });
 
   const all = useMemo(() => itemsOf(things ?? []), [things]);
   const items = useMemo(() => thingsInArea(all, room), [all, room]);
@@ -141,15 +137,7 @@ function Room({ room }: { room: string }) {
         detail={things ? countRoom(items.length, papers.length) : null}
         onEdit={location || own ? () => setOpen('menu') : undefined}
         editLabel="Edit this room"
-        footer={(
-          <Foot hint="Items, documents or photos">
-            <SolidButton
-              label="Add"
-              onPress={() => setOpen('add')}
-              accessibilityLabel={`Add to ${room}`}
-            />
-          </Foot>
-        )}
+        footer={<AddFoot onPress={adding.menu} />}
       >
         {things === null ? (
           failed ? <Failed onPress={reload} /> : <ActivityIndicator color={Colors.primary} style={styles.waiting} />
@@ -161,46 +149,6 @@ function Room({ room }: { room: string }) {
           </>
         )}
       </PicturePage>
-
-      <Sheet visible={open === 'add'} title={`Add to ${room.toLowerCase()}`} onClose={() => setOpen(null)}>
-        <View>
-          <RecordRow
-            picture={iconPicture('camera')}
-            title="An item"
-            detail="Take a photo of its label, or enter the details"
-            onPress={() => {
-              setOpen(null);
-              adding.open({ room });
-            }}
-          />
-          <RecordRow
-            picture={iconPicture('paint')}
-            title="A finish"
-            detail="Paint, a tile, flooring or a benchtop"
-            onPress={() => setOpen('finish')}
-          />
-          <RecordRow
-            picture={iconPicture('bulb')}
-            title="A fitting"
-            detail="Such as a tap, handle or light"
-            onPress={() => {
-              setOpen(null);
-              adding.open({ room, kind: 'fitting' });
-            }}
-          />
-          <RecordRow
-            picture={iconPicture('document')}
-            title="A document"
-            detail="Take a photo, choose a file or write a note"
-            onPress={() => setOpen('document')}
-          />
-          <RecordRow
-            picture={iconPicture('photos')}
-            title={own ? 'A new photo of this room' : 'A photo of this room'}
-            onPress={() => setOpen('photo')}
-          />
-        </View>
-      </Sheet>
 
       <Sheet visible={open === 'photo'} title="A photo of this room" onClose={() => setOpen(null)}>
         <View>
@@ -275,37 +223,7 @@ function Room({ room }: { room: string }) {
         onConfirm={() => { void remove(); }}
       />
       <PhotoViewer visible={open === 'view'} photos={link ? [link] : []} startIndex={0} onClose={() => setOpen(null)} />
-      <AddFinishSheet
-        visible={open === 'finish'}
-        finishes={finishesOf(all)}
-        room={room}
-        locations={locations}
-        onNew={(finish) => {
-          setOpen(null);
-          adding.open({ room, finish });
-        }}
-        onAdd={adding.addFinish}
-        onClose={() => setOpen(null)}
-      />
-      <AddThingSheet {...adding.sheet} recorded={all} />
-      {place ? (
-        <AddDocumentSheet
-          visible={open === 'document'}
-          householdId={place.householdId}
-          propertyId={place.id}
-          things={subjectsOf(things ?? [])}
-          locations={locations}
-          room={location}
-          onClose={() => setOpen(null)}
-          onAdded={(documentId) => {
-            setOpen(null);
-            void reload();
-            showToast('Saved', {
-              label: 'Open', onPress: () => navigation.navigate('DocumentDetail', { documentId }),
-            });
-          }}
-        />
-      ) : null}
+      {adding.sheets}
     </>
   );
 }
@@ -317,9 +235,9 @@ function WholeHouse() {
   const { place, things, documents, urls, failed, reload } = usePlace(navigation, {
     cover: (t) => t.room === null, papers: true,
   });
-  const [open, setOpen] = useState<'add' | 'fact' | null>(null);
+  const [open, setOpen] = useState<'fact' | null>(null);
   const [fact, setFact] = useState<Thing | null>(null);
-  const adding = useAddThing(reload, null);
+  const adding = useAdd({ things, room: null, onAdded: reload });
   const facts = factsOf(things ?? []);
   const items = thingsInArea(itemsOf(things ?? []), null);
 
@@ -333,11 +251,7 @@ function WholeHouse() {
       <PicturePage
         picture={HOUSE_PICTURE}
         title={WHOLE_HOUSE}
-        footer={(
-          <Foot hint="Facts, and items in no one room">
-            <SolidButton label="Add" onPress={() => setOpen('add')} accessibilityLabel="Add to whole house" />
-          </Foot>
-        )}
+        footer={<AddFoot onPress={adding.menu} />}
       >
         {things === null ? (
           failed ? <Failed onPress={reload} /> : <ActivityIndicator color={Colors.primary} style={styles.waiting} />
@@ -366,27 +280,7 @@ function WholeHouse() {
         )}
       </PicturePage>
 
-      <Sheet visible={open === 'add'} title="Add to whole house" onClose={() => setOpen(null)}>
-        <View>
-          <RecordRow
-            picture={iconPicture('house')}
-            title="A fact"
-            detail="Such as the year it was built"
-            onPress={() => openFact(null)}
-          />
-          <RecordRow
-            picture={iconPicture('camera')}
-            title="An item"
-            detail="Such as a smoke alarm or a ladder"
-            onPress={() => {
-              setOpen(null);
-              // `null` is a choice, not an absence: the walkthrough does not ask the room.
-              adding.open({ room: null });
-            }}
-          />
-        </View>
-      </Sheet>
-      <AddThingSheet {...adding.sheet} recorded={itemsOf(things ?? [])} />
+      {adding.sheets}
       {place ? (
         <FactSheet
           visible={open === 'fact'}

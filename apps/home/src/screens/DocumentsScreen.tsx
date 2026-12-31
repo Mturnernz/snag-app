@@ -21,6 +21,7 @@ import {
   AddPill, GUTTER, HomeChips, iconPicture, LinkButton, RecordRow, Section,
 } from '../components/RecordParts';
 import { documentEmailEnabled } from '../lib/documentEmail';
+import { useAdd } from '../hooks/useAdd';
 import { useDocuments } from '../hooks/useDocuments';
 import { useVehicles } from '../hooks/useVehicles';
 import { openFile } from '../lib/openFile';
@@ -52,11 +53,11 @@ export default function DocumentsScreen() {
   const { vehicle } = useVehicles();
   const { documents, things, failed, load } = useDocuments(activeProperty?.id ?? null, navigation);
 
+  const adding = useAdd({ things, vehicle, onAdded: load });
   const [query, setQuery] = useState('');
   const [typing, setTyping] = useState(false);
   const [kind, setKind] = useState<DocumentKind | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [adding, setAdding] = useState(false);
   const [detailing, setDetailing] = useState<LooseFile | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -101,7 +102,7 @@ export default function DocumentsScreen() {
       >
         <View style={styles.header}>
           <Text style={styles.title} accessibilityRole="header">All documents</Text>
-          <AddPill onPress={() => setAdding(true)} accessibilityLabel="Add a document" />
+          <AddPill onPress={adding.menu} />
         </View>
         <HomeChips flush />
 
@@ -221,25 +222,19 @@ export default function DocumentsScreen() {
           ))}
         </View>
       </Sheet>
+      {adding.sheets}
+      {/* The details of a file already on an item. */}
       {activeProperty ? (
         <AddDocumentSheet
-          visible={adding || !!detailing}
+          visible={!!detailing}
           householdId={activeProperty.householdId}
           propertyId={activeProperty.id}
           things={subjectsOf(things)}
           about={vehicle}
           locations={locations}
           file={detailing}
-          onEmail={vehicle || !documentEmailEnabled() ? undefined : () => {
-            setAdding(false);
-            navigation.navigate('FindPapers');
-          }}
-          onClose={() => {
-            setAdding(false);
-            setDetailing(null);
-          }}
+          onClose={() => setDetailing(null)}
           onAdded={() => {
-            setAdding(false);
             setDetailing(null);
             showToast('Saved');
             void load();

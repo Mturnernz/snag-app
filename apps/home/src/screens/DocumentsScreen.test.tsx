@@ -116,7 +116,8 @@ it('says a read that failed, rather than that there are none', async () => {
 it('opens the sheet from an empty tab', async () => {
   const r = await open();
   r.getByText('No documents yet');
-  await act(() => by(r, 'Add a document').props.onPress());
+  await act(() => by(r, 'Add').props.onPress());
+  await act(() => by(r, 'A document').props.onPress());
   expect(by(r, 'Take a photo')).toBeTruthy();
 });
 

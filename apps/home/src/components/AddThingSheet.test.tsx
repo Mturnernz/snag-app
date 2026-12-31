@@ -543,3 +543,71 @@ describe('a finish or a fitting', () => {
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ kind: 'fitting', name: 'Sink tap', serviceDays: null }));
   });
 });
+
+describe('a service date', () => {
+  const out = (days: number) => {
+    const { dayKey, formatDayFirst } = require('@snag/supabase-queries');
+    const day = new Date();
+    day.setDate(day.getDate() + days);
+    return formatDayFirst(dayKey(day));
+  };
+  it('is asked once it is serviced at all, one round out until somebody types their own', async () => {
+    const r = await openGhost();
+    await tap(r, 'Enter the details myself');
+    expect(boxes(r)['Next service']).toBeUndefined();
+    await tap(r, 'Every year');
+    expect(boxes(r)['Next service'].props.value).toBe(out(365));
+    await tap(r, 'Every 6 months');
+    expect(boxes(r)['Next service'].props.value).toBe(out(180));
+    await TestRenderer.act(async () => boxes(r)['Next service'].props.onChangeText('8/11/2027'));
+    await tap(r, 'Every year');
+    expect(boxes(r)['Next service'].props.value).toBe('8/11/2027');
+    await tap(r, 'Add it to the house');
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ serviceDays: 365 }), '2027-11-08');
+  });
+
+  it('that no calendar has is said, and nothing is written', async () => {
+    const r = await openGhost();
+    await tap(r, 'Enter the details myself');
+    await tap(r, 'Every year');
+    await TestRenderer.act(async () => boxes(r)['Next service'].props.onChangeText('31/2/2027'));
+    await tap(r, 'Add it to the house');
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(texts(r).some((t) => t.includes('can’t be read'))).toBe(true);
+  });
+});
+
+describe('a finish chosen from the list', () => {
+  const wan = {
+    id: 'w', kind: 'finish', name: 'Wan White', make: 'Resene', model: 'N93', room: 'Bathroom', notes: 'Walls',
+    spec: {}, photoPaths: [], documentPaths: [], consumables: [],
+  } as any;
+  const sheet = async (onUseFinish = jest.fn()) => {
+    let r!: RenderResult;
+    await TestRenderer.act(async () => {
+      r = render(<AddThingSheet
+        visible locations={[]} pathPrefix="h1" start={{ room: 'Kitchen' }} onAddRoom={jest.fn()} onCancel={jest.fn()}
+        onAdd={onAdd} recorded={[wan]} onUseFinish={onUseFinish}
+      />);
+    });
+    await tap(r, 'Enter the details myself');
+    return r;
+  };
+
+  it('offers the same sort already recorded, so its code is never typed twice', async () => {
+    const use = jest.fn();
+    const r = await sheet(use);
+    await tap(r, 'Paint');
+    await tap(r, 'Wan White, Resene');
+    expect(use).toHaveBeenCalledWith(expect.objectContaining({ name: 'Wan White', code: 'N93' }), 'Kitchen');
+  });
+
+  it('offers flooring, and keeps what sort it is with no name', async () => {
+    const r = await sheet();
+    await tap(r, 'Flooring');
+    expect(press(r, 'Wan White, Resene')).toBeUndefined();
+    await tap(r, 'Next');
+    await tap(r, 'Add it to the house');
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ kind: 'tile', name: 'Flooring', spec: { finish: 'Flooring' } }));
+  });
+});

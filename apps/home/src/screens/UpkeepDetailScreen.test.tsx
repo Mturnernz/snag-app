@@ -47,8 +47,18 @@ async function open(over: Partial<any> = {}) {
   return r;
 }
 
-beforeEach(() => jest.clearAllMocks());
-afterEach(cleanup);
+// Only the date is held still: a year is said only when it is not this one.
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useFakeTimers({
+    now: new Date('2026-12-01T12:00:00+13:00'),
+    doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask'],
+  });
+});
+afterEach(() => {
+  cleanup();
+  jest.useRealTimers();
+});
 
 it('says how often and when, and offers no shopping list', async () => {
   const r = await open({ dueAt: '2026-11-08T00:00:00+13:00' });

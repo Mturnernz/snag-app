@@ -14,6 +14,7 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 const mock_api: Record<string, jest.Mock> = {
+  getFileUrl: jest.fn(async () => null),
   getDocuments: jest.fn(), getThings: jest.fn(), getMissedDocuments: jest.fn(), sortDocuments: jest.fn(),
   getDocumentInboxAddress: jest.fn(), setDocumentFor: jest.fn(), updateDocument: jest.fn(), deleteDocument: jest.fn(),
   deleteStoredFiles: jest.fn(), readDocument: jest.fn(),

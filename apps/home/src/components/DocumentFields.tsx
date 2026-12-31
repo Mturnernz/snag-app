@@ -32,10 +32,9 @@ export function Chip({ label, on, onPress, accessibilityLabel }: {
 }
 
 /** What a document says: the same boxes when it is added and when it is edited. */
-export function DocumentFields({ draft, onChange, focusNote = false }: {
+export function DocumentFields({ draft, onChange }: {
   draft: DocumentDraft;
   onChange: (next: DocumentDraft) => void;
-  focusNote?: boolean;
 }) {
   const set = (key: Exclude<keyof DocumentDraft, 'kind' | 'private'>) => (value: string) => onChange({ ...draft, [key]: value });
   const show = boxesFor(draft);
@@ -71,7 +70,7 @@ export function DocumentFields({ draft, onChange, focusNote = false }: {
           onChangeValue={set('endsOn')}
         />
       ) : null}
-      <FieldBox label="Notes" value={draft.notes} onChange={set('notes')} multiline autoFocus={focusNote} />
+      <FieldBox label="Notes" value={draft.notes} onChange={set('notes')} multiline />
     </>
   );
 }

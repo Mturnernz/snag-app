@@ -184,15 +184,10 @@ it('gives details to a file already on an item, and never deletes that file', as
   expect(mock_delete).not.toHaveBeenCalled();
 });
 
-it('a note needs only its words', async () => {
+it('does not offer a note, which has its own sheet', async () => {
   const r = await open();
-  await press(r, 'Write a note');
-  await press(r, 'Save');
-  r.getByText('Write the note first.');
-  await act(() => by(r, 'Notes').props.onChangeText('Water shuts off behind the fridge'));
-  await press(r, 'Save');
-  expect(mock_create.mock.calls[0][0]).toMatchObject({ kind: 'note', name: 'Note', photoPaths: [], documentPaths: [] });
-  expect(mock_read).not.toHaveBeenCalled();
+  expect(r.queryByText('Take a photo')).toBeTruthy();
+  expect(r.queryByText('Write a note')).toBeNull();
 });
 
 describe('a paper that sets a date for a car', () => {

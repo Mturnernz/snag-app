@@ -149,6 +149,11 @@ describe('the list', () => {
     const d = doc({ fromName: 'Harvey Norman', dated: '2024-03-02', things: [on(oven)] });
     for (const q of ['oven', 'smeg receipt', 'harvey 2024']) expect(searchDocuments([d], q)).toHaveLength(1);
     expect(searchDocuments([d], 'fridge')).toHaveLength(0);
+    // In the words somebody would use, whatever the paper is called.
+    expect(searchDocuments([doc({ kind: 'council', name: 'Deck' })], 'council consent')).toHaveLength(1);
+    for (const q of ['house plans', 'architectural drawings']) {
+      expect(searchDocuments([doc({ kind: 'plan', name: 'Stage 1' }), d], q)).toHaveLength(1);
+    }
     expect(searchLooseFiles(looseFiles([oven]), 'smeg manual')).toHaveLength(1);
     expect(searchLooseFiles(looseFiles([oven]), 'fridge')).toHaveLength(0);
   });

@@ -59,6 +59,7 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   getThings: (...a: unknown[]) => mock_getThings(...a),
   getSnags: (...a: unknown[]) => mock_getSnags(...a),
   getDocuments: (...a: unknown[]) => mock_getDocuments(...a),
+  getFileUrl: async () => null,
   getFileUrls: (...a: unknown[]) => mock_getFileUrls(...a),
   createSnag: jest.fn(),
   createThing: (...a: unknown[]) => mock_createThing(...a),
@@ -212,6 +213,8 @@ describe('the rooms', () => {
     const r = await open();
     expect(tiles(r)).toEqual(['Laundry, 1 document']);
     await press(r, 'Show as a list');
+    expect(r.queryByText('Waterproofing')).toBeNull();
+    await press(r, '1 document for Laundry');
     await press(r, 'Waterproofing, Certificate');
     expect(mock_navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'w' });
     await AsyncStorage.clear();
@@ -225,10 +228,38 @@ describe('the rooms', () => {
     })]);
     const r = await open();
     await press(r, 'Show as a list');
+    expect(r.queryByText('Dryer receipt')).toBeNull();
+    await press(r, '1 document for Dryer');
     expect(r.getAllByText('Dryer receipt')).toHaveLength(1);
     expect(r.queryByText('Documents')).toBeNull();
     await press(r, 'Dryer receipt, Receipt or invoice, 4 Aug 2026');
     expect(mock_navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'r' });
+    await AsyncStorage.clear();
+  });
+
+  it('opens and closes only the documents that were pressed, and counts them while closed', async () => {
+    mock_getThings.mockResolvedValue([
+      thing({ id: 'a', name: 'Dryer', room: 'Laundry', documentPaths: ['h/docs/11111111-1111-4111-8111-111111111111-loose.pdf'] }),
+      thing({ id: 'b', name: 'Washer', room: 'Laundry' }), thing({ id: 'c', name: 'Iron', room: 'Laundry' }),
+    ]);
+    const about = (id: string, name: string) => ({
+      things: [{ id, name, make: null, model: null, room: 'Laundry', kind: 'appliance' as const }],
+    });
+    mock_getDocuments.mockResolvedValue([
+      document({ id: 'r', name: 'Dryer receipt', ...about('a', 'Dryer') }),
+      document({ id: 'm', name: 'Washer manual', ...about('b', 'Washer') }),
+    ]);
+    const r = await open();
+    await press(r, 'Show as a list');
+    expect(pressable(r, '0 documents for Iron')).toBeUndefined();
+    await press(r, '2 documents for Dryer');
+    expect(r.queryByText('Dryer receipt')).not.toBeNull();
+    expect(r.queryByText('Washer manual')).toBeNull();
+    await press(r, '1 document for Washer');
+    await press(r, '2 documents for Dryer');
+    expect(r.queryByText('Dryer receipt')).toBeNull();
+    expect(r.queryByText('Washer manual')).not.toBeNull();
+    expect(mock_navigate).not.toHaveBeenCalled();
     await AsyncStorage.clear();
   });
 
@@ -629,5 +660,44 @@ describe('the list in place of the cards', () => {
     expect(pressable(r, 'Show as a list')).toBeUndefined();
     mock_getThings.mockResolvedValue([]);
     expect(pressable(await open(), 'Show as a list')).toBeUndefined();
+  });
+});
+
+describe('the search bar', () => {
+  const box = (r: ReturnType<typeof render>) => r.root.findAll(
+    (n: any) => typeof n.type === 'string' && n.props?.accessibilityLabel === 'Search everything', { deep: true })[0];
+
+  it('suggests what is recorded here, and stops for somebody typing', async () => {
+    jest.useFakeTimers();
+    try {
+      mock_getThings.mockResolvedValue([
+        thing({ id: 'k', room: 'Kitchen', name: 'Dishwasher' }), thing({ id: 'o', room: 'Laundry', name: 'Dryer' }),
+      ]);
+      const r = await open();
+      expect(texts(r).filter((t) => t === 'Kitchen').length).toBeGreaterThan(0);
+      const hint = () => texts(r)[0];
+      expect(hint()).toBe('Kitchen');
+      await TestRenderer.act(async () => { jest.advanceTimersByTime(3300); });
+      expect(hint()).toBe('Dishwasher');
+      expect(pressable(r, 'Add')).toBeTruthy();
+
+      await TestRenderer.act(async () => { box(r).props.onFocus({}); });
+      expect(hint()).not.toBe('Dishwasher');
+      expect(box(r).props.placeholder).toBe('Search');
+      // Add gives its room to the words, and there is a way back with none typed.
+      expect(pressable(r, 'Add')).toBeUndefined();
+      expect(pressable(r, 'Close the search')).toBeTruthy();
+      await TestRenderer.act(async () => { box(r).props.onBlur({}); });
+      expect(pressable(r, 'Add')).toBeTruthy();
+      r.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('says Search where nothing is recorded', async () => {
+    mock_getThings.mockResolvedValue([]);
+    const r = await open();
+    expect(texts(r)[0]).toBe('Search');
   });
 });

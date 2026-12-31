@@ -1,5 +1,5 @@
 import {
-  clearSignedUrls, forgetUrl, freshUrl, pathFromSignedUrl, rememberUrl,
+  clearSignedUrls, clearWithSignedUrls, forgetUrl, freshUrl, pathFromSignedUrl, rememberUrl,
   REFRESH_MARGIN_MS, SIGNED_URL_SECONDS,
 } from './signedUrls';
 
@@ -63,4 +63,12 @@ describe('signed links', () => {
       'https://x.supabase.co/storage/v1/object/sign/home-photos/?token=z', 'home-photos',
     )).toBeNull();
   });
+});
+
+it('clears what was made from the files at the same moment', () => {
+  const clear = jest.fn();
+  clearWithSignedUrls(clear);
+  expect(clear).not.toHaveBeenCalled();
+  clearSignedUrls();
+  expect(clear).toHaveBeenCalledTimes(1);
 });

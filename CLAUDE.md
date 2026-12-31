@@ -54,7 +54,7 @@ kept Bone & Glass and must not change by a pixel.
 - **No divider-boxed groups, no all-caps labels, no middle dots, no arrows on links.** `RecordParts.tsx`
   has the row, section, link and button every Snag Home page uses. A button's word is the word in the
   message that follows it.
-- **Records** (route `House`) is search and *Add*, one line when something is due this week, the rooms as
+- **Records** (route `House`) is search and *Add* (*The top row* below), one line when something is due this week, the rooms as
   pictures with an *Add a room* tile last, then **The house**: Whole house, Finishes and Service dates.
   Account is the person at the top right, beside the search. (The owner's decision, 31 December 2026: these were rows
   at the top of Documents, so that page opened on five things that were not documents.)
@@ -139,6 +139,10 @@ The owner's decisions. **Where anything here disagrees about documents in Snag H
   newest first and undated last. There is no *To sort* section: one nobody has placed has *Sort* at the end of its row.
   Emailed papers waiting to be checked are still one row at the top. Files with no details yet have no date, so they
   come last.
+- **A row starts with the document's first page, not an icon** (the owner's decision), in every list that has a picture at
+  the start of a document's row (`PaperThumb`). Drawing one fetches the whole PDF, so a row is drawn only once it is on
+  screen, two at a time, and the small picture is kept on that device (`pdfThumb`, the Cache API) until somebody signs
+  out. The icon stays while it is drawn, for one that will not draw, for a note, and on a native build.
 - **What a document is for is a pill at the end of its row** (`documentTag`): the item before its room, *+1* for the
   rest, nothing for the whole house. It is part of the row's own tap, so a room or item is opened from the document.
 - **Whole house has no documents on it now**, only facts and items in no one room.
@@ -146,6 +150,42 @@ The owner's decisions. **Where anything here disagrees about documents in Snag H
   with it, because leaving papers out of shared records was all it did; `documents.private` keeps what was answered.
 - **Find old ones is one search** (`PAPER_SEARCH`), covering every kind of document, where it was six. Its Gmail link is
   held under 2,000 characters by a test, so add words with care.
+
+- **In the list of rooms an item's documents start closed**, with how many there are and a small + at the end of that
+  item's row; a room's own have the same on their *Documents* heading (the owner's decision). Each opens alone, a grey
+  line down its side joins it to its item, and nothing remembers it. A room's page still shows them all.
+
+#### The top row (1 January 2027)
+
+The owner's choice from a preview (option A: *Add* keeps its word; a round camera button was turned down).
+
+- **The search bar suggests searches**, one fading into the next in grey (`SearchHint`), where it said *Search
+  everything* and was cut off. **Only what finds something in this home is suggested** (`searchExamples`), and each has
+  to fit beside *Add* at 360pt, which is why it is *House plans* and not *Architectural drawings*. It says *Search* with
+  nothing recorded, or with reduced motion. A screen reader still hears *Search everything*.
+- **While somebody is searching, *Add* steps aside** for an x: beside it there was room for about six letters.
+- **A search answers to the words people use**: *council consent* and *house plans* find by kind (`KIND_WORDS`), and
+  *paint* finds a paint called only by its colour (`findThings`, this app's own).
+- **The pills for homes and vehicles fade towards an edge with more past it**, on every page that has them
+  (`useEdgeFade`), and never towards an end that is all in view. The one showing is scrolled into view. The fade is a
+  browser mask; a native build keeps the plain edge.
+
+#### The Add button (1 January 2027)
+
+The owner's decision. **Where anything above or below disagrees about adding in Snag Home, this wins.**
+
+- **Add gives the same three choices on every page, and never a fourth**: *An item*, *A document*, *A note*. It is
+  one hook, `useAdd`, and `useAdd.test.ts` fails a page that builds its own.
+- **The page only says where it is.** Added from a room, an item or a car, each starts out filed there.
+- **Anything particular to one page is a link in its own section**: a fact, a photo of a room or an item, work done, a
+  vehicle's part, *Add another room* on a finish, and *Add a service date* on Service dates for what is no item.
+- **An item asks its next service date** once somebody says how often. It is one round from today until they type
+  their own, and left empty it still is.
+- **Finishes are chosen in *What is it?***, with every sort listed. One this home already has is offered there, and then
+  asks only where it went (`AddFinishSheet`). A fitting is *Something else*, then *Fitting*.
+- **An item added on a vehicle's page is its part** (`spec.vehicle`), and no room is asked.
+- **A note about one item joins that item's note** (`noteAdded`). About anything else it is a `note` document with **no
+  date**, because a dated one about an item reads as work done. *Add a document* no longer offers a note.
 
 #### Finishes and fittings
 
@@ -172,7 +212,7 @@ handles and lights. `lib/finishes.ts` is the rule; there was no migration.
 
 #### A note on an item
 
-*Add*, then *Add a note*, on any item, always optional (`lib/notes.ts`, `NoteSheet`). It is `things.notes`,
+*Add*, then *A note*, on any item, always optional (`lib/notes.ts`, `AddNoteSheet`; `NoteSheet` edits it). It is `things.notes`,
 except on a paint or a tile, where that column is where it went and the note is `spec.note`. The search on
 the first page already read both; a result found only by its note now shows the part that matched
 (`noteFound`) in place of its room or model. Saved empty, a note is deleted. No migration.

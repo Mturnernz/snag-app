@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import {
-  houseRooms, roomAlreadyHere, roomsToOffer, searchDocuments, searchThings, snagHeadline, swatchColour, wholePlace, type HouseRoom,
+  houseRooms, roomAlreadyHere, roomsToOffer, searchDocuments, snagHeadline, swatchColour, wholePlace, type HouseRoom,
 } from '@snag/supabase-queries';
 import AddPlaceSheet from '@snag/app-core/components/AddPlaceSheet';
 import AddRoomSheet from '@snag/app-core/components/AddRoomSheet';
@@ -31,6 +31,7 @@ import { VehicleForm } from '../components/VehicleSheets';
 import VehicleView, { type VehicleSheet } from '../components/VehicleView';
 import { DocumentRecordRow } from '../components/DocumentRow';
 import PictureView from '../components/PictureView';
+import SearchHint from '../components/SearchHint';
 import RoomGrid from '../components/RoomGrid';
 import RoomList from '../components/RoomList';
 import ViewSwitch from '../components/ViewSwitch';
@@ -48,6 +49,7 @@ import {
   countRoom, itemLine, itemPicture, itemsOf, ownerOf, papersInRoom, roleOf, roomPicture, roomSide, subjectsOf, SHUT_OFFS, OTHER_SHUT_OFF,
 } from '../lib/record';
 import { arrangeRooms, readRoomOrder, readRoomOrderHere, saveRoomOrder } from '../lib/roomOrder';
+import { findThings, searchExamples } from '../lib/searchExamples';
 import type { RecordsView } from '../lib/recordsView';
 import { isFinish } from '../lib/finishes';
 import { dueNow, dueWords, overdue } from '../lib/upkeep';
@@ -192,6 +194,9 @@ export default function HouseScreen() {
   }, [placeId, firstCapture]);
 
   const searching = query.trim().length > 0;
+  const searchBox = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const examples = useMemo(() => (state === 'ready'
+    ? searchExamples(things.filter((t) => roleOf(t) !== 'room'), documents) : []), [state, things, documents]);
   // The other homes are read the first time somebody searches, not on every visit.
   useEffect(() => {
     if (!searching || others || properties.length < 2) return;
@@ -267,7 +272,7 @@ export default function HouseScreen() {
   const results = homes
     .map((home) => ({
       ...home,
-      things: searchThings(home.things.filter((t) => roleOf(t) !== 'room'), query),
+      things: findThings(home.things.filter((t) => roleOf(t) !== 'room'), query),
       documents: searchDocuments(home.documents, query),
     }))
     .filter((home) => home.things.length + home.documents.length > 0);
@@ -292,31 +297,39 @@ export default function HouseScreen() {
       <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
         <View style={[styles.search, typing && styles.searchOn]}>
           <Icon name="search" size={22} color={Colors.textPrimary} />
-          <TextInput
-            style={[styles.searchBox, NO_OUTLINE]}
-            ring={false}
-            onFocus={() => setTyping(true)}
-            onBlur={() => setTyping(false)}
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search everything"
-            placeholderTextColor={Colors.textPrimary}
-            autoCorrect={false}
-            autoCapitalize="none"
-            returnKeyType="search"
-            accessibilityLabel="Search everything"
-          />
-          {searching ? (
+          <View style={styles.searchWords}>
+            <TextInput
+              ref={searchBox}
+              style={[styles.searchBox, NO_OUTLINE]}
+              ring={false}
+              onFocus={() => setTyping(true)}
+              onBlur={() => setTyping(false)}
+              value={query}
+              onChangeText={setQuery}
+              placeholder={typing ? 'Search' : ''}
+              placeholderTextColor={Colors.textMuted}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              accessibilityLabel="Search everything"
+            />
+            {typing || query ? null : <SearchHint examples={examples} />}
+          </View>
+          {/* Add steps aside for the words: beside it there is room for about six letters. */}
+          {typing || query ? (
             <Pressable
-              onPress={() => setQuery('')}
+              onPress={() => {
+                if (!query) return searchBox.current?.blur();
+                setQuery('');
+                return searchBox.current?.focus();
+              }}
               style={styles.clear}
               accessibilityRole="button"
-              accessibilityLabel="Clear the search"
+              accessibilityLabel={query ? 'Clear the search' : 'Close the search'}
             >
               <Icon name="close" size={20} color={Colors.textPrimary} />
             </Pressable>
-          ) : null}
-          <AddPill onPress={() => setOpen('add')} accessibilityLabel="Add" />
+          ) : <AddPill onPress={() => setOpen('add')} accessibilityLabel="Add" />}
         </View>
         <RoundButton icon="person" onPress={() => navigation.navigate('Profile')} accessibilityLabel="Account" />
       </View>
@@ -787,13 +800,14 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: Colors.background, zIndex: 2 },
   search: {
     flex: 1, minWidth: 0, height: 60, borderRadius: 30, borderWidth: 1, borderColor: Colors.hairline, backgroundColor: Colors.white,
-    flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 18, paddingRight: 5,
+    flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 17, paddingRight: 5,
     shadowColor: Colors.black, shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3,
   },
-  searchOn: { borderColor: Colors.primary, borderWidth: 2, paddingLeft: 17, paddingRight: 4 },
+  searchOn: { borderColor: Colors.primary, borderWidth: 2, paddingLeft: 16, paddingRight: 4 },
+  searchWords: { flex: 1, minWidth: 0, height: 48 },
   searchBox: {
-    flex: 1, minWidth: 0, height: 48, paddingHorizontal: 8, borderRadius: 18,
-    fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary,
+    width: '100%', height: 48, paddingHorizontal: 4, borderRadius: 18,
+    fontSize: 16, fontWeight: Typography.medium, color: Colors.textPrimary,
   },
   clear: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   waiting: { marginTop: 64 },

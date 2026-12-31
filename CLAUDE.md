@@ -54,7 +54,7 @@ kept Bone & Glass and must not change by a pixel.
 - **No divider-boxed groups, no all-caps labels, no middle dots, no arrows on links.** `RecordParts.tsx`
   has the row, section, link and button every Snag Home page uses. A button's word is the word in the
   message that follows it.
-- **Records** (route `House`) is search and *Add*, one line when something is due this week, the rooms as
+- **Records** (route `House`) is search and *Add* (*The top row* below), one line when something is due this week, the rooms as
   pictures with an *Add a room* tile last, then **The house**: Whole house, Finishes and Service dates.
   Account is the person at the top right, beside the search. (The owner's decision, 31 December 2026: these were rows
   at the top of Documents, so that page opened on five things that were not documents.)
@@ -150,6 +150,21 @@ The owner's decisions. **Where anything here disagrees about documents in Snag H
   with it, because leaving papers out of shared records was all it did; `documents.private` keeps what was answered.
 - **Find old ones is one search** (`PAPER_SEARCH`), covering every kind of document, where it was six. Its Gmail link is
   held under 2,000 characters by a test, so add words with care.
+
+#### The top row (1 January 2027)
+
+The owner's choice from a preview (option A: *Add* keeps its word; a round camera button was turned down).
+
+- **The search bar suggests searches**, one fading into the next in grey (`SearchHint`), where it said *Search
+  everything* and was cut off. **Only what finds something in this home is suggested** (`searchExamples`), and each has
+  to fit beside *Add* at 360pt, which is why it is *House plans* and not *Architectural drawings*. It says *Search* with
+  nothing recorded, or with reduced motion. A screen reader still hears *Search everything*.
+- **While somebody is searching, *Add* steps aside** for an x: beside it there was room for about six letters.
+- **A search answers to the words people use**: *council consent* and *house plans* find by kind (`KIND_WORDS`), and
+  *paint* finds a paint called only by its colour (`findThings`, this app's own).
+- **The pills for homes and vehicles fade towards an edge with more past it**, on every page that has them
+  (`useEdgeFade`), and never towards an end that is all in view. The one showing is scrolled into view. The fade is a
+  browser mask; a native build keeps the plain edge.
 
 #### Finishes and fittings
 

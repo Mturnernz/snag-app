@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import Icon, { type IconName } from '@snag/app-core/components/Icon';
@@ -7,6 +7,7 @@ import { Colors, MIN_TOUCH_TARGET, Spacing, Typography } from '@snag/app-core/co
 import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 
+import { useEdgeFade } from '../hooks/useEdgeFade';
 import { useVehicles } from '../hooks/useVehicles';
 import { hasOwnPlace } from '../lib/vehicles';
 import type { Picture } from '../lib/record';
@@ -188,6 +189,9 @@ export function AddPill({ onPress, accessibilityLabel }: { onPress: () => void; 
  * Your homes along the top, then your boats, cars and caravans. Absent while
  * there is only one, unless the page can add another. `homesOnly` on a page
  * that is about a home's own dates.
+ *
+ * The ends fade where there is more to see, and the one showing is brought into
+ * view, so a caravan at the far end is never chosen and out of sight.
  */
 export function HomeChips({ flush = false, homesOnly = false, onAdd }: {
   flush?: boolean; homesOnly?: boolean;
@@ -210,10 +214,27 @@ export function HomeChips({ flush = false, homesOnly = false, onAdd }: {
       id: one.id, name: one.name ?? '', on: one.id === vehicle?.id, press: () => show(one),
     }))),
   ];
+  const fade = useEdgeFade();
+  const places = useRef(new Map<string, { x: number; width: number }>()).current;
+  const shown = chips.find((one) => one.on)?.id;
+  const reveal = (id: string | undefined, animated: boolean) => {
+    const at = id ? places.get(id) : undefined;
+    const { view, content } = fade.size;
+    if (!at || !view || content <= view) return;
+    const x = Math.max(0, Math.min(at.x - (view - at.width) / 2, content - view));
+    fade.row.current?.scrollTo({ x, animated });
+  };
+  // Animated only once the row has been seen where it was.
+  useEffect(() => reveal(shown, true), [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   if (chips.length < 2 && !onAdd) return null;
   const row = (
     <ScrollView
+      ref={fade.row}
       horizontal
+      scrollEventThrottle={16}
+      onScroll={fade.onScroll}
+      onLayout={(e) => { fade.onLayout(e); reveal(shown, false); }}
+      onContentSizeChange={(width) => { fade.onContentSizeChange(width); reveal(shown, false); }}
       showsHorizontalScrollIndicator={false}
       style={[styles.chips, flush && styles.chipsOut]}
       contentContainerStyle={[styles.chipsRow, flush && styles.chipsFlush, onAdd && styles.chipsBeforeAdd]}
@@ -223,6 +244,11 @@ export function HomeChips({ flush = false, homesOnly = false, onAdd }: {
         <Pressable
           key={id}
           onPress={() => { if (!on) press(); }}
+          onLayout={(e) => {
+            const { x, width } = e.nativeEvent.layout;
+            places.set(id, { x, width });
+            if (id === shown) reveal(id, false);
+          }}
           style={[styles.chip, on && styles.chipOn]}
           accessibilityRole="button"
           accessibilityState={{ selected: on }}

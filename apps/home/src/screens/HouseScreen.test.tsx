@@ -632,3 +632,42 @@ describe('the list in place of the cards', () => {
     expect(pressable(await open(), 'Show as a list')).toBeUndefined();
   });
 });
+
+describe('the search bar', () => {
+  const box = (r: ReturnType<typeof render>) => r.root.findAll(
+    (n: any) => typeof n.type === 'string' && n.props?.accessibilityLabel === 'Search everything', { deep: true })[0];
+
+  it('suggests what is recorded here, and stops for somebody typing', async () => {
+    jest.useFakeTimers();
+    try {
+      mock_getThings.mockResolvedValue([
+        thing({ id: 'k', room: 'Kitchen', name: 'Dishwasher' }), thing({ id: 'o', room: 'Laundry', name: 'Dryer' }),
+      ]);
+      const r = await open();
+      expect(texts(r).filter((t) => t === 'Kitchen').length).toBeGreaterThan(0);
+      const hint = () => texts(r)[0];
+      expect(hint()).toBe('Kitchen');
+      await TestRenderer.act(async () => { jest.advanceTimersByTime(3300); });
+      expect(hint()).toBe('Dishwasher');
+      expect(pressable(r, 'Add')).toBeTruthy();
+
+      await TestRenderer.act(async () => { box(r).props.onFocus({}); });
+      expect(hint()).not.toBe('Dishwasher');
+      expect(box(r).props.placeholder).toBe('Search');
+      // Add gives its room to the words, and there is a way back with none typed.
+      expect(pressable(r, 'Add')).toBeUndefined();
+      expect(pressable(r, 'Close the search')).toBeTruthy();
+      await TestRenderer.act(async () => { box(r).props.onBlur({}); });
+      expect(pressable(r, 'Add')).toBeTruthy();
+      r.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('says Search where nothing is recorded', async () => {
+    mock_getThings.mockResolvedValue([]);
+    const r = await open();
+    expect(texts(r)[0]).toBe('Search');
+  });
+});

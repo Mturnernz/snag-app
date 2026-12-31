@@ -23,7 +23,6 @@ export type RootStackParamList = {
   ShutOff: { thingId: string };
   /** Service dates. */
   Upkeep: undefined;
-  ShareRecords: undefined;
   /** The account. Its name is the shared one, which is also what `/you` opens. */
   Profile: undefined;
   Household: { householdId?: string } | undefined;

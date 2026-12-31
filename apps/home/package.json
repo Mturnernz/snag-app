@@ -12,7 +12,6 @@
     "test:e2e": "playwright test --tsconfig tsconfig.e2e.json"
   },
   "dependencies": {
-    "@cantoo/pdf-lib": "^2.11.1",
     "@expo-google-fonts/dm-mono": "^0.4.2",
     "@expo-google-fonts/figtree": "^0.4.1",
     "@expo-google-fonts/schibsted-grotesk": "^0.4.2",

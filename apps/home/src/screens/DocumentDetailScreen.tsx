@@ -171,7 +171,6 @@ export default function DocumentDetailScreen() {
     { label: 'Date', value: formatExactDate(document.dated) },
     { label: 'Cost', value: formatMoney(document.amount) },
     { label: endsOnLabel(document.kind), value: formatExactDate(document.endsOn) },
-    { label: 'Sharing', value: document.private ? 'Private to us' : null },
   ].filter((fact) => fact.value);
   const photos = document.photoPaths.map((path) => urls[path]).filter(Boolean);
   const view = (path: string) => {
@@ -232,11 +231,7 @@ export default function DocumentDetailScreen() {
             action={<LinkButton label="Change" accessibilityLabel="Change what it is for" onPress={() => edit('for')} />}
           >
             {document.wholeHouse ? (
-              <RecordRow
-                picture={iconPicture('house')}
-                title="Whole house"
-                onPress={() => navigation.navigate('HouseRoom', { room: null })}
-              />
+              <RecordRow picture={iconPicture('house')} title="Whole house" />
             ) : null}
             {document.rooms.map((room) => (
               <RecordRow

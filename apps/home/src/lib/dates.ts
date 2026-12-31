@@ -96,7 +96,7 @@ export async function clearVehicleDate(job: Snag): Promise<void> {
 /**
  * Its dates, parts and facts, and last the record itself, so a delete that
  * stops part way leaves something to press *Delete* on again. Its documents
- * stay, under *To sort*.
+ * stay, under *All documents*.
  */
 export async function deleteVehicle(vehicle: Thing, things: Thing[], jobs: Snag[]): Promise<void> {
   const parts = [...partsOf(vehicle, things), ...vehicleFacts(vehicle, things)];

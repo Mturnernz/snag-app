@@ -1,13 +1,13 @@
 import React from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { describeDocumentFor, documentName, formatExactDate, thingHeadline } from '@snag/supabase-queries';
+import { describeDocumentFor, documentName, formatExactDate, isToSort, thingHeadline } from '@snag/supabase-queries';
 import Icon, { type IconName } from '@snag/app-core/components/Icon';
 import { Text } from '@snag/app-core/components/Text';
 import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
 
 import { openFile } from '../lib/openFile';
-import { papersOf } from '../lib/record';
+import { documentTag, papersOf } from '../lib/record';
 import { DOCUMENT_KIND_LABELS, type DocumentKind, type HouseDocument, type Thing } from '../types';
 import { iconPicture, OutlineButton, RecordRow } from './RecordParts';
 
@@ -36,6 +36,32 @@ export function DocumentRecordRow({ document, onPress, hideFor = false, accessor
       detail={detail}
       onPress={onPress}
       accessory={accessory}
+    />
+  );
+}
+
+/** One in the list of every document: what it is and its date, and the room or item it is for in a pill. */
+export function ListedDocumentRow({ document, about, onPress, onSort }: {
+  document: HouseDocument;
+  /** The boat, car or caravan the whole list is about, which no row says again. */
+  about?: string;
+  onPress: () => void;
+  onSort: () => void;
+}) {
+  const tag = documentTag(document, about);
+  const ends = document.endsOn
+    ? `${document.kind === 'insurance' ? 'renews' : 'until'} ${formatExactDate(document.endsOn)}` : null;
+  return (
+    <RecordRow
+      picture={iconPicture(documentIcon(document.kind))}
+      title={document.name}
+      detail={[DOCUMENT_KIND_LABELS[document.kind], formatExactDate(document.dated), ends].filter(Boolean).join(', ')}
+      accessibilityLabel={tag ? `${document.name}, for ${describeDocumentFor(document)}` : document.name}
+      onPress={onPress}
+      tag={tag}
+      accessory={isToSort(document) ? (
+        <OutlineButton label="Sort" accessibilityLabel={`Sort ${document.name}`} onPress={onSort} />
+      ) : undefined}
     />
   );
 }

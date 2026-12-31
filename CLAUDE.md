@@ -23,7 +23,7 @@ screen is in, this section wins**; the sections themselves still hold for the sc
 | App | Folder | Address | Tabs |
 |---|---|---|---|
 | **Snag** — one-off jobs and the shopping list | `apps/mobile` | app.snaghq.co.nz | List · You |
-| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | Records · Documents, and a Shut-offs button |
+| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | Records · All documents, and a Shut-offs button |
 | **Snag Projects** — renovations | `apps/projects` | projects.snaghq.co.nz | Projects · You |
 
 - **They share everything below the screens**: one Supabase project, the `home` schema, one login, one
@@ -57,8 +57,7 @@ kept Bone & Glass and must not change by a pixel.
 - **Records** (route `House`) is search and *Add*, one line when something is due this week, the rooms as
   pictures with an *Add a room* tile last, then **The house**: Whole house, Finishes and Service dates.
   Account is the person at the top right, beside the search. (The owner's decision, 31 December 2026: these were rows
-  at the top of Documents, so that page opened on five things that were not documents.) *Share records* is the button
-  beside *Add* on Documents.
+  at the top of Documents, so that page opened on five things that were not documents.)
 - **A room opens as a card over the page it was opened from, closed by an x at the top right** (the owner's
   decision; it was a page with Back). `PicturePage`'s `modal`, on a `transparentModal` route, never an RN `Modal`:
   an item opens over the room and comes back to it. Whole house is still a page.
@@ -101,8 +100,6 @@ kept Bone & Glass and must not change by a pixel.
   just change. A room must stay a direct child of the list's outer view, or it cannot unfold on its own.
 - **Ghosts are gone from the rooms.** An empty room says *No items recorded*; the add walkthrough still
   suggests what a room usually has. No screen reads or writes `absent_things` any more.
-- **Share records** makes one PDF of what was chosen, with the documents themselves at the end
-  (`attachPapers`, its PDF library fetched only then). One that will not open is named, never fatal.
 - **It is quiet**: nothing is sent to a phone, and the due line is the only prompt.
 
 #### The 31 December 2026 pass
@@ -132,7 +129,23 @@ disagrees about a Snag Home screen, this wins.** The one turned down: moving the
   apps' pages did not move.
 
 `recordsView.test.ts` pins which room is kept in view; `record.test.ts` pins what is an item and the history; `roomOrder.test.ts` the order and where a tile lands; `ShutOffsSheet.test.tsx`,
-`ShareRecordsScreen.test.tsx` and the screens' own specs the rest.
+the screens' own specs the rest.
+
+#### All documents (1 January 2027)
+
+The owner's decisions. **Where anything here disagrees about documents in Snag Home, this wins.**
+
+- **Every document is in one list, *All documents***, the second tab, under the month on each (`documentsByMonth`),
+  newest first and undated last. There is no *To sort* section: one nobody has placed has *Sort* at the end of its row.
+  Emailed papers waiting to be checked are still one row at the top. Files with no details yet have no date, so they
+  come last.
+- **What a document is for is a pill at the end of its row** (`documentTag`): the item before its room, *+1* for the
+  rest, nothing for the whole house. It is part of the row's own tap, so a room or item is opened from the document.
+- **Whole house has no documents on it now**, only facts and items in no one room.
+- **Share records is gone**, with its PDF library. One document is still shared from its own page. *Private to us* went
+  with it, because leaving papers out of shared records was all it did; `documents.private` keeps what was answered.
+- **Find old ones is one search** (`PAPER_SEARCH`), covering every kind of document, where it was six. Its Gmail link is
+  held under 2,000 characters by a test, so add words with care.
 
 #### Finishes and fittings
 
@@ -208,7 +221,7 @@ it. `read-document/ask.ts` is the one loop that asks the models about a document
 The second half of *Papers from your email*, for bringing in what is already in somebody's email (`20270102090000`). Connecting Gmail itself was
 turned down: Google's policy refuses one-off exports, and it needs a yearly outside review.
 
-- **Snag never sees the inbox.** `FindPapersScreen` offers six searches (`lib/findPapers.ts`) and opens Gmail with one
+- **Snag never sees the inbox.** `FindPapersScreen` has one search (`lib/findPapers.ts`) and opens Gmail with one
   already run. A phone gets the words to paste instead: its app takes no search from a link, and forwards one at a time.
 - **Gmail's *Forward as attachment* sends each email whole**, as a `.eml`. `inbound-bill/mime.ts` opens them, and
   `papersIn` lists the papers: logos are judged by the email they are on, the same bytes twice are one paper, and an

@@ -27,7 +27,7 @@ export const PAPERS_UNDER_ROW = { marginLeft: 76 };
 
 /** One line of a list: a picture, a name, a fact under it and a chevron. */
 export function RecordRow({
-  picture, url, title, detail, onPress, accessibilityLabel, accessory, selected,
+  picture, url, title, detail, onPress, accessibilityLabel, accessory, selected, tag,
 }: {
   picture?: Picture | null;
   url?: string | null;
@@ -39,6 +39,8 @@ export function RecordRow({
   accessory?: React.ReactNode;
   /** In a list somebody ticks: a round mark in place of the chevron. */
   selected?: boolean;
+  /** What the row is about, in a pill at its end in place of the chevron. Part of the row's own tap. */
+  tag?: { name: string; more: number } | null;
 }) {
   const body = (
     <>
@@ -47,11 +49,17 @@ export function RecordRow({
         <Text style={styles.title} numberOfLines={2}>{title}</Text>
         {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
       </View>
+      {tag ? (
+        <View style={styles.tag}>
+          <Text style={[styles.tagText, styles.tagName]} numberOfLines={1}>{tag.name}</Text>
+          {tag.more > 0 ? <Text style={styles.tagText}>{`+${tag.more}`}</Text> : null}
+        </View>
+      ) : null}
       {selected !== undefined ? (
         <View style={[styles.mark, selected && styles.markOn]}>
           {selected ? <Icon name="check" size={18} color={Colors.white} /> : null}
         </View>
-      ) : onPress && !accessory ? <Icon name="chevron-right" size={18} color={Colors.textPrimary} /> : null}
+      ) : onPress && !accessory && !tag ? <Icon name="chevron-right" size={18} color={Colors.textPrimary} /> : null}
     </>
   );
   return (
@@ -283,6 +291,12 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   title: { fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
   detail: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
+  tag: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0, maxWidth: 124, minHeight: 32,
+    paddingHorizontal: 12, borderRadius: 16, backgroundColor: Colors.well,
+  },
+  tagName: { flexShrink: 1 },
+  tagText: { fontSize: 14, lineHeight: 19, fontWeight: Typography.medium, color: Colors.textPrimary },
   mark: {
     width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#7C868A',
     alignItems: 'center', justifyContent: 'center',

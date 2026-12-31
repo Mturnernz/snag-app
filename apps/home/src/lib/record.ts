@@ -294,3 +294,33 @@ export function historyOf(thing: Thing, documents: HouseDocument[], service: Sna
   }
   return entries.sort((a, b) => b.when.localeCompare(a.when));
 }
+
+/**
+ * The room or item a document is for, short enough for a pill: the item first,
+ * because it says more than its room does, and how many others there are. A
+ * document about the whole house is linked to no one thing, so it has none.
+ */
+export function documentTag(
+  document: Pick<HouseDocument, 'things' | 'rooms'>, about?: string,
+): { name: string; more: number } | null {
+  const names = [
+    ...document.things.filter((t) => t.id !== about)
+      .map((t) => t.name || [t.make, t.model].filter(Boolean).join(' ') || 'Item'),
+    ...document.rooms.map((r) => r.name),
+  ];
+  return names.length > 0 ? { name: names[0], more: names.length - 1 } : null;
+}
+
+/** Documents under the month on each one, in the order they come (newest first), with the undated last. */
+export function documentsByMonth(documents: HouseDocument[]): { title: string; documents: HouseDocument[] }[] {
+  const months = new Map<string, HouseDocument[]>();
+  for (const one of documents) {
+    // The date is a day with no time in it, so its month is read off the words.
+    const key = one.dated?.slice(0, 7) ?? '';
+    months.set(key, [...(months.get(key) ?? []), one]);
+  }
+  return [...months].sort(([a], [b]) => b.localeCompare(a)).map(([key, held]) => ({
+    title: key ? `${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}` : 'No date',
+    documents: held,
+  }));
+}

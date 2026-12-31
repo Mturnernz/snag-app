@@ -514,7 +514,7 @@ export default function HouseScreen() {
                     <RecordRow
                       picture={iconPicture('house')}
                       title={wholePlace(activeProperty?.kind)}
-                      detail="Insurance, council papers and facts"
+                      detail="Facts, and items in no one room"
                       onPress={() => navigation.navigate('HouseRoom', { room: null })}
                     />
                     {items.some(isFinish) ? (

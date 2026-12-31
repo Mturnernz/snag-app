@@ -51,18 +51,39 @@ async function open(papers: any = [], things: any = []) {
 beforeEach(() => jest.clearAllMocks());
 afterEach(cleanup);
 
-it('puts what nobody has sorted first, and lists the files already on items', async () => {
-  const r = await open([document({ id: 'a', things: [on] }), document({ id: 'b', name: 'Scan', kind: 'other' })], [oven]);
-  r.getByText('To sort');
-  r.getByText('All types');
-  r.getByText('No details yet');
-  r.getByText('Oven, 4 Aug 2026');
+it('is one list by month, newest first, with the undated last and the files already on items after', async () => {
+  const r = await open([
+    document({ id: 'a', things: [on], dated: '2026-08-31' }), document({ id: 'c', name: 'Policy', kind: 'insurance', wholeHouse: true, dated: '2026-08-01' }),
+    document({ id: 'd', name: 'Old plan', kind: 'plan', wholeHouse: true, dated: '2019-01-01' }), document({ id: 'b', name: 'Scan', kind: 'other', dated: null }),
+  ], [oven]);
+  r.getByText('All documents');
+  r.getByText('5 documents');
+  const heads = r.root.findAll((n) => typeof n.type !== 'string' && n.props?.accessibilityRole === 'header'
+    && typeof n.props.children === 'string').map((n) => n.props.children);
+  expect([...new Set(heads)]).toEqual(['All documents', 'August 2026', 'January 2019', 'No date', 'No details yet']);
+  r.getByText('Receipt or invoice, 31 Aug 2026');
+  expect(r.queryByText('To sort')).toBeNull();
   await act(() => by(r, 'Scan').props.onPress());
   expect(mock_nav.navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'b' });
   await act(() => by(r, 'Sort Scan').props.onPress());
   expect(mock_nav.navigate).toHaveBeenLastCalledWith('DocumentDetail', { documentId: 'b', sort: true });
   await act(() => by(r, 'Open Oven manual.pdf').props.onPress());
   expect(mock_openUrl).toHaveBeenCalledWith('https://signed');
+});
+
+it('says what each is for in a pill, the item before its room, and nothing for the whole house', async () => {
+  const kitchen = { id: 'k', name: 'Kitchen' } as any;
+  const r = await open([
+    document({ id: 'a', things: [on], rooms: [kitchen] }), document({ id: 'b', name: 'Tiler invoice', rooms: [kitchen] }),
+    document({ id: 'c', name: 'Policy', wholeHouse: true }),
+  ]);
+  r.getByText('Oven');
+  r.getByText('+1');
+  r.getByText('Kitchen');
+  expect(by(r, 'Oven receipt, for Kitchen and Oven')).toBeTruthy();
+  expect(by(r, 'Policy')).toBeTruthy();
+  expect(r.queryByText('Whole house')).toBeNull();
+  expect(by(r, 'Sort Policy')).toBeUndefined();
 });
 
 it('searches every fact, and filters by type', async () => {
@@ -72,16 +93,16 @@ it('searches every fact, and filters by type', async () => {
     // The search box is there once the list is long enough to need it.
     ...[...Array(8)].map((_, i) => document({ id: `x${i}`, name: `Paper ${i}`, kind: 'manual', things: [on], fromName: 'LG' })),
   ]);
-  r.getByText('Whole house, 4 Aug 2026, renews 1 Sep 2027');
+  r.getByText('Insurance, 4 Aug 2026, renews 1 Sep 2027');
   await act(() => by(r, 'Choose a type').props.onPress());
   await act(() => by(r, 'Insurance').props.onPress());
   r.getByText('Insurance');
-  expect(by(r, 'Oven receipt')).toBeUndefined();
+  expect(by(r, 'Oven receipt, for Oven')).toBeUndefined();
   await act(() => by(r, 'Choose a type').props.onPress());
   await act(() => by(r, 'All types').props.onPress());
   await act(() => by(r, 'Search documents').props.onChangeText('harvey'));
   expect(by(r, 'Home policy')).toBeUndefined();
-  expect(by(r, 'Oven receipt')).toBeTruthy();
+  expect(by(r, 'Oven receipt, for Oven')).toBeTruthy();
   await act(() => by(r, 'Search documents').props.onChangeText('boat'));
   r.getByText('Nothing found for “boat”.');
 });
@@ -103,7 +124,7 @@ it('leaves out work somebody recorded, which is on the item’s own page', async
   const work = document({ id: 'w', kind: 'note', name: 'Pump replaced', things: [on], photoPaths: [], documentPaths: [] });
   const r = await open([work, document({ id: 'a', things: [on] })]);
   expect(by(r, 'Pump replaced')).toBeUndefined();
-  expect(by(r, 'Oven receipt')).toBeTruthy();
+  expect(by(r, 'Oven receipt, for Oven')).toBeTruthy();
 });
 
 it('with a boat chosen shows only what is for it, and leaves that out of the home', async () => {
@@ -116,15 +137,15 @@ it('with a boat chosen shows only what is for it, and leaves that out of the hom
   try {
     const r = await open(papers, [oven, boat]);
     expect(by(r, 'Boat insurance')).toBeTruthy();
-    expect(by(r, 'Oven receipt')).toBeUndefined();
-    expect(r.queryByText('To sort')).toBeNull();
+    expect(by(r, 'Oven receipt, for Oven')).toBeUndefined();
+    expect(r.queryByText('Boat')).toBeNull();
     expect(r.queryByText('No details yet')).toBeNull();
     r.unmount();
   } finally { mock_vehicles.vehicle = null; }
   const home = await open(papers, [oven, boat]);
   expect(by(home, 'Boat insurance')).toBeUndefined();
-  expect(by(home, 'Oven receipt')).toBeTruthy();
-  home.getByText('To sort');
+  expect(by(home, 'Oven receipt, for Oven')).toBeTruthy();
+  expect(by(home, 'Sort Scan')).toBeTruthy();
 });
 
 it('has one row about email, only once it is switched on', async () => {
@@ -161,11 +182,7 @@ describe('what is not a document', () => {
     for (const label of ['Whole house', 'Finishes', 'Service dates', 'Account']) expect(by(r, label)).toBeUndefined();
   });
 
-  it('leaves sharing beside Add, only once there is something to share', async () => {
-    expect(by(await open([], []), 'Share records')).toBeUndefined();
-    await act(() => {});
-    const r = await open([], [item()]);
-    await act(() => by(r, 'Share records').props.onPress());
-    expect(mock_nav.navigate).toHaveBeenLastCalledWith('ShareRecords');
+  it('offers no sharing of the records', async () => {
+    expect(by(await open([], [item()]), 'Share records')).toBeUndefined();
   });
 });

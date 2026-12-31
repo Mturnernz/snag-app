@@ -358,7 +358,7 @@ export default function VehicleView({
       <ConfirmDialog
         visible={open === 'remove'}
         title={`Delete ${vehicle.name}?`}
-        message={`This deletes its details, dates, parts and facts for everyone in ${home.name}. Its documents are kept, under To sort. Type its name to delete it.`}
+        message={`This deletes its details, dates, parts and facts for everyone in ${home.name}. Its documents are kept, under All documents. Type its name to delete it.`}
         confirmText={vehicle.name ?? undefined}
         confirmLabel="Delete"
         destructive

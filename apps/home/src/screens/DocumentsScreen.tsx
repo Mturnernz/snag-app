@@ -3,7 +3,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { isToCheck, isToSort, looseFiles, searchDocuments, searchLooseFiles, type LooseFile } from '@snag/supabase-queries';
+import { isToCheck, looseFiles, searchDocuments, searchLooseFiles, type LooseFile } from '@snag/supabase-queries';
 import EmptyState from '@snag/app-core/components/EmptyState';
 import Icon from '@snag/app-core/components/Icon';
 import Sheet from '@snag/app-core/components/Sheet';
@@ -15,24 +15,25 @@ import { useToast } from '@snag/app-core/hooks/useToast';
 import { useDockClearance } from '@snag/app-core/navigation/Dock';
 
 import AddDocumentSheet from '../components/AddDocumentSheet';
-import { DocumentRecordRow, LooseFileRow } from '../components/DocumentRow';
+import { ListedDocumentRow, LooseFileRow } from '../components/DocumentRow';
 import { NO_OUTLINE } from '../components/noOutline';
 import {
-  AddPill, GUTTER, HomeChips, iconPicture, LinkButton, OutlineButton, RecordRow, RoundButton, Section,
+  AddPill, GUTTER, HomeChips, iconPicture, LinkButton, RecordRow, Section,
 } from '../components/RecordParts';
 import { documentEmailEnabled } from '../lib/documentEmail';
 import { useDocuments } from '../hooks/useDocuments';
 import { useVehicles } from '../hooks/useVehicles';
 import { openFile } from '../lib/openFile';
-import { isWorkDone, itemsOf, subjectsOf } from '../lib/record';
+import { documentsByMonth, isWorkDone, itemsOf, subjectsOf } from '../lib/record';
 import { homeDocuments, partsOf, vehicleDocuments } from '../lib/vehicles';
 import {
   DOCUMENT_KIND_PLURALS, DOCUMENT_KINDS, type DocumentKind, type RootStackParamList,
 } from '../types';
 
 /**
- * Every document for this home: the ones with nothing chosen yet first, then
- * the rest, one type at a time when somebody chooses one.
+ * Every document for this home in one list, by the month on each (the owner's
+ * decision), one type at a time when somebody chooses one. What each is for is
+ * a pill at the end of its row, or *Sort* while nobody has said.
  *
  * Work somebody typed in is a note about an item and is on that item's page; it
  * has no pages of its own, so it is not listed as a document.
@@ -69,12 +70,11 @@ export default function DocumentsScreen() {
   const found = searchDocuments(all, query);
   // Emailed papers are checked together on a page of their own, so they are one row here. A search still finds each.
   const toCheck = vehicle || query.trim() ? 0 : found.filter(isToCheck).length;
-  const toSort = found.filter((d) => isToSort(d) && (toCheck === 0 || !isToCheck(d)));
-  const sorted = found.filter((d) => !isToSort(d) && (!only || d.kind === only));
+  const listed = found.filter((d) => (toCheck === 0 || !isToCheck(d)) && (!only || d.kind === only));
   const loose = looseFiles(vehicle ? partsOf(vehicle, things) : itemsOf(things));
   const looseFound = only ? [] : searchLooseFiles(loose, query);
   const total = all.length + loose.length;
-  const items = itemsOf(things);
+  const shown = listed.length + looseFound.length;
 
   const open = (documentId: string, sort = false) => (
     navigation.navigate('DocumentDetail', sort ? { documentId, sort } : { documentId })
@@ -100,10 +100,7 @@ export default function DocumentsScreen() {
         )}
       >
         <View style={styles.header}>
-          <Text style={styles.title} accessibilityRole="header">Documents</Text>
-          {items.length > 0 || vehicle ? (
-            <RoundButton icon="share" onPress={() => navigation.navigate('ShareRecords')} accessibilityLabel="Share records" />
-          ) : null}
+          <Text style={styles.title} accessibilityRole="header">All documents</Text>
           <AddPill onPress={() => setAdding(true)} accessibilityLabel="Add a document" />
         </View>
         <HomeChips flush />
@@ -149,41 +146,38 @@ export default function DocumentsScreen() {
           </View>
         ) : (
           <>
-            {toSort.length + toCheck > 0 ? (
-              <Section title="To sort" first>
-                {toCheck > 0 ? (
-                  <RecordRow
-                    picture={iconPicture('mail')}
-                    title="Check your papers"
-                    detail={`${toCheck} from your email`}
-                    onPress={() => navigation.navigate('CheckPapers')}
-                  />
-                ) : null}
-                {toSort.map((d) => (
-                  <DocumentRecordRow
+            {toCheck > 0 && !only ? (
+              <RecordRow
+                picture={iconPicture('mail')}
+                title="Check your papers"
+                detail={`${toCheck} from your email`}
+                onPress={() => navigation.navigate('CheckPapers')}
+              />
+            ) : null}
+            {shown > 0 ? (
+              <View style={styles.count}>
+                <Text style={styles.countWords}>
+                  {only ? DOCUMENT_KIND_PLURALS[only] : `${shown} ${shown === 1 ? 'document' : 'documents'}`}
+                </Text>
+                {kinds.length > 1 ? <LinkButton label="Choose a type" onPress={() => setChoosing(true)} /> : null}
+              </View>
+            ) : null}
+            {documentsByMonth(listed).map((month) => (
+              <View key={month.title} style={styles.month}>
+                <Text style={styles.monthTitle} accessibilityRole="header">{month.title}</Text>
+                {month.documents.map((d) => (
+                  <ListedDocumentRow
                     key={d.id}
                     document={d}
+                    about={vehicle?.id}
                     onPress={() => open(d.id)}
-                    accessory={(
-                      <OutlineButton label="Sort" accessibilityLabel={`Sort ${d.name}`} onPress={() => open(d.id, true)} />
-                    )}
+                    onSort={() => open(d.id, true)}
                   />
                 ))}
-              </Section>
-            ) : null}
-            {sorted.length > 0 || only ? (
-              <Section
-                title={only ? DOCUMENT_KIND_PLURALS[only] : 'All types'}
-                first={toSort.length + toCheck === 0}
-                action={kinds.length > 1 ? (
-                  <LinkButton label="Choose a type" onPress={() => setChoosing(true)} />
-                ) : null}
-              >
-                {sorted.map((d) => <DocumentRecordRow key={d.id} document={d} onPress={() => open(d.id)} />)}
-              </Section>
-            ) : null}
+              </View>
+            ))}
             {looseFound.length > 0 ? (
-              <Section title="No details yet" first={toCheck + toSort.length + sorted.length === 0 && !only}>
+              <Section title="No details yet" first={toCheck + listed.length === 0}>
                 {looseFound.map((one) => (
                   <LooseFileRow
                     key={one.path}
@@ -195,7 +189,7 @@ export default function DocumentsScreen() {
                 ))}
               </Section>
             ) : null}
-            {toCheck + toSort.length + sorted.length + looseFound.length === 0 ? (
+            {toCheck + shown === 0 ? (
               <Text style={styles.words}>Nothing found for “{query.trim()}”.</Text>
             ) : null}
           </>
@@ -275,6 +269,10 @@ const styles = StyleSheet.create({
     flex: 1, minWidth: 0, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 8, borderRadius: 12, fontSize: 16,
     color: Colors.textPrimary,
   },
+  count: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48, marginTop: 8 },
+  countWords: { flexShrink: 1, fontSize: 16, lineHeight: 22, color: Colors.textMuted },
+  month: { marginBottom: 18 },
+  monthTitle: { fontSize: 18, lineHeight: 24, fontWeight: Typography.bold, color: Colors.textPrimary },
   empty: { borderTopWidth: 1, borderTopColor: Colors.hairline, marginTop: GUTTER, paddingTop: GUTTER, gap: 6 },
   emptyTitle: { fontSize: 20, lineHeight: 26, fontWeight: Typography.bold, color: Colors.textPrimary },
   words: { fontSize: 16, lineHeight: 22, color: Colors.textPrimary },

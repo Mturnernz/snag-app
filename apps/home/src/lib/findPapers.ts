@@ -1,42 +1,34 @@
-import type { IconName } from '@snag/app-core/components/Icon';
 import { currentInstallEnv } from '@snag/app-core/lib/installState';
 
-export interface PaperSearch {
-  id: string;
-  title: string;
-  detail: string;
-  icon: IconName;
-  /** In Gmail's own search words. Other mail programs read the plain ones. */
-  query: string;
-}
-
-/** What a house's papers are usually called in somebody's email. Each finds emails with a file on them. */
-export const PAPER_SEARCHES: PaperSearch[] = [
-  {
-    id: 'council', title: 'Council and consents', detail: 'Consents, inspections, code compliance', icon: 'house',
-    query: 'has:attachment ("building consent" OR "resource consent" OR "code compliance" OR "producer statement" OR "LIM report")',
-  },
-  {
-    id: 'trades', title: 'Builders and trades', detail: 'Quotes, invoices, certificates', icon: 'receipt',
-    query: 'has:attachment (builder OR plumber OR plumbing OR electrician OR electrical OR roofing OR painter) (invoice OR quote OR certificate)',
-  },
-  {
-    id: 'warranty', title: 'Warranties and manuals', detail: 'What is still covered, and how it works', icon: 'document',
-    query: 'has:attachment (warranty OR guarantee OR manual OR "care guide")',
-  },
-  {
-    id: 'shop', title: 'Appliances and furniture', detail: 'Receipts from the shop', icon: 'receipt',
-    query: 'has:attachment (receipt OR invoice OR order) (dishwasher OR oven OR cooktop OR fridge OR washer OR dryer OR "heat pump" OR furniture)',
-  },
-  {
-    id: 'insurance', title: 'Insurance', detail: 'House and contents policies', icon: 'document',
-    query: 'has:attachment (insurance OR policy) (house OR home OR contents)',
-  },
-  {
-    id: 'buying', title: 'Buying the house', detail: 'Agreement, title, building report', icon: 'house',
-    query: 'has:attachment ("sale and purchase" OR "building report" OR "building inspection" OR settlement OR "record of title")',
-  },
+/**
+ * What a home's papers are called in somebody's email, by the kind each becomes
+ * here. A bare *report*, *order* or *plan* would find most of a working inbox,
+ * so those are only looked for in the words they come in.
+ */
+const PAPER_WORDS: string[][] = [
+  // Receipts, invoices and quotes
+  ['invoice', 'receipt', 'quote', 'quotation', 'estimate', 'order confirmation', 'proof of purchase', 'statement of account'],
+  // Warranties and manuals
+  ['warranty', 'guarantee', 'manual', 'user guide', 'care guide', 'installation guide', 'data sheet'],
+  // Certificates
+  ['certificate', 'producer statement', 'record of work', 'code compliance'],
+  // Council
+  ['building consent', 'resource consent', 'LIM', 'council', 'rates'],
+  // Reports
+  ['building report', 'building inspection', 'inspection report', 'geotech', 'geotechnical', 'asbestos', 'meth test', 'healthy homes'],
+  // Plans
+  ['floor plan', 'site plan', 'drainage plan', 'survey plan', 'drawings', 'specification', 'calculations'],
+  // Insurance
+  ['insurance', 'policy schedule'],
+  // Ownership
+  ['sale and purchase', 'record of title', 'settlement', 'conveyancing', 'mortgage', 'valuation'],
+  // Boats, cars and caravans
+  ['WOF', 'warrant of fitness', 'vehicle registration', 'service history'],
 ];
+
+/** One search for every document Snag keeps, in Gmail's own words: an email with a file on it, and any of these. */
+export const PAPER_SEARCH = `has:attachment (${PAPER_WORDS.flat()
+  .map((words) => (words.includes(' ') ? `"${words}"` : words)).join(' OR ')})`;
 
 /** Gmail in a browser, with the search already run. */
 export const gmailSearch = (query: string): string => `https://mail.google.com/mail/#search/${encodeURIComponent(query)}`;

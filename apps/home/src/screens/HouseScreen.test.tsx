@@ -213,6 +213,8 @@ describe('the rooms', () => {
     const r = await open();
     expect(tiles(r)).toEqual(['Laundry, 1 document']);
     await press(r, 'Show as a list');
+    expect(r.queryByText('Waterproofing')).toBeNull();
+    await press(r, '1 document for Laundry');
     await press(r, 'Waterproofing, Certificate');
     expect(mock_navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'w' });
     await AsyncStorage.clear();
@@ -226,10 +228,38 @@ describe('the rooms', () => {
     })]);
     const r = await open();
     await press(r, 'Show as a list');
+    expect(r.queryByText('Dryer receipt')).toBeNull();
+    await press(r, '1 document for Dryer');
     expect(r.getAllByText('Dryer receipt')).toHaveLength(1);
     expect(r.queryByText('Documents')).toBeNull();
     await press(r, 'Dryer receipt, Receipt or invoice, 4 Aug 2026');
     expect(mock_navigate).toHaveBeenCalledWith('DocumentDetail', { documentId: 'r' });
+    await AsyncStorage.clear();
+  });
+
+  it('opens and closes only the documents that were pressed, and counts them while closed', async () => {
+    mock_getThings.mockResolvedValue([
+      thing({ id: 'a', name: 'Dryer', room: 'Laundry', documentPaths: ['h/docs/11111111-1111-4111-8111-111111111111-loose.pdf'] }),
+      thing({ id: 'b', name: 'Washer', room: 'Laundry' }), thing({ id: 'c', name: 'Iron', room: 'Laundry' }),
+    ]);
+    const about = (id: string, name: string) => ({
+      things: [{ id, name, make: null, model: null, room: 'Laundry', kind: 'appliance' as const }],
+    });
+    mock_getDocuments.mockResolvedValue([
+      document({ id: 'r', name: 'Dryer receipt', ...about('a', 'Dryer') }),
+      document({ id: 'm', name: 'Washer manual', ...about('b', 'Washer') }),
+    ]);
+    const r = await open();
+    await press(r, 'Show as a list');
+    expect(pressable(r, '0 documents for Iron')).toBeUndefined();
+    await press(r, '2 documents for Dryer');
+    expect(r.queryByText('Dryer receipt')).not.toBeNull();
+    expect(r.queryByText('Washer manual')).toBeNull();
+    await press(r, '1 document for Washer');
+    await press(r, '2 documents for Dryer');
+    expect(r.queryByText('Dryer receipt')).toBeNull();
+    expect(r.queryByText('Washer manual')).not.toBeNull();
+    expect(mock_navigate).not.toHaveBeenCalled();
     await AsyncStorage.clear();
   });
 

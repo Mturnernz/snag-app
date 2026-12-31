@@ -151,6 +151,10 @@ The owner's decisions. **Where anything here disagrees about documents in Snag H
 - **Find old ones is one search** (`PAPER_SEARCH`), covering every kind of document, where it was six. Its Gmail link is
   held under 2,000 characters by a test, so add words with care.
 
+- **In the list of rooms an item's documents start closed**, with how many there are and a small + at the end of that
+  item's row; a room's own have the same on their *Documents* heading (the owner's decision). Each opens alone, a grey
+  line down its side joins it to its item, and nothing remembers it. A room's page still shows them all.
+
 #### The top row (1 January 2027)
 
 The owner's choice from a preview (option A: *Add* keeps its word; a round camera button was turned down).

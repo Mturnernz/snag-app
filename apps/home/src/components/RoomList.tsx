@@ -1,12 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { thingHeadline, type HouseRoom } from '@snag/supabase-queries';
+import Icon from '@snag/app-core/components/Icon';
 import { Text } from '@snag/app-core/components/Text';
 import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
 
 import { finishesOf, finishOf } from '../lib/finishes';
-import { countItems, countRoom, itemLine, papersInRoom, papersNotUnder, type Picture } from '../lib/record';
+import { countItems, countPapers, countRoom, itemLine, papersInRoom, papersNotUnder, type Picture } from '../lib/record';
 import { DOCUMENT_KIND_LABELS, type HouseDocument, type Thing } from '../types';
 import { ItemPapers } from './DocumentRow';
 import PictureView from './PictureView';
@@ -26,6 +27,9 @@ export interface ListedRoom extends HouseRoom { key: string }
  * The rooms as words: each room, and under it its appliances, its finishes, its
  * fittings and its documents, each under a heading of its own. A document about an
  * item listed here is under that item instead. The same rooms, in the cards' order.
+ *
+ * **Documents start closed, with how many there are** at the end of the item's row,
+ * or of the room's own heading. Each opens alone, and nothing remembers it.
  *
  * **Every room is a direct child of the one outer view**, because the animation
  * between the two views unfolds them one at a time (`turnRooms.web.ts`).
@@ -48,6 +52,12 @@ export default function RoomList({
   spot: (key: string, part: 'whole' | 'picture') => (view: View | null) => void;
 }) {
   const finishes = finishesOf(items);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (key: string) => setOpened((was) => {
+    const now = new Set(was);
+    if (!now.delete(key)) now.add(key);
+    return now;
+  });
   return (
     <>
       {rooms.map((room, i) => {
@@ -79,19 +89,29 @@ export default function RoomList({
                     const colour = thing.kind === 'finish' ? finishOf(finishes, thing.id)?.colour : null;
                     return (
                       <View key={thing.id}>
-                        <Pressable
-                          onPress={() => onOpenThing(thing)}
-                          style={styles.item}
-                          accessibilityRole="button"
-                          accessibilityLabel={[name, detail].filter(Boolean).join(', ')}
-                        >
-                          <View style={styles.itemHead}>
-                            <Text style={styles.itemName} numberOfLines={2}>{name}</Text>
-                            {colour ? <View style={[styles.paint, { backgroundColor: colour }]} /> : null}
-                          </View>
-                          {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
-                        </Pressable>
-                        <ItemPapers thing={thing} documents={documents} onOpen={onOpenDocument} />
+                        <View style={styles.row}>
+                          <Pressable
+                            onPress={() => onOpenThing(thing)}
+                            style={styles.item}
+                            accessibilityRole="button"
+                            accessibilityLabel={[name, detail].filter(Boolean).join(', ')}
+                          >
+                            <View style={styles.itemHead}>
+                              <Text style={styles.itemName} numberOfLines={2}>{name}</Text>
+                              {colour ? <View style={[styles.paint, { backgroundColor: colour }]} /> : null}
+                            </View>
+                            {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
+                          </Pressable>
+                          <PapersToggle
+                            count={countPapers(thing, documents)}
+                            of={name}
+                            open={opened.has(thing.id)}
+                            onPress={() => toggle(thing.id)}
+                          />
+                        </View>
+                        {opened.has(thing.id) ? (
+                          <ItemPapers thing={thing} documents={documents} onOpen={onOpenDocument} style={styles.joined} />
+                        ) : null}
                       </View>
                     );
                   })}
@@ -100,19 +120,31 @@ export default function RoomList({
             })}
             {rest.length > 0 ? (
               <View style={styles.sort}>
-                <Text style={styles.sortTitle}>Documents</Text>
-                {rest.map((document) => (
-                  <Pressable
-                    key={document.id}
-                    onPress={() => onOpenDocument(document)}
-                    style={styles.item}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${document.name}, ${DOCUMENT_KIND_LABELS[document.kind]}`}
-                  >
-                    <Text style={styles.itemName} numberOfLines={2}>{document.name}</Text>
-                    <Text style={styles.detail} numberOfLines={1}>{DOCUMENT_KIND_LABELS[document.kind]}</Text>
-                  </Pressable>
-                ))}
+                <View style={styles.row}>
+                  <Text style={[styles.sortTitle, styles.grow]}>Documents</Text>
+                  <PapersToggle
+                    count={rest.length}
+                    of={room.name}
+                    open={opened.has(room.key)}
+                    onPress={() => toggle(room.key)}
+                  />
+                </View>
+                {opened.has(room.key) ? (
+                  <View style={[styles.papers, styles.joined]}>
+                    {rest.map((document) => (
+                      <Pressable
+                        key={document.id}
+                        onPress={() => onOpenDocument(document)}
+                        style={styles.document}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${document.name}, ${DOCUMENT_KIND_LABELS[document.kind]}`}
+                      >
+                        <Text style={styles.itemName} numberOfLines={2}>{document.name}</Text>
+                        <Text style={styles.detail} numberOfLines={1}>{DOCUMENT_KIND_LABELS[document.kind]}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
               </View>
             ) : null}
           </View>
@@ -122,6 +154,29 @@ export default function RoomList({
         <LinkButton label="Add a room" onPress={onAddRoom} />
       </View>
     </>
+  );
+}
+
+/** How many documents there are, and the + or - that shows them. Draws nothing when there are none. */
+function PapersToggle({ count, of, open, onPress }: {
+  count: number; of: string; open: boolean; onPress: () => void;
+}) {
+  if (count === 0) return null;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={styles.toggle}
+      accessibilityRole="button"
+      accessibilityLabel={`${count === 1 ? '1 document' : `${count} documents`} for ${of}`}
+      aria-expanded={open}
+    >
+      <Icon name="document" size={16} color={Colors.textMuted} />
+      <Text style={styles.count}>{count}</Text>
+      <View style={styles.sign}>
+        <View style={styles.across} />
+        {open ? null : <View style={styles.down} />}
+      </View>
+    </Pressable>
   );
 }
 
@@ -140,7 +195,24 @@ const styles = StyleSheet.create({
   none: { marginLeft: INDENT, fontSize: 14, lineHeight: 19, color: Colors.textMuted },
   sort: { marginLeft: INDENT, marginRight: 52, marginTop: 8 },
   sortTitle: { fontSize: 14, lineHeight: 19, fontWeight: Typography.semibold, color: Colors.primary },
-  item: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', paddingVertical: 5 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  grow: { flex: 1 },
+  toggle: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4,
+    minWidth: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET,
+  },
+  count: { fontSize: 14, lineHeight: 19, fontWeight: Typography.medium, color: Colors.textMuted },
+  sign: {
+    width: 24, height: 24, marginLeft: 2, borderRadius: 12, borderWidth: 1, borderColor: '#7C868A',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  across: { position: 'absolute', width: 10, height: 2, borderRadius: 1, backgroundColor: Colors.textPrimary },
+  down: { position: 'absolute', width: 2, height: 10, borderRadius: 1, backgroundColor: Colors.textPrimary },
+  // The line from the item down past its documents, which says they are its own.
+  papers: { borderLeftWidth: 1, paddingLeft: 12, marginBottom: 6 },
+  document: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', paddingVertical: 5 },
+  joined: { borderLeftColor: '#A9B2B5' },
+  item: { flex: 1, minWidth: 0, minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', paddingVertical: 5 },
   itemHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   itemName: { flexShrink: 1, minWidth: 0, fontSize: 16, lineHeight: 21, fontWeight: Typography.medium, color: Colors.textPrimary },
   paint: { width: 15, height: 15, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(23, 25, 27, 0.2)' },

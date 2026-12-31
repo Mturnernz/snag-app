@@ -16,8 +16,7 @@ import { PAPERS_UNDER_ROW, RecordRow, Section } from './RecordParts';
 
 const REST: { title: string; kinds: Thing['kind'][] }[] = [
   { title: 'Fittings', kinds: ['fitting'] },
-  { title: 'Consumables', kinds: ['consumable'] },
-  { title: 'Other items', kinds: ['fabric', 'contact'] },
+  { title: 'Other items', kinds: ['fabric', 'contact', 'consumable'] },
 ];
 
 /**

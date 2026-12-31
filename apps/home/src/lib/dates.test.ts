@@ -5,7 +5,7 @@ import { upkeep } from '../test/upkeepFixture';
 const mock_order: unknown[][] = [];
 const mock_answer: Record<string, any> = {};
 jest.mock('@snag/app-core/lib/supabase', () => Object.fromEntries(
-  ['createSnag', 'deleteSnag', 'deleteStoredFiles', 'deleteThing', 'setSnagStatus', 'updateSnag'].map((name) => [
+  ['addComment', 'createDocument', 'createSnag', 'deleteSnag', 'deleteStoredFiles', 'deleteThing', 'setSnagStatus', 'updateSnag'].map((name) => [
     name, async (...a: unknown[]) => {
       mock_order.push([name, ...a]);
       const answer = mock_answer[name];
@@ -15,7 +15,7 @@ jest.mock('@snag/app-core/lib/supabase', () => Object.fromEntries(
   ]),
 ));
 // eslint-disable-next-line import/first
-import { clearVehicleDate, deleteVehicle, finishJob, setVehicleDate, startOfDay } from './dates';
+import { clearVehicleDate, deleteVehicle, finishJob, markDone, moveDate, setVehicleDate, startOfDay } from './dates';
 
 const boat = vehicle();
 beforeEach(() => {
@@ -38,6 +38,40 @@ it('never throws once it is ticked, or pressing Save again would tick it twice',
   expect((await finishJob(upkeep(), '2027-12-01')).unset).toBe(true);
   mock_answer.setSnagStatus = new Error('offline');
   await expect(finishJob(upkeep(), null)).rejects.toThrow('offline');
+});
+
+describe('Mark done', () => {
+  const done = { what: 'Serviced', when: '2026-12-01', by: 'Cool Air', amount: 180, next: null };
+
+  it('ticks it first, then keeps the work in the history of the item it is about', async () => {
+    mock_answer.setSnagStatus = upkeep();
+    expect((await markDone(upkeep(), done, ['t1'])).trouble).toBeNull();
+    expect(mock_order.map((one) => one[0])).toEqual(['setSnagStatus', 'createDocument']);
+    expect(mock_order[1][1]).toMatchObject({ kind: 'note', dated: '2026-12-01', fromName: 'Cool Air', amount: 180, thingIds: ['t1'] });
+  });
+
+  it('keeps one about no item in its own notes, still waiting for its next date', async () => {
+    mock_answer.setSnagStatus = upkeep();
+    await markDone(upkeep(), done, []);
+    // A note starts a job, so it is put back.
+    expect(mock_order.map((one) => [one[0], one[2]])).toEqual([
+      ['setSnagStatus', 'done'], ['addComment', expect.stringContaining('Cool Air')], ['setSnagStatus', 'open'],
+    ]);
+  });
+
+  it('says what was not kept rather than throwing, or it would be ticked twice', async () => {
+    mock_answer.setSnagStatus = upkeep();
+    mock_answer.createDocument = new Error('offline');
+    expect((await markDone(upkeep(), done, ['t1'])).trouble).toBe('It is marked done. What was done did not save.');
+  });
+});
+
+it('gives an undated one its day without starting it', async () => {
+  mock_answer.updateSnag = upkeep({ status: 'doing' });
+  await moveDate(upkeep({ dueAt: null }), '2027-02-01');
+  expect(mock_order).toEqual([
+    ['updateSnag', 'u1', { dueAt: startOfDay('2027-02-01') }], ['setSnagStatus', 'u1', 'open'],
+  ]);
 });
 
 it('makes a date in one call, already dated, and moves one without starting it', async () => {

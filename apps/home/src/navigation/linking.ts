@@ -1,4 +1,4 @@
-import { LinkingOptions } from '@react-navigation/native';
+import { getStateFromPath, LinkingOptions } from '@react-navigation/native';
 import { RootStackParamList } from '../types';
 import { config } from '../appConfig';
 
@@ -9,6 +9,8 @@ import { config } from '../appConfig';
  */
 export const linking: LinkingOptions<RootStackParamList> = {
   prefixes: [`${config.scheme}://`, config.url],
+  // The calendar has gone. A kept link to it opens the same dates as a list.
+  getStateFromPath: (path, options) => getStateFromPath(path.replace(/^\/?schedule\b/, '/upkeep'), options),
   config: {
     // A page opened from a link has the app underneath it, so Back leads somewhere.
     initialRouteName: 'Main',
@@ -16,7 +18,6 @@ export const linking: LinkingOptions<RootStackParamList> = {
       Main: { screens: { Documents: 'documents' } },
       Upkeep: 'upkeep',
       Profile: 'you',
-      Schedule: 'schedule',
       DocumentDetail: 'documents/:documentId',
       ThingDetail: 'things/:thingId',
       UpkeepDetail: 'upkeep/:snagId',

@@ -1,20 +1,18 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import {
-  dayKey, describeCycle, formatExactDate, thingHeadline,
-} from '@snag/supabase-queries';
+import { dayKey, describeCycle, formatExactDate } from '@snag/supabase-queries';
 import { Text } from '@snag/app-core/components/Text';
 import { Colors, Fonts, Typography } from '@snag/app-core/constants/theme';
 
 import {
-  dayWords, itemPicture, roomPicture, roomTone, type HistoryEntry,
+  dayWords, roomTone, type HistoryEntry,
 } from '../lib/record';
 import { noteOf } from '../lib/notes';
 import { dueNow } from '../lib/upkeep';
 import type { HouseDocument, Snag, Thing } from '../types';
 import HistoryStrip from './HistoryStrip';
-import { iconPicture, LinkButton, OutlineButton, RecordRow, Section, SolidButton } from './RecordParts';
+import { LinkButton, OutlineButton, RecordRow, Section, SolidButton } from './RecordParts';
 
 /** The panel somebody opens an item for: the maker, the model in large type, and Copy. */
 export function CodePanel({ thing, words, onCopy }: {
@@ -35,7 +33,6 @@ export function CodePanel({ thing, words, onCopy }: {
       {model ? (
         <SolidButton
           label="Copy"
-          colour={tone.action}
           onPress={() => onCopy(words.model, model)}
           accessibilityLabel={`Copy ${words.model.toLowerCase()}`}
         />
@@ -45,7 +42,7 @@ export function CodePanel({ thing, words, onCopy }: {
 }
 
 /** Shown only when a service is within a week or past its date. */
-export function ServicePanel({ job, tone, onDone }: { job: Snag; tone: string; onDone: () => void }) {
+export function ServicePanel({ job, onDone }: { job: Snag; onDone: () => void }) {
   const late = dayKey(job.dueAt!) < dayKey(new Date().toISOString());
   return (
     <View style={styles.service}>
@@ -54,7 +51,7 @@ export function ServicePanel({ job, tone, onDone }: { job: Snag; tone: string; o
       </Text>
       {job.repeatDays ? <Text style={styles.words}>Every {describeCycle(job.repeatDays)}</Text> : null}
       <View style={styles.serviceButton}>
-        <SolidButton label="Mark as serviced" colour={tone} onPress={onDone} full />
+        <SolidButton label="Mark done" onPress={onDone} full />
       </View>
     </View>
   );
@@ -62,20 +59,14 @@ export function ServicePanel({ job, tone, onDone }: { job: Snag; tone: string; o
 
 /** Everything under an item's name that is only read: each part shown when there is something in it. */
 export default function ItemView({
-  thing, things, vehicle, roomUrl, service, cover, history, labelFacts, onCopy, onRoom, onDocument, onNote, onCart,
+  thing, service, cover, history, labelFacts, onCopy, onDocument, onNote, onCart,
 }: {
   thing: Thing;
-  /** The place's, for the room's picture. */
-  things: Thing[];
-  /** The boat, car or caravan it is a part of, shown where its room would be. */
-  vehicle?: Thing | null;
-  roomUrl?: string | null;
   service: Snag | null;
   cover: { endsOn: string; document: HouseDocument | null } | null;
   history: HistoryEntry[];
   labelFacts: { label: string; value: string; copy?: boolean }[];
   onCopy: (label: string, value: string) => void;
-  onRoom: () => void;
   onDocument: (documentId: string) => void;
   onNote: () => void;
   /** Puts a part on Snag's shopping list; absent while that link is off. */
@@ -83,19 +74,9 @@ export default function ItemView({
 }) {
   const days = service?.repeatDays ?? thing.serviceDays;
   const due = !!service && dueNow(service);
-  const place = thing.room ?? 'Whole house';
   const note = noteOf(thing);
   return (
     <>
-      <Section title={vehicle ? 'Part of' : 'Room'} first={!due && !!(thing.make || thing.model)}>
-        <RecordRow
-          picture={vehicle ? itemPicture(vehicle) : thing.room ? roomPicture(thing.room, things) : iconPicture('house')}
-          url={roomUrl}
-          title={vehicle ? thingHeadline(vehicle) : place}
-          accessibilityLabel={`Open ${vehicle ? thingHeadline(vehicle) : place}`}
-          onPress={onRoom}
-        />
-      </Section>
       {thing.consumables.length > 0 ? (
         <Section title={thing.consumables.length === 1 ? 'Part to rebuy' : 'Parts to rebuy'}>
           {thing.consumables.map((item, index) => (
@@ -152,11 +133,6 @@ export default function ItemView({
               ) : null}
             </View>
           ))}
-        </Section>
-      ) : null}
-      {thing.kind === 'tile' && thing.notes?.trim() ? (
-        <Section title="Where it went">
-          <Text style={styles.words}>{thing.notes.trim()}</Text>
         </Section>
       ) : null}
       {note ? (

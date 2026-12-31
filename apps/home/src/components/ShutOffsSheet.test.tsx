@@ -9,11 +9,16 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 const mock_getThings = jest.fn();
 const mock_createThing = jest.fn();
+const mock_getAbsentThings = jest.fn();
+const mock_markThingAbsent = jest.fn();
 jest.mock('@snag/app-core/lib/supabase', () => ({
   getThings: (...a: unknown[]) => mock_getThings(...a),
   createThing: (...a: unknown[]) => mock_createThing(...a),
   updateThing: jest.fn(),
+  getAbsentThings: (...a: unknown[]) => mock_getAbsentThings(...a),
+  markThingAbsent: (...a: unknown[]) => mock_markThingAbsent(...a),
 }));
+jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
 const mock_place = { id: 'p', householdId: 'h', name: 'Home' };
 jest.mock('@snag/app-core/hooks/useHousehold', () => ({
   useHousehold: () => ({ activeProperty: mock_place, properties: [mock_place] }),
@@ -29,7 +34,10 @@ async function open() {
   await act(() => { r = render(<ShutOffsSheet visible onClose={jest.fn()} onOpen={onOpen} />); });
   return r;
 }
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mock_getAbsentThings.mockResolvedValue([]);
+});
 afterEach(cleanup);
 
 it('says where each one is, and opens it', async () => {
@@ -44,15 +52,14 @@ it('says a read that failed, never that there are none', async () => {
   mock_getThings.mockRejectedValue(new Error('offline'));
   const r = await open();
   r.getByText("Couldn't load the shut-offs. Check your connection.");
-  expect(r.queryByText('No shut-offs recorded.')).toBeNull();
+  expect(r.queryByText('Not recorded yet')).toBeNull();
 });
 
 it('adds one only once it says what and where, and lists it', async () => {
   mock_getThings.mockResolvedValue([]);
   mock_createThing.mockResolvedValue(water);
   const r = await open();
-  r.getByText('No shut-offs recorded.');
-  await act(() => by(r, 'Add a shut-off').props.onPress());
+  await act(() => by(r, 'Add another shut-off').props.onPress());
   await act(() => by(r, 'Save').props.onPress());
   r.getByText('Choose what it turns off.');
   await act(() => by(r, 'Water').props.onPress());
@@ -65,4 +72,24 @@ it('adds one only once it says what and where, and lists it', async () => {
     propertyId: 'p', kind: 'fabric', name: 'Water', notes: null, room: null, spec: { role: 'shutoff', where: 'By the gate' },
   });
   expect(by(r, 'Water, By the gate')).toBeTruthy();
+});
+
+it('shows each usual one that is missing, and adds it already chosen', async () => {
+  mock_getThings.mockResolvedValue([water]);
+  mock_createThing.mockResolvedValue(item({ id: 'g', kind: 'fabric', name: 'Gas', room: null, spec: { role: 'shutoff', where: 'By the meter' } }));
+  const r = await open();
+  expect(by(r, 'Add where to turn off the water')).toBeUndefined();
+  expect(by(r, 'Add where to turn off the power')).toBeTruthy();
+  await act(() => by(r, 'Add where to turn off the gas').props.onPress());
+  await act(() => by(r, 'Where it is').props.onChangeText('By the meter'));
+  await act(() => by(r, 'Save').props.onPress());
+  expect(mock_createThing).toHaveBeenCalledWith(expect.objectContaining({ name: 'Gas' }));
+});
+
+it('takes no gas for an answer, and does not ask again', async () => {
+  mock_getThings.mockResolvedValue([water]);
+  const r = await open();
+  await act(() => by(r, 'This home has no gas').props.onPress());
+  expect(mock_markThingAbsent).toHaveBeenCalledWith('p', 'Whole house', 'Gas');
+  expect(r.queryByText('Gas')).toBeNull();
 });

@@ -10,6 +10,8 @@ import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useVehicles } from '../hooks/useVehicles';
 import { hasOwnPlace } from '../lib/vehicles';
 import type { Picture } from '../lib/record';
+import { dueNow, overdue } from '../lib/upkeep';
+import type { Snag } from '../types';
 import PictureView from './PictureView';
 
 /** The page's own gutter. */
@@ -30,7 +32,7 @@ export function RecordRow({
   picture?: Picture | null;
   url?: string | null;
   title: string;
-  detail?: string | null;
+  detail?: React.ReactNode;
   onPress?: () => void;
   accessibilityLabel?: string;
   /** A control after the words. A sibling of the row's own tap, never inside it. */
@@ -101,8 +103,8 @@ export function LinkButton({ label, onPress, colour, accessibilityLabel }: {
   );
 }
 
-export function SolidButton({ label, onPress, colour, full, disabled, accessibilityLabel }: {
-  label: string; onPress: () => void; colour?: string; full?: boolean; disabled?: boolean;
+export function SolidButton({ label, icon, onPress, full, disabled, accessibilityLabel }: {
+  label: string; icon?: IconName; onPress: () => void; full?: boolean; disabled?: boolean;
   accessibilityLabel?: string;
 }) {
   return (
@@ -110,30 +112,49 @@ export function SolidButton({ label, onPress, colour, full, disabled, accessibil
       onPress={onPress}
       disabled={disabled}
       style={[
-        styles.solid, { backgroundColor: colour ?? Colors.primary }, full && styles.full,
+        styles.solid, full && styles.full,
         disabled && styles.solidOff,
       ]}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       accessibilityLabel={accessibilityLabel ?? label}
     >
+      {icon ? <Icon name={icon} size={20} color={disabled ? Colors.textMuted : Colors.white} /> : null}
       <Text style={[styles.solidText, disabled && styles.solidTextOff]}>{label}</Text>
     </Pressable>
   );
 }
 
-export function OutlineButton({ label, onPress, disabled, accessibilityLabel }: {
-  label: string; onPress: () => void; disabled?: boolean; accessibilityLabel?: string;
+export function OutlineButton({ label, icon, full, onPress, disabled, accessibilityLabel }: {
+  label: string; icon?: IconName; full?: boolean; onPress: () => void; disabled?: boolean; accessibilityLabel?: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={styles.outline}
+      style={[styles.outline, full && styles.full]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
     >
+      {icon ? <Icon name={icon} size={20} color={Colors.textPrimary} /> : null}
       <Text style={styles.outlineText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** When something is due: red once it is late, dark gold within the week, quiet otherwise. */
+export function DueText({ job, children }: { job: Snag; children: React.ReactNode }) {
+  const colour = overdue(job) ? Colors.danger : dueNow(job) ? Colors.due.soonFg : null;
+  return <Text style={colour ? { color: colour, fontWeight: Typography.semibold } : null}>{children}</Text>;
+}
+
+/** A round outlined button beside the pill at the top of a tab. */
+export function RoundButton({ icon, onPress, accessibilityLabel }: {
+  icon: IconName; onPress: () => void; accessibilityLabel: string;
+}) {
+  return (
+    <Pressable onPress={onPress} style={styles.round} accessibilityRole="button" accessibilityLabel={accessibilityLabel}>
+      <Icon name={icon} size={22} color={Colors.textPrimary} />
     </Pressable>
   );
 }
@@ -184,7 +205,7 @@ export function HomeChips({ flush = false, homesOnly = false, onAdd }: {
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={styles.chips}
+      style={[styles.chips, flush && styles.chipsOut]}
       contentContainerStyle={[styles.chipsRow, flush && styles.chipsFlush, onAdd && styles.chipsBeforeAdd]}
       accessibilityLabel="Your records"
     >
@@ -207,7 +228,7 @@ export function HomeChips({ flush = false, homesOnly = false, onAdd }: {
       {row}
       <Pressable
         onPress={onAdd}
-        style={styles.chipAdd}
+        style={[styles.round, styles.chipAdd]}
         accessibilityRole="button"
         accessibilityLabel="Add a house, boat, car or caravan"
       >
@@ -276,6 +297,7 @@ const styles = StyleSheet.create({
   link: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', alignSelf: 'flex-start' },
   linkText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.primary },
   solid: {
+    flexDirection: 'row', gap: 8, backgroundColor: Colors.primary,
     minHeight: 50, paddingHorizontal: 21, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
   },
   full: { alignSelf: 'stretch' },
@@ -283,6 +305,7 @@ const styles = StyleSheet.create({
   solidText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.white },
   solidTextOff: { color: Colors.textMuted },
   outline: {
+    flexDirection: 'row', gap: 8,
     minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 15, borderRadius: 12, borderWidth: 1, borderColor: '#6B7478',
     alignItems: 'center', justifyContent: 'center',
   },
@@ -295,12 +318,14 @@ const styles = StyleSheet.create({
   chips: { flexGrow: 0, flexShrink: 1 },
   chipsAndAdd: { flexDirection: 'row', alignItems: 'flex-start', paddingRight: 16 },
   chipsBeforeAdd: { paddingRight: 0 },
-  chipAdd: {
-    marginLeft: 8,
+  chipAdd: { marginLeft: 8 },
+  round: {
     width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, borderRadius: MIN_TOUCH_TARGET / 2,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border,
   },
   chipsRow: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
+  // `flush` is inside a page's own gutter: out to the edges, so the row scrolls under them, and in again.
+  chipsOut: { marginHorizontal: -GUTTER, marginTop: 14 },
   chipsFlush: { paddingHorizontal: GUTTER },
   chip: {
     minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 16, borderRadius: MIN_TOUCH_TARGET / 2,

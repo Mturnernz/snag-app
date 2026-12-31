@@ -100,5 +100,5 @@ const styles = StyleSheet.create({
   scroll: { marginTop: Spacing.lg },
   // The 4 at each side is room for a focused box's ring, which a scroller clips.
   content: { gap: Spacing.xl, paddingBottom: Spacing.lg, paddingHorizontal: Spacing.xs },
-  footer: { paddingTop: Spacing.sm, gap: Spacing.sm },
+  footer: { paddingTop: Spacing.sm, gap: Spacing.sm, paddingHorizontal: ROW_INSET === 0 ? Spacing.xs : 0 },
 });

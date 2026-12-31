@@ -20,6 +20,8 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   getSnag: (...a: unknown[]) => mock_getSnag(...a),
   updateSnag: (...a: unknown[]) => mock_updateSnag(...a),
   setSnagStatus: (...a: unknown[]) => mock_setSnagStatus(...a),
+  addComment: jest.fn(),
+  createDocument: jest.fn(),
   getComments: jest.fn().mockResolvedValue([]),
   getFileUrls: jest.fn().mockResolvedValue({}),
   getThings: jest.fn().mockResolvedValue([]),
@@ -51,7 +53,7 @@ afterEach(cleanup);
 it('says how often and when, and offers no shopping list', async () => {
   const r = await open({ dueAt: '2026-11-08T00:00:00+13:00' });
   r.getByText('Every 6 months');
-  r.getByText('8 Nov 2026');
+  expect(r.getAllByText('8 Nov 2026')).not.toHaveLength(0);
   expect(r.queryByText('Items and shopping')).toBeNull();
 });
 
@@ -59,8 +61,18 @@ it('marks it done, and says when it comes round again', async () => {
   const r = await open();
   mock_setSnagStatus.mockResolvedValue(upkeep({ dueAt: '2027-06-01T00:00:00+12:00' }));
   await act(() => by(r, 'Mark done').props.onPress());
+  expect(mock_setSnagStatus).not.toHaveBeenCalled();
+  mock_updateSnag.mockResolvedValue(upkeep({ dueAt: '2027-06-01T00:00:00+12:00' }));
+  await act(() => by(r, 'Save').props.onPress());
   expect(mock_setSnagStatus).toHaveBeenCalledWith('u1', 'done');
-  expect(mock_toast).toHaveBeenCalledWith('Done. Next due 01/06/2027');
+  expect(mock_toast).toHaveBeenCalledWith('Marked done. Next due 1 June 2027');
+});
+
+it('offers to set a date while there is none', async () => {
+  const r = await open({ dueAt: null });
+  expect(r.getAllByText('No date yet')).not.toHaveLength(0);
+  expect(by(r, 'Mark done')).toBeUndefined();
+  expect(by(r, 'Set date')).toBeTruthy();
 });
 
 it('changes how often without starting the job, leaving its date alone', async () => {

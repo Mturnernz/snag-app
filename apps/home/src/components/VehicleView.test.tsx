@@ -85,7 +85,7 @@ it('opens on the home, and shows the boat with its number, dates, parts and no r
   expect(mock_setActive).toHaveBeenCalledWith('p');
   r.getByText('2015 Haines V17, 5.2 m');
   r.getByText('NZ-ABC123');
-  r.getByText('1 Mar 2099');
+  expect(r.getAllByText('1 Mar 2099')).not.toHaveLength(0);
   expect(by(r, 'Engine service, no date')).toBeTruthy();
   expect(by(r, 'Outboard')).toBeTruthy();
   expect(by(r, 'Add a room')).toBeUndefined();
@@ -204,7 +204,7 @@ it('sets a date, and offers to mark one done once it is due', async () => {
 
   const label = r.root.findAll((n) => /^Trailer warrant, due /.test(n.props?.accessibilityLabel ?? '') && n.props.onPress)[0];
   await act(() => label.props.onPress());
-  r.getByText('Mark as renewed');
+  r.getByText('Mark done');
   mock.setSnagStatus.mockResolvedValue({ ...late, dueAt: inDays(362) });
   mock.updateSnag.mockResolvedValue({ ...late, status: 'open' });
   await type(r, 'Next due', '1/12/2099');
@@ -224,8 +224,8 @@ it('never offers to tick twice when the note is what failed', async () => {
   mock.updateSnag.mockResolvedValue(late);
   mock.createDocument.mockRejectedValue(new Error('offline'));
   await press(r, 'Save');
-  expect(mock_alert).toHaveBeenCalledWith('Partly saved', expect.stringContaining('The date is saved'));
-  expect(r.queryByText('Mark as renewed')).toBeNull();
+  expect(mock_alert).toHaveBeenCalledWith('Partly saved', expect.stringContaining('It is marked done'));
+  expect(r.queryByText('Mark done')).toBeNull();
 });
 
 it('adds a part to the boat, not to the home', async () => {

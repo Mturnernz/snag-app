@@ -28,7 +28,7 @@ import { useAddThing } from '../hooks/useAddThing';
 import { usePlace } from '../hooks/usePlace';
 import { finishesOf } from '../lib/finishes';
 import {
-  countRoom, factsOf, itemsOf, papersInRoom, papersNotUnder, roomPhotoOf, roomPicture, roomTone, subjectsOf,
+  countRoom, factsOf, itemsOf, papersInRoom, papersNotUnder, roomPhotoOf, roomPicture, subjectsOf,
   type Picture,
 } from '../lib/record';
 import { removeRoomPhoto, setRoomPhoto } from '../lib/thingPhotos';
@@ -81,7 +81,6 @@ function Room({ room }: { room: string }) {
   const picture = roomPicture(room, things ?? []);
   const own = roomPhotoOf(things ?? [], room);
   const link = urls[picture.path ?? ''];
-  const { action } = roomTone(room);
 
   async function photo(source: PhotoSource) {
     setOpen(null);
@@ -146,7 +145,6 @@ function Room({ room }: { room: string }) {
           <Foot hint="Items, documents or photos">
             <SolidButton
               label="Add"
-              colour={action}
               onPress={() => setOpen('add')}
               accessibilityLabel={`Add to ${room}`}
             />
@@ -157,7 +155,7 @@ function Room({ room }: { room: string }) {
           failed ? <Failed onPress={reload} /> : <ActivityIndicator color={Colors.primary} style={styles.waiting} />
         ) : (
           <>
-            {own ? null : <LinkButton label="Add a photo of this room" colour={action} onPress={() => setOpen('photo')} />}
+            {own ? null : <LinkButton label="Add a photo of this room" onPress={() => setOpen('photo')} />}
             <RoomRecords items={items} all={all} documents={documents} urls={urls} />
             {rest.length > 0 ? <Section title="Documents">{rest.map(paperRow)}</Section> : null}
           </>

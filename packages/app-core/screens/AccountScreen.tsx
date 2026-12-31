@@ -21,7 +21,7 @@ import ChangePasswordSheet from '../components/ChangePasswordSheet';
 import { activeSchemeId, chooseScheme } from '../lib/colourScheme';
 import type { SchemeId } from '../constants/schemes';
 import { useDockClearance } from '../navigation/Dock';
-import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET } from '../constants/theme';
+import { Colors, Radius, Spacing, Typography, MIN_TOUCH_TARGET, ROW_INSET } from '../constants/theme';
 import { useHousehold } from '../hooks/useHousehold';
 import { useToast } from '../hooks/useToast';
 import {
@@ -208,7 +208,7 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd, pushed = 
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.header}>
-        <Avatar name={profile.displayName} size={64} ring />
+        {PLAIN ? null : <Avatar name={profile.displayName} size={64} ring />}
         <Text style={styles.name}>{profile.displayName}</Text>
         {/* The name was said twice: this heading, and a box under it always
             open on the same word. The pencil opens the box (November 2026). */}
@@ -219,12 +219,12 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd, pushed = 
           accessibilityLabel="Change your name"
           accessibilityState={{ expanded: nameOpen }}
         >
-          <Icon name="create-outline" size="sm" color={Colors.textMuted} />
+          <Icon name="create-outline" size={PLAIN ? 24 : 'sm'} color={PLAIN ? Colors.textPrimary : Colors.textMuted} />
         </Pressable>
       </View>
 
       {nameOpen ? (
-      <Card elevation="md" style={styles.section}>
+      <Card elevation={PLAIN ? undefined : 'md'} style={styles.section}>
         <Text style={styles.sectionTitle}>Your name</Text>
         <TextInput
           autoFocus
@@ -316,7 +316,7 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd, pushed = 
           account's: added there, a boat read as part of the house. One with
           nobody else on it says so and where to change that. */}
       <View style={styles.account}>
-        <SectionTitle title="On your account" />
+        <SectionTitle title={PLAIN ? 'Homes and vehicles' : 'On your account'} />
         <Group>
           {invitations.map((one) => (
             <Row
@@ -335,7 +335,7 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd, pushed = 
                 key={one.id}
                 leading={<Icon name={placeIcon(place?.kind)} size="md" color={Colors.primary} />}
                 title={place?.name ?? one.name}
-                subtitle={people === 1 ? 'Just you · invite someone' : people > 1 ? `${people} people` : null}
+                subtitle={people === 1 ? (PLAIN ? 'Just you, invite someone' : 'Just you · invite someone') : people > 1 ? `${people} people` : null}
                 onPress={() => navigation.navigate('Household', { householdId: one.id })}
               />
             );
@@ -345,6 +345,7 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd, pushed = 
       </View>
       <AddPlaceSheet visible={addOpen} onClose={() => setAddOpen(false)} onAdded={setUpNewHome} />
 
+      {PLAIN ? <View style={styles.rule}><SectionTitle title="Help and security" /></View> : null}
       {/* The tour from setup, for anybody who skipped it or wants it again.
           No *Try it* here: every one of its doors is a tab away already. */}
       <Pressable
@@ -352,7 +353,7 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd, pushed = 
         accessibilityRole="button"
         accessibilityLabel={`How ${appConfig().name} works`}
       >
-        <Card elevation="md" style={styles.linkRow}>
+        <Card elevation={PLAIN ? undefined : 'md'} style={styles.linkRow}>
           <Icon name="help-circle-outline" size="md" color={Colors.primary} />
           <View style={styles.linkBody}>
             <Text style={styles.linkTitle}>How {appConfig().name} works</Text>
@@ -382,7 +383,7 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd, pushed = 
         accessibilityRole="button"
         accessibilityLabel={`Colour scheme: ${SCHEMES[scheme].label}`}
       >
-        <Card elevation="md" style={styles.linkRow}>
+        <Card elevation={PLAIN ? undefined : 'md'} style={styles.linkRow}>
           <View style={[styles.swatch, { backgroundColor: SCHEMES[scheme].primary }]} />
           <View style={styles.linkBody}>
             <Text style={styles.linkTitle}>Colour</Text>
@@ -403,7 +404,7 @@ export default function AccountScreen({ loadEnds: readEnds, onOpenEnd, pushed = 
         accessibilityRole="button"
         accessibilityLabel="Change password"
       >
-        <Card elevation="md" style={styles.linkRow}>
+        <Card elevation={PLAIN ? undefined : 'md'} style={styles.linkRow}>
           <Icon name="key-outline" size="md" color={Colors.primary} />
           <View style={styles.linkBody}>
             <Text style={styles.linkTitle}>Change password</Text>
@@ -521,17 +522,29 @@ export function describeAccountDeletion(deletes: AccountDeletion[] | null): stri
     `every job, item, project and photo. That is your account in every Snag app, not only this one. Everything you share stays. ${end}`;
 }
 
+/**
+ * An app with a look of its own (Snag Home) has a white page and no cards, so
+ * this page is a name, headings and lines there. Null of this moves in the others.
+ */
+const PLAIN = ROW_INSET === 0;
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.lg, gap: Spacing.lg, paddingBottom: Spacing.xxxl },
-  header: { alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
+  content: { padding: PLAIN ? 20 : Spacing.lg, gap: PLAIN ? 6 : Spacing.lg, paddingBottom: Spacing.xxxl },
+  header: PLAIN
+    ? { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', paddingRight: 56 }
+    : { alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
   name: {
-    fontSize: Typography.xl,
+    fontSize: PLAIN ? 30 : Typography.xl,
     fontWeight: Typography.bold,
     color: Colors.textPrimary,
+    ...(PLAIN ? { lineHeight: 35, letterSpacing: -0.6 } : null),
   },
-  section: { gap: Spacing.sm },
-  account: { gap: Spacing.sm },
+  rule: { borderTopWidth: 1, borderTopColor: Colors.hairline, marginTop: 14, paddingTop: 20 },
+  section: { gap: Spacing.sm, ...(PLAIN ? { padding: 0 } : null) },
+  account: PLAIN
+    ? { gap: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.hairline, marginTop: 14, paddingTop: 20 }
+    : { gap: Spacing.sm },
   sectionTitle: {
     fontSize: Typography.sm,
     fontWeight: Typography.semibold,
@@ -548,19 +561,19 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     minHeight: MIN_TOUCH_TARGET,
   },
-  linkRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, ...(PLAIN ? { padding: 0, minHeight: 64 } : null) },
   linkBody: { flex: 1 },
   linkTitle: {
-    fontSize: Typography.base,
+    fontSize: PLAIN ? 16 : Typography.base,
     fontWeight: Typography.semibold,
     color: Colors.textPrimary,
   },
-  linkHint: { fontSize: Typography.sm, color: Colors.textMuted },
+  linkHint: { fontSize: PLAIN ? 14 : Typography.sm, color: Colors.textMuted },
   // The app's one chip: a sunken well when off, solid fern when on, no border
   // either way. Never `primaryLight` — that is the tint behind fern *text*, and
   // using it for one rail and solid fern for another made two controls doing
   // the same job look like two different controls.
-  signOut: { marginTop: Spacing.md },
+  signOut: { marginTop: PLAIN ? 20 : Spacing.md },
   nameEdit: {
     position: 'absolute',
     right: 0,

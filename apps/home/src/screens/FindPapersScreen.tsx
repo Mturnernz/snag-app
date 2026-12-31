@@ -10,16 +10,17 @@ import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { copyToClipboard } from '@snag/app-core/lib/clipboard';
 import { openUrl } from '@snag/app-core/lib/openUrl';
-import { getDocumentInboxAddress } from '@snag/app-core/lib/supabase';
+import { getDocumentInboxAddress, rotateDocumentInbox } from '@snag/app-core/lib/supabase';
 
 import EmailAddressBox from '../components/EmailAddressBox';
-import { GUTTER, iconPicture, LinkButton, RecordRow, SolidButton } from '../components/RecordParts';
+import { GUTTER, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
 import { usePapersToCheck } from '../hooks/usePapersToCheck';
 import { gmailSearch, onPhone, PAPER_SEARCHES, type PaperSearch } from '../lib/findPapers';
 import type { RootStackParamList } from '../types';
 
 /**
- * Bringing in the papers already in somebody's email.
+ * Papers from somebody's email: the home's own address for new ones, and
+ * searches for the ones already there.
  *
  * Snag never sees the inbox: these are searches, run in the person's own email,
  * and only what they send comes here. A computer forwards many at once; a phone
@@ -36,15 +37,26 @@ export default function FindPapersScreen() {
   const opened = search !== null;
 
   useEffect(() => {
-    if (!opened || !place) return undefined;
+    if (!place) return undefined;
     let current = true;
+    setAddress(null);
     setProblem(null);
     getDocumentInboxAddress(place).then(
       (found) => { if (current) setAddress(found); },
-      () => { if (current) setProblem("Couldn't get the address. Close this and try again."); },
+      () => { if (current) setProblem("Couldn't get the address. Go back and try again."); },
     );
     return () => { current = false; };
-  }, [opened, place]);
+  }, [place]);
+
+  async function change() {
+    if (!place) return;
+    try {
+      setAddress(await rotateDocumentInbox(place));
+      showToast('Address changed. The old one no longer works.');
+    } catch {
+      setProblem("Couldn't change the address. Try again.");
+    }
+  }
 
   const copy = async (text: string) => showToast((await copyToClipboard(text)) ? 'Copied' : "Couldn't copy that");
   const arrived = waiting + papers.reading.length;
@@ -54,9 +66,8 @@ export default function FindPapersScreen() {
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Find my house papers" onBack={() => navigation.goBack()} />
+      <ScreenHeader title="Papers from your email" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.hint}>{"Snag can't see your email. You search it, and send only what you choose."}</Text>
         {arrived > 0 ? (
           <RecordRow
             picture={iconPicture('mail')}
@@ -65,15 +76,28 @@ export default function FindPapersScreen() {
             onPress={() => navigation.navigate('CheckPapers')}
           />
         ) : null}
-        {PAPER_SEARCHES.map((one) => (
-          <RecordRow
-            key={one.id}
-            picture={iconPicture(one.icon)}
-            title={one.title}
-            detail={one.detail}
-            onPress={() => setSearch(one)}
-          />
-        ))}
+        <Section title="Forward new ones" first>
+          <View style={styles.block}>
+            {problem ? <Text style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
+            {address ? <EmailAddressBox address={address} /> : problem ? null : <ActivityIndicator color={Colors.primary} />}
+            <Text style={styles.hint}>
+              Forward a receipt, manual or warranty to it, from the address you sign in with. It arrives under To sort.
+            </Text>
+          </View>
+          {address ? <LinkButton label="Change the address" onPress={change} /> : null}
+        </Section>
+        <Section title="Find old ones">
+          <Text style={styles.hint}>{"Snag can't see your email. You search it, and send only what you choose."}</Text>
+          {PAPER_SEARCHES.map((one) => (
+            <RecordRow
+              key={one.id}
+              picture={iconPicture(one.icon)}
+              title={one.title}
+              detail={one.detail}
+              onPress={() => setSearch(one)}
+            />
+          ))}
+        </Section>
       </ScrollView>
 
       <Sheet visible={opened} title={search?.title ?? ''} onClose={() => setSearch(null)}>
@@ -120,5 +144,6 @@ const styles = StyleSheet.create({
     width: 28, height: 28, borderRadius: 14, backgroundColor: Colors.well, alignItems: 'center', justifyContent: 'center',
   },
   numberText: { fontSize: 15, fontWeight: Typography.bold, color: Colors.textPrimary },
+  block: { gap: 12 },
   search: { gap: 12, borderRadius: 18, padding: 16, backgroundColor: Colors.well },
 });

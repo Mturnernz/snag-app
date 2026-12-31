@@ -27,7 +27,7 @@ export async function fileServiceJob(thing: Thing): Promise<string | null> {
     await createSnag({
       propertyId: thing.propertyId,
       room: thing.room,
-      description: `Service the ${thingHeadline(thing).toLowerCase()}${servicedBy ? ` · ${servicedBy}` : ''}`,
+      description: `Service the ${thingHeadline(thing).toLowerCase()}${servicedBy ? `, ${servicedBy}` : ''}`,
       thingId: thing.id,
       dueAt: due.toISOString(),
       repeatDays: thing.serviceDays,

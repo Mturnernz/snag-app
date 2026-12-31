@@ -17,7 +17,7 @@ import { Foot, iconPicture, LinkButton, RecordRow, SolidButton } from '../compon
 import { usePlace } from '../hooks/usePlace';
 import { useVehicles } from '../hooks/useVehicles';
 import { attachPapers } from '../lib/attachPapers';
-import { itemLine, itemPicture, itemsOf, roleOf } from '../lib/record';
+import { itemLineAway, itemPicture, itemsOf, roleOf } from '../lib/record';
 import { HOUSE, papersFor, recordTable, vehicleParts, vehicleTable, type VehiclePart } from '../lib/shareRecords';
 import { vehicleDocuments } from '../lib/vehicles';
 import type { RootStackParamList, Snag } from '../types';
@@ -197,7 +197,7 @@ export default function ShareRecordsScreen() {
                     picture={itemPicture(thing)}
                     url={urls[thing.photoPaths[0] ?? '']}
                     title={thingHeadline(thing)}
-                    detail={itemLine(thing)}
+                    detail={itemLineAway(thing)}
                     selected={picked.has(thing.id)}
                     onPress={() => toggle(thing.id)}
                   />

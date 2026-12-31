@@ -1,7 +1,7 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import TestRenderer from 'react-test-renderer';
-import { render } from '@snag/app-core/test/render';
+import { cleanup, render, type RenderResult } from '@snag/app-core/test/render';
 import HouseScreen from './HouseScreen';
 import { FirstCaptureProvider } from '@snag/app-core/hooks/useFirstCapture';
 import { COMMON_ROOMS } from '../types';
@@ -265,12 +265,23 @@ describe('the rooms', () => {
     quiet.mockRestore();
   });
 
-  it('holds the rooms and nothing after them: the rest is on Documents', async () => {
+  it('has the house itself under them, and the account at the top', async () => {
     mock_getThings.mockResolvedValue([thing({ room: 'Deck', kind: 'tile' })]);
     const r = await open();
-    for (const label of ['Whole house', 'Finishes', 'Service dates', 'Share records', 'Account']) {
-      expect(pressable(r, label)).toBeUndefined();
+    for (const [label, to] of [['Whole house', ['HouseRoom', { room: null }]], ['Finishes', ['Finishes']],
+      ['Service dates', ['Upkeep']], ['Account', ['Profile']]] as const) {
+      await press(r, label);
+      expect(mock_navigate).toHaveBeenLastCalledWith(...to);
     }
+    const all = texts(r);
+    expect(all.indexOf('Add a room')).toBeLessThan(all.indexOf('The house'));
+  });
+
+  it('offers Finishes only once there is one', async () => {
+    mock_getThings.mockResolvedValue([thing({ room: 'Deck' })]);
+    const r = await open();
+    expect(pressable(r, 'Finishes')).toBeUndefined();
+    expect(pressable(r, 'Service dates')).toBeDefined();
   });
 
   it('has a plus on the top row, with one home as with several, and nowhere else', async () => {
@@ -309,11 +320,28 @@ describe('the line about something due', () => {
       upkeep({ id: 'b', description: 'Service the car', dueAt: inDays(2) }), upkeep({ id: 'a', dueAt: inDays(-3) }),
     ]);
     const r = await open();
-    await press(r, '2 things are due');
+    await press(r, '2 things are due, 1 overdue');
     const all = texts(r);
     expect(all.indexOf('Clear the gutters')).toBeLessThan(all.indexOf('Service the car'));
     await press(r, 'Service the car');
     expect(mock_navigate).toHaveBeenCalledWith('UpkeepDetail', { snagId: 'b' });
+  });
+
+  it('says whose they are once there is more than one home, and is red only when one is overdue', async () => {
+    const { Colors } = require('@snag/app-core/constants/theme');
+    const dot = (r: RenderResult) => r.root.findAll((n) => typeof n.type === 'string'
+      && require('react-native').StyleSheet.flatten(n.props.style)?.width === 9)
+      .map((n) => require('react-native').StyleSheet.flatten(n.props.style).backgroundColor);
+    arrange(['Laundry'], [HOME, BACH]);
+    mock_getSnags.mockResolvedValue([upkeep({ id: 'a', propertyId: HOME.id, dueAt: inDays(2) }), upkeep({ id: 'b', propertyId: HOME.id, dueAt: inDays(3) })]);
+    const soon = await open();
+    expect(texts(soon)).toContain('2 due at Home');
+    expect(dot(soon)).toEqual([Colors.due.soonFg]);
+    cleanup();
+    mock_getSnags.mockResolvedValue([upkeep({ id: 'a', propertyId: BACH.id, dueAt: inDays(-3) })]);
+    const late = await open();
+    expect(texts(late)).toContain('Clear the gutters at Bach, 3 days overdue');
+    expect(dot(late)).toEqual([Colors.danger]);
   });
 
   it('never takes the page down', async () => {
@@ -562,11 +590,11 @@ describe('the list in place of the cards', () => {
 
   it('names each room, then its appliances, its finishes and its fittings, each apart', async () => {
     const r = await open();
-    expect(texts(r)).not.toContain('Finishes');
+    expect(texts(r)).not.toContain('Fittings');
     await press(r, 'Show as a list');
     await turned();
     const at = after(texts(r), 'Laundry', 'Appliances', 'Washing machine', 'Finishes', 'Floor tile', 'Fittings', 'Mixer',
-      'Consumables', 'Washing powder', 'Deck', 'Barbecue');
+      'Other items', 'Washing powder', 'Deck', 'Barbecue');
     expect(at).not.toContain(-1);
     // The cards have gone, and the way back is where the way here was.
     expect(texts(r)).not.toContain('4 items');
@@ -592,7 +620,7 @@ describe('the list in place of the cards', () => {
     await turned();
     const again = await open();
     expect(pressable(again, 'Show as cards')).toBeDefined();
-    expect(texts(again)).toContain('Finishes');
+    expect(texts(again)).toContain('Fittings');
   });
 
   it('is not offered over a search, or with no room to list', async () => {

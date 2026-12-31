@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import {
-  describeDue, houseRooms, roomAlreadyHere, roomsToOffer, searchDocuments, searchThings, snagHeadline, swatchColour, type HouseRoom,
+  houseRooms, roomAlreadyHere, roomsToOffer, searchDocuments, searchThings, snagHeadline, swatchColour, wholePlace, type HouseRoom,
 } from '@snag/supabase-queries';
 import AddPlaceSheet from '@snag/app-core/components/AddPlaceSheet';
 import AddRoomSheet from '@snag/app-core/components/AddRoomSheet';
@@ -36,7 +36,7 @@ import RoomList from '../components/RoomList';
 import ViewSwitch from '../components/ViewSwitch';
 import { NO_OUTLINE } from '../components/noOutline';
 import {
-  AddPill, GUTTER, HomeChips, iconPicture, RecordRow, Section,
+  AddPill, DueText, GUTTER, HomeChips, iconPicture, RecordRow, RoundButton, Section,
 } from '../components/RecordParts';
 import { useAddThing } from '../hooks/useAddThing';
 import { useRecordsView } from '../hooks/useRecordsView';
@@ -49,7 +49,8 @@ import {
 } from '../lib/record';
 import { arrangeRooms, readRoomOrder, readRoomOrderHere, saveRoomOrder } from '../lib/roomOrder';
 import type { RecordsView } from '../lib/recordsView';
-import { dueNow } from '../lib/upkeep';
+import { isFinish } from '../lib/finishes';
+import { dueNow, dueWords, overdue } from '../lib/upkeep';
 import { hasOwnPlace, isVehicle, vehicleJobTitle, vehicleLine, VEHICLES, VEHICLE_TYPES, type VehicleType } from '../lib/vehicles';
 import type { HouseDocument, RootStackParamList, Snag, Thing } from '../types';
 
@@ -61,9 +62,10 @@ interface Found { id: string; name: string; things: Thing[]; documents: HouseDoc
  * The first page: search, what is due, and a picture of every room that holds something.
  *
  * Everything recorded is one tap into a room or one word into the search, and
- * nothing here counts how much is left to do. What is about the house as a whole,
- * and the account, are rows on Documents. One line appears when a service
- * date is within a week or past; nothing is sent to anybody's phone.
+ * nothing here counts how much is left to do. What is about the house as a whole
+ * is under the rooms, and the account is the person at the top (the owner's
+ * decision; both were rows on Documents). One line appears when a service date
+ * is within a week or past; nothing is sent to anybody's phone.
  *
  * The round button at the side changes the cards for a list of what is in each
  * room (`useRecordsView`), and is remembered on this device.
@@ -316,6 +318,7 @@ export default function HouseScreen() {
           ) : null}
           <AddPill onPress={() => setOpen('add')} accessibilityLabel="Add" />
         </View>
+        <RoundButton icon="person" onPress={() => navigation.navigate('Profile')} accessibilityLabel="Account" />
       </View>
 
       <View ref={views.frame} collapsable={false} style={styles.frame}>
@@ -505,6 +508,32 @@ export default function HouseScreen() {
                   </View>
                 ) : null}
               </View>}
+              {vehicle ? null : (
+                <View style={styles.house}>
+                  <Section title={activeProperty && (activeProperty.kind ?? 'home') !== 'home' ? `The ${activeProperty.kind}` : 'The house'}>
+                    <RecordRow
+                      picture={iconPicture('house')}
+                      title={wholePlace(activeProperty?.kind)}
+                      detail="Insurance, council papers and facts"
+                      onPress={() => navigation.navigate('HouseRoom', { room: null })}
+                    />
+                    {items.some(isFinish) ? (
+                      <RecordRow
+                        picture={iconPicture('paint')}
+                        title="Finishes"
+                        detail="Paint, tiles and flooring"
+                        onPress={() => navigation.navigate('Finishes')}
+                      />
+                    ) : null}
+                    <RecordRow
+                      picture={iconPicture('calendar')}
+                      title="Service dates"
+                      detail="What is due next, and how often"
+                      onPress={() => navigation.navigate('Upkeep')}
+                    />
+                  </Section>
+                </View>
+              )}
             </>
           )}
         </ScrollView>
@@ -610,7 +639,7 @@ export default function HouseScreen() {
             <RecordRow
               key={job.id}
               title={dueTitle(job)}
-              detail={[describeDue(job), placeOf(job)].filter(Boolean).join(', ')}
+              detail={<><DueText job={job}>{dueWords(job)}</DueText>{placeOf(job) ? `, ${placeOf(job)}` : ''}</>}
               onPress={() => openDue(job)}
             />
           ))}
@@ -662,16 +691,29 @@ export default function HouseScreen() {
     </View>
   );
 
+  /**
+   * What is due, and whose it is: this page shows every home's and vehicle's
+   * dates, so without the name a gutter read as the car's. How late is said in
+   * words as well as by the dot.
+   */
+  function dueLine(): string {
+    const where = [...new Set(due.map((job) => placeOf(job)))];
+    const late = due.filter((job) => overdue(job)).length;
+    if (due.length === 1) {
+      return `${dueTitle(due[0])}${where[0] ? ` at ${where[0]}` : ''}, ${dueWords(due[0])!.replace(/^D/, 'd')}`;
+    }
+    const all = where.length === 1 && where[0] ? `${due.length} due at ${where[0]}` : `${due.length} things are due`;
+    return late > 0 ? `${all}, ${late} overdue` : all;
+  }
+
   /** What is waiting, above the rooms in either view. */
   function notices() {
     return (
       <>
         {due.length > 0 ? (
           <Quiet
-            late
-            words={due.length === 1
-              ? `${dueTitle(due[0])}, ${(describeDue(due[0]) ?? '').replace(/^D/, 'd')}`
-              : `${due.length} things are due`}
+            dot={due.some((job) => overdue(job)) ? Colors.danger : Colors.due.soonFg}
+            words={dueLine()}
             onPress={() => (due.length === 1 ? openDue(due[0]) : setOpen('due'))}
           />
         ) : null}
@@ -724,10 +766,10 @@ function AddRoomTile({ onPress }: { onPress: () => void }) {
 }
 
 /** One line about something waiting. It is the only thing on this page that asks for anything. */
-function Quiet({ words, onPress, late = false }: { words: string; onPress: () => void; late?: boolean }) {
+function Quiet({ words, onPress, dot }: { words: string; onPress: () => void; dot?: string }) {
   return (
     <Pressable onPress={onPress} style={styles.quiet} accessibilityRole="button" accessibilityLabel={words}>
-      {late ? <View style={styles.dot} /> : null}
+      {dot ? <View style={[styles.dot, { backgroundColor: dot }]} /> : null}
       <Text style={styles.quietText} numberOfLines={2}>{words}</Text>
       <Icon name="chevron-right" size={18} color={Colors.textPrimary} />
     </Pressable>
@@ -742,9 +784,9 @@ const styles = StyleSheet.create({
   frame: { flex: 1, minHeight: 0 },
   // The view coming in: laid out where it will be, so it can be measured, and not seen.
   coming: { position: 'absolute', top: 18, left: 16, right: 16, height: 0, overflow: 'hidden', opacity: 0 },
-  top: { paddingHorizontal: 16, paddingBottom: 10, backgroundColor: Colors.background, zIndex: 2 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: Colors.background, zIndex: 2 },
   search: {
-    height: 60, borderRadius: 30, borderWidth: 1, borderColor: Colors.hairline, backgroundColor: Colors.white,
+    flex: 1, minWidth: 0, height: 60, borderRadius: 30, borderWidth: 1, borderColor: Colors.hairline, backgroundColor: Colors.white,
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 18, paddingRight: 5,
     shadowColor: Colors.black, shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3,
   },
@@ -755,6 +797,7 @@ const styles = StyleSheet.create({
   },
   clear: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   waiting: { marginTop: 64 },
+  house: { paddingHorizontal: 16, marginTop: 8 },
   quiet: {
     flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MIN_TOUCH_TARGET, marginHorizontal: 16,
     borderBottomWidth: 1, borderBottomColor: Colors.hairline,

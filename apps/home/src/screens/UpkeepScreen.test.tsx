@@ -12,10 +12,15 @@ jest.mock('react-native-safe-area-context', () => ({
 const mock_getSnags = jest.fn();
 const mock_createSnag = jest.fn();
 const mock_setSnagStatus = jest.fn();
+const mock_updateSnag = jest.fn();
+const mock_addComment = jest.fn();
 jest.mock('@snag/app-core/lib/supabase', () => ({
   getSnags: (...a: unknown[]) => mock_getSnags(...a),
   createSnag: (...a: unknown[]) => mock_createSnag(...a),
   setSnagStatus: (...a: unknown[]) => mock_setSnagStatus(...a),
+  updateSnag: (...a: unknown[]) => mock_updateSnag(...a),
+  addComment: (...a: unknown[]) => mock_addComment(...a),
+  createDocument: jest.fn(),
   createLocation: jest.fn(),
 }));
 const mock_toast = jest.fn();
@@ -50,34 +55,58 @@ afterEach(cleanup);
 it('reads only what comes round, at the home being shown', async () => {
   const r = await open([upkeep({ dueAt: new Date(Date.now() - 3 * 86_400_000).toISOString() })]);
   expect(mock_getSnags).toHaveBeenCalledWith({ propertyId: 'p', kind: 'upkeep', status: ['open', 'doing'] });
-  r.getByText('Due now');
-  r.getByText('3 days overdue, Outside, every 6 months');
+  r.getByText('Overdue');
+  r.getByText('3 days overdue');
   await act(() => by(r, 'Clear the gutters').props.onPress());
   expect(mock_nav.navigate).toHaveBeenCalledWith('UpkeepDetail', { snagId: 'u1' });
 });
 
-it('opens the calendar of it', async () => {
-  const r = await open([]);
-  await act(() => by(r, 'See them by month').props.onPress());
-  expect(mock_nav.navigate).toHaveBeenCalledWith('Schedule');
+it('is red only once it is overdue', async () => {
+  const { Colors } = require('@snag/app-core/constants/theme');
+  const colour = (r: RenderResult, words: string) => require('react-native').StyleSheet.flatten(r.getByText(words).props.style).color;
+  const r = await open([
+    upkeep({ id: 'a', dueAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }),
+    upkeep({ id: 'b', dueAt: new Date(Date.now() + 2 * 86_400_000).toISOString() }),
+  ]);
+  expect(colour(r, '3 days overdue')).toBe(Colors.danger);
+  expect(colour(r, 'Due in 2 days')).toBe(Colors.due.soonFg);
+  r.getByText('Due this week');
 });
 
-it('ticks one off, and moves it to when it comes round again', async () => {
+it('asks what was done before it marks one done, and moves it to when it comes round again', async () => {
   const r = await open([upkeep({ dueAt: new Date().toISOString() })]);
-  mock_setSnagStatus.mockResolvedValue(upkeep({ dueAt: '2099-06-01T00:00:00.000Z' }));
   await act(() => by(r, 'Mark Clear the gutters done').props.onPress());
+  expect(mock_setSnagStatus).not.toHaveBeenCalled();
+  for (const box of ['When', 'Who did it (optional)', 'Cost (optional)', 'Next due']) expect(by(r, box)).toBeTruthy();
+  mock_setSnagStatus.mockResolvedValue(upkeep({ dueAt: '2099-06-01T00:00:00+12:00' }));
+  mock_updateSnag.mockResolvedValue(upkeep({ dueAt: '2099-06-01T00:00:00+12:00' }));
+  await act(() => by(r, 'Next due').props.onChangeText('1/6/2099'));
+  await act(() => by(r, 'Save').props.onPress());
   expect(mock_setSnagStatus).toHaveBeenCalledWith('u1', 'done');
-  expect(mock_toast).toHaveBeenCalledWith('Done. Next due 01/06/2099');
+  expect(mock_toast).toHaveBeenCalledWith('Marked done. Next due 1 June 2099');
   r.getByText('Coming up');
-  expect(r.queryByText('Due now')).toBeNull();
+  expect(r.queryByText('Due this week')).toBeNull();
 });
 
-it('leaves it where it was when the tick is refused', async () => {
+it('leaves it where it was, and says why, when it is refused', async () => {
   const r = await open([upkeep({ dueAt: new Date().toISOString() })]);
   mock_setSnagStatus.mockRejectedValue(new Error('offline'));
   await act(() => by(r, 'Mark Clear the gutters done').props.onPress());
-  expect(mock_alert).toHaveBeenCalledWith("Couldn't mark that done", 'offline');
-  r.getByText('Due now');
+  await act(() => by(r, 'Save').props.onPress());
+  r.getByText('offline');
+  r.getByText('Due this week');
+});
+
+it('asks an undated one for its date instead', async () => {
+  const r = await open([upkeep({ dueAt: null })]);
+  expect(by(r, 'Mark Clear the gutters done')).toBeUndefined();
+  await act(() => by(r, 'Set date for Clear the gutters').props.onPress());
+  mock_updateSnag.mockResolvedValue(upkeep({ dueAt: '2099-06-01T00:00:00+12:00', status: 'doing' }));
+  mock_setSnagStatus.mockResolvedValue(upkeep({ dueAt: '2099-06-01T00:00:00+12:00' }));
+  await act(() => by(r, 'Next due').props.onChangeText('1/6/2099'));
+  await act(() => by(r, 'Save').props.onPress());
+  expect(mock_updateSnag).toHaveBeenCalledWith('u1', { dueAt: expect.any(String) });
+  expect(mock_setSnagStatus).toHaveBeenCalledWith('u1', 'open');
 });
 
 it('says a read that failed, rather than that there is nothing', async () => {

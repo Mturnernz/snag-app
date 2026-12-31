@@ -15,10 +15,10 @@ import { useToast } from '@snag/app-core/hooks/useToast';
 import { addPhotos, type PhotoSource } from '@snag/app-core/lib/addPhotos';
 import { showAlert } from '@snag/app-core/lib/alert';
 import { copyToClipboard } from '@snag/app-core/lib/clipboard';
-import { createDocument, deleteStoredFiles, updateThing } from '@snag/app-core/lib/supabase';
+import { deleteStoredFiles, updateThing } from '@snag/app-core/lib/supabase';
 
-import { clearVehicleDate, deleteVehicle, finishJob, setVehicleDate } from '../lib/dates';
-import { dayWords, isWorkDone, itemLine, itemPicture, papersNotUnder } from '../lib/record';
+import { clearVehicleDate, deleteVehicle, keepWork, setVehicleDate } from '../lib/dates';
+import { isWorkDone, itemLine, itemPicture, papersNotUnder } from '../lib/record';
 import { dueNow } from '../lib/upkeep';
 import {
   datesOf, hasOwnPlace, partsOf, spent, typeOf, vehicleDocuments, vehicleFacts, vehicleHistory, vehicleLine, VEHICLES,
@@ -28,20 +28,16 @@ import type { HouseDocument, RootStackParamList, Snag, Thing } from '../types';
 import { DocumentRecordRow, ItemPapers } from './DocumentRow';
 import FactSheet from './FactSheet';
 import HistoryStrip from './HistoryStrip';
+import MarkDoneSheet from './MarkDoneSheet';
 import PictureView from './PictureView';
-import { GUTTER, iconPicture, LinkButton, PAPERS_UNDER_ROW, RecordRow, Section, SolidButton } from './RecordParts';
+import { DueText, GUTTER, iconPicture, LinkButton, PAPERS_UNDER_ROW, RecordRow, Section, SolidButton } from './RecordParts';
 import { PartSheet, VehicleDateSheet, VehicleForm } from './VehicleSheets';
-import WorkDoneSheet, { type WorkDone } from './WorkDoneSheet';
+import WorkDoneSheet from './WorkDoneSheet';
 
 /** What the page's *Add* can open here; the document sheet is the page's own. */
 export type VehicleSheet = 'work' | 'part' | 'photo' | 'edit' | 'menu' | 'remove' | 'view' | null;
 
 const reason = (err: unknown) => (err instanceof Error ? err.message : 'Please try again.');
-
-/** What ticking a date off is called: a service is done, anything else is renewed. */
-const finishWords = (date: VehicleDate | null) => (date && /servic/i.test(date.name)
-  ? { title: 'Mark as serviced', what: 'Serviced', next: 'Next service' }
-  : { title: 'Mark as renewed', what: `${date?.name ?? 'It'} renewed`, next: date?.name === 'Insurance' ? 'Renews' : 'Next due' });
 
 /**
  * A boat, car or caravan, all on one page: its number, its dates, what has been
@@ -93,7 +89,6 @@ export default function VehicleView({
   const picture = itemPicture(vehicle);
   const link = urls[picture.path ?? ''];
   const kind = VEHICLES[typeOf(vehicle)];
-  const words = finishWords(date);
   const line = vehicleLine(vehicle);
 
   const saved = async (said = 'Saved') => {
@@ -107,30 +102,6 @@ export default function VehicleView({
   function openDate(one: VehicleDate) {
     setFinishing(!!one.job && dueNow(one.job));
     setDate(one);
-  }
-
-  /** Work done, or a date ticked off with the work it was for. */
-  async function saveWork(done: WorkDone) {
-    let trouble: string | null = null;
-    const job = date?.job ?? null;
-    if (job) {
-      const { unset } = await finishJob(job, done.next);
-      if (unset) trouble = `It is marked as done. Its next date is not saved: press ${date!.name} to set it.`;
-    }
-    const note = {
-      propertyId: vehicle.propertyId, kind: 'note' as const, name: done.what, fromName: done.by, dated: done.when,
-      amount: done.amount, endsOn: null, notes: done.what, photoPaths: [], documentPaths: [], wholeHouse: false,
-      thingIds: [vehicle.id],
-    };
-    try {
-      await createDocument(note);
-    } catch (err) {
-      // With nothing ticked off yet, the sheet keeps what was typed.
-      if (!job) throw err;
-      trouble ??= 'The date is saved, but not the work done. Add it with Add work done.';
-    }
-    if (trouble) showAlert('Partly saved', trouble);
-    await saved(done.next ? `Saved. Next due ${dayWords(`${done.next}T12:00:00`)}` : 'Saved');
   }
 
   /** A new photo takes the old one's place, and its file goes with it. */
@@ -220,8 +191,8 @@ export default function VehicleView({
               accessibilityLabel={`${one.name}, ${due ? `${late ? 'due ' : ''}${due}` : 'no date'}`}
             >
               <Text style={styles.pairLabel}>{one.name}</Text>
-              <Text style={[styles.pairValue, !due && styles.pairAdd, late && styles.pairLate]}>
-                {due ? `${late ? 'Due ' : ''}${due}` : 'Add date'}
+              <Text style={[styles.pairValue, !due && styles.pairAdd]}>
+                {due ? <DueText job={one.job!}>{`${late ? 'Due ' : ''}${due}`}</DueText> : 'Add date'}
               </Text>
             </Pressable>
           );
@@ -351,7 +322,6 @@ export default function VehicleView({
       <VehicleDateSheet
         date={finishing ? null : date}
         vehicle={vehicle}
-        finishLabel={words.title}
         onFinish={() => setFinishing(true)}
         onClose={() => setDate(null)}
         onSave={async (day, days) => {
@@ -363,17 +333,27 @@ export default function VehicleView({
           await saved('Removed');
         }}
       />
-      <WorkDoneSheet
-        visible={open === 'work' || (finishing && date !== null)}
-        service={finishing && date ? date.job : null}
-        by={null}
-        words={words}
+      <MarkDoneSheet
+        job={finishing && date ? date.job : null}
+        title={date?.name}
+        vehicle
+        about={[vehicle.id]}
         onChangeDate={() => setFinishing(false)}
-        onClose={() => {
-          setOpen(null);
+        onClose={() => setDate(null)}
+        onDone={() => {
           setDate(null);
+          void onChanged();
         }}
-        onSave={saveWork}
+      />
+      <WorkDoneSheet
+        visible={open === 'work'}
+        job={null}
+        by={null}
+        onClose={() => setOpen(null)}
+        onSave={async (done) => {
+          await keepWork(vehicle.propertyId, [vehicle.id], done);
+          await saved();
+        }}
       />
       <ConfirmDialog
         visible={open === 'remove'}
@@ -415,5 +395,4 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
   },
   pairAdd: { color: Colors.primary },
-  pairLate: { color: Colors.danger },
 });

@@ -90,18 +90,14 @@ const mock_getLabelReadingsToCheck = jest.fn();
 const mock_resolveLabelReading = jest.fn();
 const mock_readLabel = jest.fn();
 const mock_getProductLookup = jest.fn();
-const mock_lookUpProduct = jest.fn();
 const mock_getThings = jest.fn();
-const mock_setThingUses = jest.fn();
 const mock_getDocuments = jest.fn();
 const mock_createDocument = jest.fn();
 jest.mock('@snag/app-core/lib/supabase', () => ({
   getDocuments: (...a: unknown[]) => mock_getDocuments(...a),
   createDocument: (...a: unknown[]) => mock_createDocument(...a),
   getThings: (...a: unknown[]) => mock_getThings(...a),
-  setThingUses: (...a: unknown[]) => mock_setThingUses(...a),
   getProductLookup: (...a: unknown[]) => mock_getProductLookup(...a),
-  lookUpProduct: (...a: unknown[]) => mock_lookUpProduct(...a),
   getLabelReadingsToCheck: (...a: unknown[]) => mock_getLabelReadingsToCheck(...a),
   resolveLabelReading: (...a: unknown[]) => mock_resolveLabelReading(...a),
   readLabel: (...a: unknown[]) => mock_readLabel(...a),
@@ -230,11 +226,11 @@ describe('ThingDetailScreen', () => {
     const result = await open();
     const found = boxes(result);
 
-    for (const label of ['Name', 'Make', 'Model', 'Serial', 'Notes']) {
+    for (const label of ['Name', 'Make', 'Model', 'Serial number', 'Notes']) {
       expect(found[label]).toBeTruthy();
       expect(found[label].props.value).toBe('');
     }
-    for (const label of ['Year made', 'Installed', 'Warranty until']) {
+    for (const label of ['Year made', 'Installed']) {
       expect(found[label]).toBeUndefined();
       expect(pressable(result, `Add ${label.toLowerCase()}`)).toBeTruthy();
     }
@@ -246,7 +242,7 @@ describe('ThingDetailScreen', () => {
     const result = await open({ kind: 'finish' });
     const found = boxes(result);
 
-    expect(found['Serial']).toBeUndefined();
+    expect(found['Serial number']).toBeUndefined();
     // It does get the paint-specific ones, under the paint words.
     expect(found['Brand']).toBeTruthy();
     expect(found['Colour code']).toBeTruthy();
@@ -284,9 +280,9 @@ describe('ThingDetailScreen', () => {
     // be removed — only overwritten.
     const result = await open({ serial: '7A204871' });
 
-    await TestRenderer.act(async () => { boxes(result)['Serial'].props.onChangeText(''); });
+    await TestRenderer.act(async () => { boxes(result)['Serial number'].props.onChangeText(''); });
     mock_updateThing.mockResolvedValue(thing());
-    await TestRenderer.act(async () => { await boxes(result)['Serial'].props.onBlur(); });
+    await TestRenderer.act(async () => { await boxes(result)['Serial number'].props.onBlur(); });
 
     expect(mock_updateThing).toHaveBeenCalledWith('t1', { serial: null });
   });
@@ -500,7 +496,7 @@ describe('ThingDetailScreen', () => {
     // is for — a different job from a box sitting under the word SERIAL.
     const result = await open({ installedAt: '2019-11-01', warrantyUntil: '2027-01-01' });
     const found = boxes(result);
-    for (const label of ['Name', 'Make', 'Model', 'Serial', 'Installed', 'Warranty until', 'Notes']) {
+    for (const label of ['Name', 'Make', 'Model', 'Serial number', 'Installed', 'Warranty until', 'Notes']) {
       expect(found[label]).toBeTruthy();
       expect(found[label].props.placeholder).toBeUndefined();
     }
@@ -620,7 +616,7 @@ describe('ThingDetailScreen', () => {
       { deep: true }
     )[0];
     expect(two.props.accessibilityState.selected).toBe(true);
-    expect(texts(result)).toContain('Next one due');
+    expect(texts(result)).toContain('Next due');
   });
 
   // It used to stop only the thing's column, and the job went on coming round.
@@ -925,21 +921,17 @@ describe('what the maker says', () => {
     expect(texts(result).some((t) => t.startsWith('What Mitsubishi Electric says'))).toBe(false);
   });
 
-  it('offers to look it up when it never has been, and shows what was kept', async () => {
+  it('is not there until something has been found', async () => {
+    const nothing = [null, found({ status: 'nothing', facts: null }), found({ status: 'failed', reason: 'busy', facts: null })];
+    for (const lookup of nothing) {
+      mock_getProductLookup.mockResolvedValue(lookup);
+      const result = await open(HEAT_PUMP);
+      expect(texts(result)).not.toContain('What Mitsubishi Electric says');
+      await TestRenderer.act(async () => { result.unmount(); });
+    }
+    mock_getProductLookup.mockResolvedValue(found());
     const result = await open(HEAT_PUMP);
-    expect(texts(result)).toContain('What Mitsubishi Electric says');
-    expect(texts(result)).toContain("Only what Mitsubishi Electric's own website says for the MSZ-GS60VFD");
-
-    mock_lookUpProduct.mockResolvedValue(found());
-    await TestRenderer.act(async () => {
-      await pressable(result, "Look up the MSZ-GS60VFD on Mitsubishi Electric's website").props.onPress();
-    });
-    expect(mock_lookUpProduct).toHaveBeenCalledWith({
-      householdId: 'h1', make: 'Mitsubishi Electric', model: 'MSZ-GS60VFD', name: 'Heat pump', again: false,
-    });
-    expect(texts(result)).toContain('Manual');
-    expect(texts(result)).toContain('Serviced every year');
-    expect(texts(result)).toContain('MAC-100FT-E · mitsubishi-electric.co.nz');
+    expect(texts(result)).toEqual(expect.arrayContaining(['What Mitsubishi Electric says', 'Manual', 'Serviced every year']));
   });
 
   it('opens the page each value is written on', async () => {
@@ -969,7 +961,7 @@ describe('what the maker says', () => {
       consumables: ['Plasma Quad Connect filter MAC-100FT-E'],
     });
     expect(pressable(result, 'Add Plasma Quad Connect filter MAC-100FT-E')).toBeUndefined();
-    expect(texts(result)).toContain('MAC-100FT-E · on its list');
+    expect(texts(result)).toContain('MAC-100FT-E, on its list');
   });
 
   it("opens Schedule service at the maker's interval, and chooses nothing", async () => {
@@ -978,50 +970,15 @@ describe('what the maker says', () => {
     await TestRenderer.act(async () => {
       pressable(result, 'Schedule a service every year').props.onPress();
     });
-    expect(texts(result)).toContain('How often is it serviced?');
+    expect(texts(result)).toContain('How often');
     expect(mock_updateThing).not.toHaveBeenCalled();
     expect(mock_createSnag).not.toHaveBeenCalled();
   });
 
-  it('says plainly when nothing could be confirmed, and lets it be looked up again', async () => {
-    // Lookups before the server confirmed an absence filed any search that came
-    // back empty as this same permanent answer, so it is not a dead end.
-    mock_getProductLookup.mockResolvedValue(found({ status: 'nothing', facts: null }));
-    mock_lookUpProduct.mockResolvedValue(found());
-    const result = await open(HEAT_PUMP);
-    expect(texts(result)).toContain(
-      "Nothing for the MSZ-GS60VFD could be confirmed on Mitsubishi Electric's own website.",
-    );
-    await TestRenderer.act(async () => { await pressable(result, 'Look it up again').props.onPress(); });
-    expect(mock_lookUpProduct).toHaveBeenCalledWith(expect.objectContaining({ again: true }));
-    expect(texts(result)).toContain('Manual');
-  });
-
-  it('offers a second try only on a lookup that failed', async () => {
-    mock_getProductLookup.mockResolvedValue(found({ status: 'failed', reason: 'busy', facts: null }));
-    mock_lookUpProduct.mockResolvedValue(found());
-    const result = await open(HEAT_PUMP);
-    expect(texts(result)).toContain('The search was busy when this was looked up.');
-    await TestRenderer.act(async () => { await pressable(result, 'Look it up again').props.onPress(); });
-    expect(mock_lookUpProduct).toHaveBeenCalledWith(expect.objectContaining({ again: true }));
-    expect(texts(result)).toContain('Manual');
-  });
-
-  it('says Google refused the search rather than calling it busy', async () => {
-    mock_getProductLookup.mockResolvedValue(found({ status: 'failed', reason: 'limit', facts: null }));
-    const result = await open(HEAT_PUMP);
-    expect(texts(result)).toContain(
-      "Google wouldn't run the search — SnagHQ's allowance for web searches is used up.",
-    );
-    expect(texts(result)).not.toContain('The search was busy when this was looked up.');
-  });
-
-  it('shows a lookup still under way as one, and draws the record if it cannot be read', async () => {
+  it('says nothing while one is under way, and draws the record if it cannot be read', async () => {
     mock_getProductLookup.mockResolvedValue(found({ status: 'pending', facts: null }));
     let result = await open(HEAT_PUMP);
-    expect(texts(result)).toContain(
-      "Looking on Mitsubishi Electric's own website. This can take a minute.",
-    );
+    expect(texts(result)).not.toContain('What Mitsubishi Electric says');
     // Asked about again while it runs, and the timer goes with the page.
     await TestRenderer.act(async () => { result.unmount(); });
 
@@ -1092,13 +1049,13 @@ describe('the fields almost nobody fills in', () => {
 
   it('asks a paint its own rarely used fields, and never when it went in', async () => {
     const result = await open({ kind: 'finish', name: 'Wan White', spec: { product: 'Zylone Sheen' } });
-    for (const label of ['sheen', 'tint formula', "what's left", 'warranty until']) {
+    for (const label of ['sheen', 'tint formula', "what's left"]) {
       expect(pressable(result, `Add ${label}`)).toBeTruthy();
     }
     expect(boxes(result)['Product'].props.value).toBe('Zylone Sheen');
     expect(boxes(result)['Installed']).toBeUndefined();
     expect(pressable(result, 'Add installed')).toBeUndefined();
-    // Where it went and the swatch have places of their own above the card.
+    // Where it went is a set of pills, and the swatch a line of its own.
     expect(boxes(result)['Where it went']).toBeUndefined();
     expect(boxes(result)['Swatch (hex)']).toBeUndefined();
   });
@@ -1211,7 +1168,7 @@ describe('with label reading off, as v1 ships', () => {
     expect(mock_getLabelReadingsToCheck).not.toHaveBeenCalled();
     expect(texts(result).some((t) => /Read from the label/.test(t))).toBe(false);
     // The record itself is all there, to be typed into.
-    expect(texts(result)).toEqual(expect.arrayContaining(['Make', 'Model', 'Serial']));
+    expect(texts(result)).toEqual(expect.arrayContaining(['Make', 'Model', 'Serial number']));
   });
 });
 
@@ -1342,74 +1299,60 @@ describe('photos added on this phone or the other one', () => {
   });
 });
 
-// A consumable: what it goes with, each one a way to it, and the pack itself
-// onto the shopping list when it runs low. An appliance says what it uses.
-describe('a consumable', () => {
-  const tabs = {
-    kind: 'consumable', name: 'Dishwasher tablets', room: 'Kitchen', make: 'Finish', model: 'Quantum Ultimate',
-    spec: { size: '60 tablets' },
-    usedWith: [{ id: 'd1', name: 'Dishwasher', room: 'Kitchen', kind: 'appliance' }],
-  };
-
-  it('names its fields as a pack does, and asks no serial, dates or servicing', async () => {
-    const result = await open(tabs);
-    const all = texts(result);
+// Consumables are parts now: an item says what it takes. One recorded before
+// that still opens and can be read and corrected.
+describe('a consumable recorded before', () => {
+  it('still names its fields as a pack does', async () => {
+    const result = await open({
+      kind: 'consumable', name: 'Dishwasher tablets', make: 'Finish', model: 'Quantum Ultimate', spec: { size: '60 tablets' },
+    });
     expect(boxes(result).Brand.props.value).toBe('Finish');
     expect(boxes(result).Product.props.value).toBe('Quantum Ultimate');
-    expect(boxes(result).Size.props.value).toBe('60 tablets');
-    expect(boxes(result).Serial).toBeUndefined();
-    expect(all).not.toContain('Servicing');
-    expect(all).not.toContain('What does it take?');
-    expect(pressable(result, 'Add installed')).toBeUndefined();
+    expect(boxes(result)['Serial number']).toBeUndefined();
+    expect(texts(result)).not.toContain('Used with');
+  });
+});
+
+describe('an item with no make or model', () => {
+  it('asks for its label, or for them to be typed', async () => {
+    const r = await open({ name: 'Rangehood' });
+    expect(texts(r)).toContain('Add its make and model');
+    await TestRenderer.act(async () => { pressable(r, 'Type them in').props.onPress(); });
+    expect(texts(r)).toContain('Edit details');
   });
 
-  it('says what it is used with, and each one opens', async () => {
-    const result = await open(tabs);
-    expect(texts(result)).toContain('Used with');
-    await TestRenderer.act(async () => { pressable(result, 'Open Dishwasher').props.onPress(); });
-    expect(mock_push).toHaveBeenCalledWith('ThingDetail', { thingId: 'd1' });
+  it('keeps the photo, then has it read and shows what it said to be checked', async () => {
+    mock_takePhoto.mockResolvedValue({ uri: 'file://plate.jpg' });
+    mock_compressAndUpload.mockResolvedValue({ path: 'h1/plate.jpg', error: null });
+    mock_updateThing.mockResolvedValue(thing({ name: 'Rangehood', photoPaths: ['h1/plate.jpg'] }));
+    mock_readLabel.mockResolvedValue({ reading: null, guess: null, readingId: 'r1' });
+    const r = await open({ name: 'Rangehood' });
+    mock_getLabelReadingsToCheck.mockResolvedValue([{
+      id: 'r1', thingId: 't1', thingName: 'Rangehood', photoPath: 'h1/plate.jpg', status: 'read', reason: null, createdAt: '2026-09-24T00:00:00Z',
+      reading: {
+        legible: true, make: 'Award', model: 'CS2', serial: null, manufactured: null, colourName: null, colourCode: null,
+        product: null, sheen: null, tint: null, hex: null, consumables: [],
+      },
+    }]);
+    await TestRenderer.act(async () => { await pressable(r, 'Photograph the label').props.onPress(); });
+    expect(mock_readLabel).toHaveBeenCalledWith('h1/plate.jpg', 'appliance');
+    expect(texts(r)).toContain('Read from the label');
+    // Nothing it says is saved unseen, and the panel gives way to what was read.
+    expect(mock_updateThing.mock.calls).toEqual([['t1', { photoPaths: ['h1/plate.jpg'] }]]);
+    expect(texts(r)).not.toContain('Add its make and model');
   });
 
-  it('changes what it is used with as a whole set, offering no other consumable', async () => {
-    mock_getThings.mockResolvedValue([
-      thing({ id: 'd1', name: 'Dishwasher', room: 'Kitchen' }),
-      thing({ id: 'd2', name: 'Dryer', room: 'Laundry' }),
-      thing({ id: 'c2', kind: 'consumable', name: 'Rinse aid', room: 'Kitchen' }),
-    ]);
-    mock_setThingUses.mockResolvedValue(undefined);
-    const result = await open(tabs);
-    await TestRenderer.act(async () => { await pressable(result, 'Change what it is used with').props.onPress(); });
-    // A search reaches the whole house past the room the sheet opens on.
-    await TestRenderer.act(async () => { boxes(result)['Search items'].props.onChangeText('r'); });
-    expect(pressable(result, 'Rinse aid')).toBeUndefined();
-    await TestRenderer.act(async () => { pressable(result, 'Dryer').props.onPress(); });
-    await TestRenderer.act(async () => { await pressable(result, 'Done').props.onPress(); });
-    expect(mock_setThingUses).toHaveBeenCalledWith('t1', ['d1', 'd2']);
+  it('does not ask once it has either, or of a paint', async () => {
+    expect(texts(await open({ name: 'Oven', model: 'C6' }))).not.toContain('Add its make and model');
+    expect(texts(await open({ kind: 'finish', name: 'Cirrus' }))).not.toContain('Add its make and model');
   });
+});
 
-  it('goes on the shopping list by brand and product when it runs low, and only once', async () => {
-    seamsOn('SHOPPING');
-    mock_createSnag.mockResolvedValue({ id: 's9' });
-    mock_updateSnag.mockResolvedValue({});
-    const result = await open(tabs);
-    await TestRenderer.act(async () => {
-      await pressable(result, 'Running low — add it to the shopping list').props.onPress();
-    });
-    expect(mock_createSnag).toHaveBeenCalledWith(expect.objectContaining({
-      thingId: 't1', description: 'Dishwasher tablets — Finish Quantum Ultimate',
-    }));
-    expect(mock_updateSnag).toHaveBeenCalledWith('s9', { parts: ['Finish Quantum Ultimate'] });
-  });
-
-  it('on an appliance, lists what it uses', async () => {
-    const result = await open({
-      name: 'Dishwasher', uses: [{ id: 'c1', name: 'Dishwasher tablets', room: 'Kitchen', make: 'Finish' }],
-    });
-    expect(texts(result)).toContain('Uses');
-    expect(texts(result)).toContain('Finish Dishwasher tablets');
-    await TestRenderer.act(async () => { pressable(result, 'Open Dishwasher tablets').props.onPress(); });
-    expect(mock_push).toHaveBeenCalledWith('ThingDetail', { thingId: 'c1' });
-  });
+it('says its room under its name, and where a paint is on it, and opens the room', async () => {
+  const r = await open({ kind: 'finish', name: 'Cirrus', notes: 'Main wall · Ceiling' });
+  const label = r.root.findAll((n) => /^Open Kitchen, main wall/.test(n.props.accessibilityLabel ?? '') && n.props.onPress)[0];
+  await TestRenderer.act(async () => { label.props.onPress(); });
+  expect(mock_navigate).toHaveBeenCalledWith('HouseRoom', { room: 'Kitchen' });
 });
 
 // The page is opened to read: a model number, eight months later, in a shop.
@@ -1455,7 +1398,7 @@ describe('reading a record', () => {
 
 describe('what was done to it', () => {
   const job = (over: Partial<any> = {}): any => ({
-    id: 'svc', status: 'open', thingId: 't1', linkedThings: [{ id: 't1' }],
+    id: 'svc', status: 'open', description: 'Heat pump service', thingId: 't1', linkedThings: [{ id: 't1' }],
     repeatDays: 365, dueAt: new Date(Date.now() - 86_400_000).toISOString(), parts: [], bought: [], ...over,
   });
   const button = (r: RenderResult) => r.root.findAll((n) => n.props.label === 'Save' && n.props.onPress, { deep: true })
@@ -1475,7 +1418,7 @@ describe('what was done to it', () => {
 
   it('says nothing about a service that is weeks away', async () => {
     mock_getSnags.mockResolvedValue([job({ dueAt: new Date(Date.now() + 60 * 86_400_000).toISOString() })]);
-    expect(pressable(await open({ name: 'Heat pump' }), 'Mark as serviced')).toBeUndefined();
+    expect(pressable(await open({ name: 'Heat pump' }), 'Mark done')).toBeUndefined();
   });
 
   it('marks a due service done once, and keeps it in the history', async () => {
@@ -1485,13 +1428,13 @@ describe('what was done to it', () => {
     const next = dayAfter(dayKey(new Date().toISOString()), 365);
     mock_setSnagStatus.mockResolvedValue(job({ dueAt: `${next}T00:00:00` }));
     const r = await open({ name: 'Heat pump' });
-    await TestRenderer.act(async () => { pressable(r, 'Mark as serviced').props.onPress(); });
+    await TestRenderer.act(async () => { pressable(r, 'Mark done').props.onPress(); });
     await TestRenderer.act(async () => { await button(r)[0].props.onPress(); });
     expect(mock_setSnagStatus.mock.calls).toEqual([['svc', 'done']]);
     // The date it rolled to is the one asked for, so there is nothing to change.
     expect(mock_updateSnag).not.toHaveBeenCalled();
     expect(mock_createDocument).toHaveBeenCalledWith(expect.objectContaining({ name: 'Serviced', kind: 'note' }));
-    expect(pressable(r, 'Mark as serviced')).toBeUndefined();
+    expect(pressable(r, 'Mark done')).toBeUndefined();
   });
 
   it('is not asked for a second time when only the history could not be saved', async () => {
@@ -1500,10 +1443,10 @@ describe('what was done to it', () => {
     mock_updateSnag.mockResolvedValue(job({ dueAt: '2099-01-01T00:00:00' }));
     mock_createDocument.mockRejectedValue(new Error('offline'));
     const r = await open({ name: 'Heat pump' });
-    await TestRenderer.act(async () => { pressable(r, 'Mark as serviced').props.onPress(); });
+    await TestRenderer.act(async () => { pressable(r, 'Mark done').props.onPress(); });
     await TestRenderer.act(async () => { await button(r)[0].props.onPress(); });
-    expect(mock_showAlert).toHaveBeenCalledWith('Partly saved', expect.stringContaining('not in the history'));
-    expect(pressable(r, 'Mark as serviced')).toBeUndefined();
+    expect(mock_showAlert).toHaveBeenCalledWith('Partly saved', expect.stringContaining('What was done did not save'));
+    expect(pressable(r, 'Mark done')).toBeUndefined();
   });
 
   it('shows the history newest first', async () => {

@@ -9,7 +9,7 @@ import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 
 import type { Picture } from '../lib/record';
 import PictureView from './PictureView';
-import { CircleButton, GUTTER } from './RecordParts';
+import { CircleButton, GUTTER, LinkButton } from './RecordParts';
 
 /**
  * A page under a picture: a room, an item, the whole house, a shut-off.
@@ -20,7 +20,7 @@ import { CircleButton, GUTTER } from './RecordParts';
  * behind it to see.
  */
 export default function PicturePage({
-  picture, url, hero, onPicture, pictureLabel, title, detail, onEdit, editLabel = 'Edit', footer,
+  picture, url, hero, onPicture, pictureLabel, title, detail, onDetail, onEdit, editLabel = 'Edit', footer,
   refreshing = false, onRefresh, onBack, modal = false, children,
 }: {
   picture: Picture;
@@ -31,6 +31,8 @@ export default function PicturePage({
   pictureLabel?: string;
   title: string;
   detail?: string | null;
+  /** Makes the detail a way in: an item's room, said under its name. */
+  onDetail?: () => void;
   onEdit?: () => void;
   editLabel?: string;
   footer?: React.ReactNode;
@@ -70,7 +72,9 @@ export default function PicturePage({
         )}
         <View style={styles.body}>
           <Text style={styles.title} accessibilityRole="header">{title}</Text>
-          {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+          {detail && onDetail ? (
+            <LinkButton label={detail} onPress={onDetail} accessibilityLabel={`Open ${detail}`} />
+          ) : detail ? <Text style={styles.detail}>{detail}</Text> : null}
           {children}
         </View>
       </ScrollView>

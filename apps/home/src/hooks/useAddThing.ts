@@ -5,7 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { areaWord, wholePlace, type ThingInput } from '@snag/supabase-queries';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
-import { createLocation, createThing, setThingUses, updateThing } from '@snag/app-core/lib/supabase';
+import { createLocation, createThing, updateThing } from '@snag/app-core/lib/supabase';
 import { showAlert } from '@snag/app-core/lib/alert';
 import { finishInput, placeOf, withAreas, type Finish, type FinishType } from '../lib/finishes';
 import { fileServiceJob } from '../lib/serviceJob';
@@ -77,25 +77,12 @@ export function useAddThing(onAdded: () => void | Promise<void>, showingRoom?: s
       return false;
     }
     try {
-      const { usedWith, ...fields } = input;
-      const created = await createThing({ ...fields, propertyId: activeProperty.id });
+      const created = await createThing({ ...input, propertyId: activeProperty.id });
       setVisible(false);
       const room = created.room ?? null;
-      // What a consumable goes with is a second write. The thing exists either
-      // way, so a refusal is said rather than thrown — and said as what it is.
-      let unlinked = false;
-      if (usedWith?.length) {
-        try {
-          await setThingUses(created.id, usedWith);
-        } catch {
-          unlinked = true;
-        }
-      }
       // A service job filed with it is the bigger news, so its words win; the
       // way to the room is offered either way.
-      const said = unlinked
-        ? `Added to ${room ?? wholePlace(placeKind)} — couldn't link what it's used with`
-        : (await fileServiceJob(created)) ?? `Added to ${room ?? wholePlace(placeKind)}`;
+      const said = (await fileServiceJob(created)) ?? `Added to ${room ?? wholePlace(placeKind)}`;
       showToast(
         said,
         room === showingRoom

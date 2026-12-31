@@ -47,6 +47,8 @@ interface Props {
   room?: Location | null;
   /** A file already attached to an item, being given its details. It moves into the document. */
   file?: { path: string; thing: Thing } | null;
+  /** Offers the papers already in somebody's email, where the page can open that. */
+  onEmail?: () => void;
   onClose: () => void;
   onAdded: (documentId: string) => void;
 }
@@ -70,7 +72,7 @@ const stem = (path: string) => documentName(path).replace(/\.[a-z0-9]{2,4}$/i, '
  * ever point at them. A file that was already on an item stays there.
  */
 export default function AddDocumentSheet({
-  visible, householdId, propertyId, things, locations, about = null, wholeHouse = false, room = null, file = null, onClose, onAdded,
+  visible, householdId, propertyId, things, locations, about = null, wholeHouse = false, room = null, file = null, onEmail, onClose, onAdded,
 }: Props) {
   const [step, setStep] = useState<'choose' | 'pages' | 'details'>('choose');
   const [photos, setPhotos] = useState<string[]>([]);
@@ -343,6 +345,14 @@ export default function AddDocumentSheet({
               setStep('details');
             }}
           />
+          {onEmail ? (
+            <RecordRow
+              picture={iconPicture('mail')}
+              title="From your email"
+              detail="Find old ones, or forward new ones"
+              onPress={onEmail}
+            />
+          ) : null}
         </View>
       ) : null}
 

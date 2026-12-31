@@ -5,7 +5,7 @@ import { joinUrl } from '@snag/supabase-queries';
 
 import Button from './Button';
 import QrCode, { QrCaption } from './QrCode';
-import { Colors, Spacing, Typography } from '../constants/theme';
+import { Colors, Spacing, Typography, ROW_INSET } from '../constants/theme';
 import { useToast } from '../hooks/useToast';
 import { cancelInvitation, createInviteLink } from '../lib/supabase';
 import { appUrl } from '../lib/appUrl';
@@ -63,7 +63,7 @@ export default function InviteLinkPanel({
         joinUrl(appUrl(), live.token!),
         `Join ${placeName} on ${appConfig().name} — the link is good for a day.`,
       );
-      if (outcome === 'copied') showToast('Link copied — paste it into a message');
+      if (outcome === 'copied') showToast(ROW_INSET === 0 ? 'Link copied. Paste it into a message.' : 'Link copied — paste it into a message');
       if (outcome === 'failed') showToast('Copy the link from under the code');
     } catch (err: any) {
       showAlert("Couldn't make a link", err?.message ?? 'Please try again.');

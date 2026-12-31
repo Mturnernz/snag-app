@@ -21,9 +21,8 @@ export type RootStackParamList = {
   FindPapers: undefined;
   CheckPapers: undefined;
   ShutOff: { thingId: string };
-  /** Service dates: a list, and the same by month. */
+  /** Service dates. */
   Upkeep: undefined;
-  Schedule: undefined;
   ShareRecords: undefined;
   /** The account. Its name is the shared one, which is also what `/you` opens. */
   Profile: undefined;

@@ -105,28 +105,28 @@ it('opens on the photo, and moves on the moment there is one — before the read
   expect(texts(r)).toContain('Step 1 of 4');
 
   await shoot(r);
-  expect(texts(r)).toContain('Which room?');
+  expect(texts(r)).toContain('Which room is it in?');
   // Nobody has said what it is yet, so the reader is asked to say.
   expect(mock_readLabel).toHaveBeenCalledWith('h1/plate.jpg', null, ['Kitchen']);
 });
 
 it('lets the photo be skipped, and a photo from the library does the same as the camera', async () => {
   const skipped = await open(null);
-  await tap(skipped, 'Skip for now');
-  expect(texts(skipped)).toContain('Which room?');
+  await tap(skipped, 'Enter the details myself');
+  expect(texts(skipped)).toContain('Which room is it in?');
 
   mock_readLabel.mockReturnValue(new Promise(() => {}));
   const r = await open(null);
   await tap(r, 'Choose a photo');
   await TestRenderer.act(async () => {});
   expect(mock_upload).toHaveBeenCalledWith('file://library.jpg', 'h1/plate.jpg');
-  expect(texts(r)).toContain('Which room?');
+  expect(texts(r)).toContain('Which room is it in?');
 });
 
 it('offers to enter the details by hand under the camera, passing over the photo', async () => {
   const r = await open(null);
-  await tap(r, 'Enter details manually');
-  expect(texts(r)).toContain('Which room?');
+  await tap(r, 'Enter the details myself');
+  expect(texts(r)).toContain('Which room is it in?');
   expect(mock_upload).not.toHaveBeenCalled();
 });
 
@@ -149,7 +149,7 @@ it('lays what the plate says into the empty boxes and names them', async () => {
   expect(b.Model.props.value).toBe('C6GMXA8');
   // Never asked for, but shown in a box when read so it is checked, not saved unseen.
   expect(b.Serial.props.value).toBe('1690428');
-  expect(texts(r)).toContain('Read from the photo: make, model, serial. Check against the label before you save.');
+  expect(texts(r)).toContain('Read from the photo: make, model, serial. Check it against the label.');
 });
 
 it('keeps what somebody typed before the reading came back', async () => {
@@ -179,7 +179,7 @@ it('never waits on the read: Add it saves now, and a late reading is handed on, 
   mock_readLabel.mockReturnValue(new Promise((resolve) => { land = resolve; }));
   const r = await openGhost('appliance', 'Heat pump');
   await shoot(r);
-  expect(texts(r).some((t) => t.startsWith('Still reading the label'))).toBe(true);
+  expect(texts(r).some((t) => t.startsWith('You can add it now'))).toBe(true);
 
   await tap(r, 'Add it to the house');
   expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({
@@ -201,7 +201,7 @@ it('waits on the upload and says so — the one wait left', async () => {
 
   let saving!: Promise<void>;
   await TestRenderer.act(async () => { saving = press(r, 'Add it to the house').props.onPress(); });
-  expect(texts(r)).toContain('Uploading the photo…');
+  expect(texts(r)).toContain('Uploading the photo');
   expect(onAdd).not.toHaveBeenCalled();
 
   await TestRenderer.act(async () => {
@@ -258,7 +258,7 @@ describe('the photo suggests the room', () => {
     const r = await openIn(['Kitchen', 'Laundry']);
     await shoot(r);
     expect(mock_readLabel).toHaveBeenCalledWith('h1/plate.jpg', null, ['Kitchen', 'Laundry']);
-    expect(press(r, 'Kitchen').props.accessibilityState).toEqual({ selected: true });
+    expect(press(r, 'Kitchen').props.accessibilityState).toEqual({ checked: true });
     expect(texts(r).join(' ')).toContain('Kitchen, from the photo');
   });
 
@@ -266,15 +266,15 @@ describe('the photo suggests the room', () => {
     mock_readLabel.mockResolvedValue(answer(null, { name: 'Thing', kind: 'appliance', room: 'laundry' }));
     const r = await openIn(['Kitchen', 'Laundry']);
     await shoot(r);
-    expect(press(r, 'Laundry').props.accessibilityState).toEqual({ selected: true });
+    expect(press(r, 'Laundry').props.accessibilityState).toEqual({ checked: true });
   });
 
   it('ignores a room the place has not got', async () => {
     mock_readLabel.mockResolvedValue(answer(null, { name: 'Thing', kind: 'appliance', room: 'Garage' }));
     const r = await openIn(['Kitchen', 'Laundry']);
     await shoot(r);
-    expect(press(r, 'Kitchen').props.accessibilityState).toEqual({ selected: false });
-    expect(press(r, 'Laundry').props.accessibilityState).toEqual({ selected: false });
+    expect(press(r, 'Kitchen').props.accessibilityState).toEqual({ checked: false });
+    expect(press(r, 'Laundry').props.accessibilityState).toEqual({ checked: false });
   });
 
   it('never lays the photo’s room over a tap', async () => {
@@ -284,8 +284,8 @@ describe('the photo suggests the room', () => {
     await shoot(r);
     await tap(r, 'Laundry');
     await TestRenderer.act(async () => { land(answer(null, { name: 'Oven', kind: 'appliance', room: null })); });
-    expect(press(r, 'Laundry').props.accessibilityState).toEqual({ selected: true });
-    expect(press(r, 'Kitchen').props.accessibilityState).toEqual({ selected: false });
+    expect(press(r, 'Laundry').props.accessibilityState).toEqual({ checked: true });
+    expect(press(r, 'Kitchen').props.accessibilityState).toEqual({ checked: false });
     expect(texts(r).join(' ')).not.toContain('from the photo');
   });
 
@@ -294,7 +294,7 @@ describe('the photo suggests the room', () => {
     const r = await open({ room: 'Kitchen' });
     await shoot(r);
     await tap(r, 'Back');
-    expect(press(r, 'Kitchen').props.accessibilityState).toEqual({ selected: true });
+    expect(press(r, 'Kitchen').props.accessibilityState).toEqual({ checked: true });
   });
 });
 
@@ -312,7 +312,7 @@ it('offers the photo’s guess at what it is, chosen only while nothing else is'
   // Somebody's own choice is theirs, and the guess does not come back over it.
   await tap(r, 'Dishwasher');
   expect(press(r, 'From the photo: Heat pump').props.accessibilityState).toEqual({ selected: false });
-  expect(press(r, 'Dishwasher').props.accessibilityState).toEqual({ selected: true });
+  expect(press(r, 'Dishwasher').props.accessibilityState).toEqual({ checked: true });
 });
 
 it('carries a paint’s tin into the record: code, sheen, tint and swatch', async () => {
@@ -336,7 +336,7 @@ it('carries a paint’s tin into the record: code, sheen, tint and swatch', asyn
   }));
 });
 
-it('offers nothing the model remembers, and says the maker is being looked up instead', async () => {
+it('offers nothing the model remembers', async () => {
   // A reply from a function still deployed with the old instructions: its
   // suggestions were the model's memory, and one heat pump got three sets.
   mock_readLabel.mockResolvedValue(answer({
@@ -349,10 +349,6 @@ it('offers nothing the model remembers, and says the maker is being looked up in
   expect(boxes(r)['What it takes'].props.value).toBe('');
   expect(texts(r).join(' ')).not.toMatch(/Suggested for this model/);
   expect(press(r, 'Add Air cleaning filter MAC-2370FT-E')).toBeUndefined();
-  // Said once, so nobody looks for the answer here: it lands on the thing's page.
-  expect(texts(r)).toContain(
-    "Mitsubishi Electric's own website is being searched for the MSZ-GS60VFD's manual, parts and servicing. What can be checked will be on its page.",
-  );
   // The year made is the plate's, in a box to be checked.
   expect(boxes(r)['Year made'].props.value).toBe('2016');
 
@@ -402,7 +398,7 @@ describe('a name the room already has', () => {
       );
     });
     // Room and name are answered, so passing the photo lands on the last step.
-    await tap(r, 'Skip for now');
+    await tap(r, 'Enter the details myself');
     expect(texts(r)).toContain('Anything else?');
     return r;
   }
@@ -445,14 +441,14 @@ describe('with label reading off, as v1 ships', () => {
     const r = await open(null);
     await shoot(r);
     expect(mock_upload).toHaveBeenCalledWith('file://plate.jpg', 'h1/plate.jpg');
-    expect(texts(r)).toContain('Which room?');
+    expect(texts(r)).toContain('Which room is it in?');
     expect(mock_readLabel).not.toHaveBeenCalled();
   });
 
   it('does not promise the plate will be read', async () => {
     const r = await open(null);
-    expect(texts(r)).toContain('The plate carries the make, model and serial, so it is the photo worth keeping.');
-    expect(texts(r).some((t) => /read while you carry on/.test(t))).toBe(false);
+    expect(texts(r)).toContain('It shows the make, model and serial number.');
+    expect(texts(r).some((t) => /read while/.test(t))).toBe(false);
   });
 });
 
@@ -491,18 +487,18 @@ describe('a consumable', () => {
     await shoot(r);
     await tap(r, 'Garage');
     await tap(r, 'Next');
-    await tap(r, 'Something else…');
+    await tap(r, 'Something else');
     expect(press(r, 'Appliance')).toBeDefined();
     expect(press(r, 'Consumable')).toBeUndefined();
   });
 
-  it('is never chosen from a pack read off the photo', async () => {
+  it('is never offered from a pack read off the photo', async () => {
     mock_readLabel.mockResolvedValue(answer(PACK, { name: 'Dishwasher tablets', kind: 'consumable', room: null }));
     const r = await openWith([]);
     await shoot(r);
     await tap(r, 'Kitchen');
     await tap(r, 'Next');
-    expect(press(r, 'From the photo: Dishwasher tablets')?.props.accessibilityState).not.toEqual({ selected: true });
+    expect(press(r, 'From the photo: Dishwasher tablets')).toBeUndefined();
   });
 });
 
@@ -516,7 +512,7 @@ describe('a finish or a fitting', () => {
 
   it('asks a new paint its colour name beside its code, not what it is', async () => {
     const r = await open({ room: 'Kitchen', finish: 'Paint' });
-    await tap(r, 'Skip for now');
+    await tap(r, 'Enter the details myself');
     await type(r, 'Colour name', 'Cirrus');
     await type(r, 'Colour code', 'AMP052');
     await type(r, 'Where did it go', 'Walls');
@@ -528,9 +524,9 @@ describe('a finish or a fitting', () => {
 
   it('records flooring as a surface, with no service or part, and names it when nobody did', async () => {
     const r = await open({ room: 'Kitchen', finish: 'Flooring' });
-    await tap(r, 'Skip for now');
-    expect(texts(r)).not.toContain('Serviced how often?');
-    expect(texts(r)).not.toContain('Anything you re-buy for it?');
+    await tap(r, 'Enter the details myself');
+    expect(texts(r)).not.toContain('How often is it serviced?');
+    expect(texts(r)).not.toContain('A part you rebuy for it');
     await tap(r, 'Add it to the house');
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({
       kind: 'tile', name: 'Flooring', spec: { finish: 'Flooring' }, serviceDays: null, consumables: [],
@@ -539,10 +535,10 @@ describe('a finish or a fitting', () => {
 
   it('asks a fitting only its name, and never a service', async () => {
     const r = await open({ room: 'Kitchen', kind: 'fitting' });
-    await tap(r, 'Skip for now');
+    await tap(r, 'Enter the details myself');
     await type(r, 'What is it', 'Sink tap');
     await tap(r, 'Next');
-    expect(texts(r)).not.toContain('Serviced how often?');
+    expect(texts(r)).not.toContain('How often is it serviced?');
     await tap(r, 'Add it to the house');
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ kind: 'fitting', name: 'Sink tap', serviceDays: null }));
   });

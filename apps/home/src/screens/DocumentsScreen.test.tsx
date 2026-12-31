@@ -127,14 +127,14 @@ it('with a boat chosen shows only what is for it, and leaves that out of the hom
   home.getByText('To sort');
 });
 
-it('offers the email address only once it is switched on', async () => {
-  expect(by(await open(), 'Add documents by email')).toBeUndefined();
+it('has one row about email, only once it is switched on', async () => {
+  expect(by(await open(), 'Papers from your email')).toBeUndefined();
   cleanup();
   process.env.EXPO_PUBLIC_DOCUMENT_EMAIL = 'on';
   try {
     const r = await open();
-    await act(() => by(r, 'Add documents by email').props.onPress());
-    r.getByText('abc@bills.snaghq.co.nz');
+    await act(() => by(r, 'Papers from your email').props.onPress());
+    expect(mock_nav.navigate).toHaveBeenLastCalledWith('FindPapers');
   } finally { delete process.env.EXPO_PUBLIC_DOCUMENT_EMAIL; }
 });
 
@@ -152,45 +152,20 @@ it('gathers emailed papers into one row, and still finds each in a search', asyn
   await act(() => by(r, 'Search documents').props.onChangeText('emailed'));
   expect(by(r, 'Emailed one')).toBeTruthy();
   // The way in to more waits for the address to be switched on.
-  expect(by(r, 'Find my house papers')).toBeUndefined();
+  expect(by(r, 'Papers from your email')).toBeUndefined();
 });
 
-describe('the rows about the whole house', () => {
-  it('open Whole house, finishes, service dates, sharing and the account', async () => {
+describe('what is not a document', () => {
+  it('is on Records now, so the page opens on the documents', async () => {
     const r = await open([], [item({ kind: 'tile' })]);
-    for (const [label, to] of [['Whole house', ['HouseRoom', { room: null }]], ['Finishes', ['Finishes']],
-      ['Service dates', ['Upkeep']], ['Share records', ['ShareRecords']], ['Account', ['Profile']]] as const) {
-      await act(() => by(r, label).props.onPress());
-      expect(mock_nav.navigate).toHaveBeenLastCalledWith(...to);
-    }
+    for (const label of ['Whole house', 'Finishes', 'Service dates', 'Account']) expect(by(r, label)).toBeUndefined();
   });
 
-  it('offers Finishes and sharing only once there is something in them', async () => {
-    const r = await open([], []);
-    expect(by(r, 'Finishes')).toBeUndefined();
-    expect(by(r, 'Share records')).toBeUndefined();
-    expect(by(r, 'Whole house')).toBeTruthy();
-  });
-
-  it('keeps the account in reach when the documents cannot be read', async () => {
-    expect(by(await open(new Error('offline')), 'Account')).toBeTruthy();
-  });
-
-  it('gives way to a search', async () => {
-    const r = await open([...Array(9)].map((_, i) => document({ id: `x${i}`, name: `Paper ${i}`, things: [on] })));
-    await act(() => by(r, 'Search documents').props.onChangeText('Paper 3'));
-    expect(by(r, 'Whole house')).toBeUndefined();
-    expect(by(r, 'Paper 3')).toBeTruthy();
-  });
-
-  it('leaves only sharing and the account with a boat chosen', async () => {
-    mock_vehicles.vehicle = vehicle();
-    try {
-      const r = await open([], [vehicle()]);
-      expect(by(r, 'Whole house')).toBeUndefined();
-      expect(by(r, 'Service dates')).toBeUndefined();
-      expect(by(r, 'Share records')).toBeTruthy();
-      expect(by(r, 'Account')).toBeTruthy();
-    } finally { mock_vehicles.vehicle = null; }
+  it('leaves sharing beside Add, only once there is something to share', async () => {
+    expect(by(await open([], []), 'Share records')).toBeUndefined();
+    await act(() => {});
+    const r = await open([], [item()]);
+    await act(() => by(r, 'Share records').props.onPress());
+    expect(mock_nav.navigate).toHaveBeenLastCalledWith('ShareRecords');
   });
 });

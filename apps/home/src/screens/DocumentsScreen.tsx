@@ -17,12 +17,12 @@ import { useDockClearance } from '@snag/app-core/navigation/Dock';
 import AddDocumentSheet from '../components/AddDocumentSheet';
 import { DocumentRecordRow, LooseFileRow } from '../components/DocumentRow';
 import { NO_OUTLINE } from '../components/noOutline';
-import { AddPill, GUTTER, HomeChips, iconPicture, LinkButton, OutlineButton, RecordRow, Section } from '../components/RecordParts';
-import EmailDocumentsSheet from '../components/EmailDocumentsSheet';
+import {
+  AddPill, GUTTER, HomeChips, iconPicture, LinkButton, OutlineButton, RecordRow, RoundButton, Section,
+} from '../components/RecordParts';
 import { documentEmailEnabled } from '../lib/documentEmail';
 import { useDocuments } from '../hooks/useDocuments';
 import { useVehicles } from '../hooks/useVehicles';
-import { isFinish } from '../lib/finishes';
 import { openFile } from '../lib/openFile';
 import { isWorkDone, itemsOf, subjectsOf } from '../lib/record';
 import { homeDocuments, partsOf, vehicleDocuments } from '../lib/vehicles';
@@ -39,9 +39,8 @@ import {
  *
  * With a boat, car or caravan chosen along the top, only what is for it.
  *
- * What is about the whole house, and the account, are rows above the list (the
- * owner's decision; they were under the rooms on Records). They are drawn
- * whatever the documents did: signing out must not wait on a read.
+ * It opens on the documents: the house's own pages and the account are on
+ * Records (the owner's decision; they were rows above the list here).
  */
 export default function DocumentsScreen() {
   const clearance = useDockClearance();
@@ -57,7 +56,6 @@ export default function DocumentsScreen() {
   const [kind, setKind] = useState<DocumentKind | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [emailing, setEmailing] = useState(false);
   const [detailing, setDetailing] = useState<LooseFile | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -77,7 +75,6 @@ export default function DocumentsScreen() {
   const looseFound = only ? [] : searchLooseFiles(loose, query);
   const total = all.length + loose.length;
   const items = itemsOf(things);
-  const searching = query.trim().length > 0;
 
   const open = (documentId: string, sort = false) => (
     navigation.navigate('DocumentDetail', sort ? { documentId, sort } : { documentId })
@@ -104,9 +101,12 @@ export default function DocumentsScreen() {
       >
         <View style={styles.header}>
           <Text style={styles.title} accessibilityRole="header">Documents</Text>
+          {items.length > 0 || vehicle ? (
+            <RoundButton icon="share" onPress={() => navigation.navigate('ShareRecords')} accessibilityLabel="Share records" />
+          ) : null}
           <AddPill onPress={() => setAdding(true)} accessibilityLabel="Add a document" />
         </View>
-        <View style={styles.homes}><HomeChips flush /></View>
+        <HomeChips flush />
 
         {/* A short list is read faster than it is searched. */}
         {documents !== null && (total > 8 || query) ? (
@@ -128,57 +128,6 @@ export default function DocumentsScreen() {
             />
           </View>
         ) : null}
-        {searching ? null : (
-          <View style={styles.details}>
-            {vehicle || !documentEmailEnabled() ? null : (
-              <RecordRow
-                picture={iconPicture('search')}
-                title="Find my house papers"
-                detail="Bring in what is already in your email"
-                onPress={() => navigation.navigate('FindPapers')}
-              />
-            )}
-            {vehicle ? null : (
-              <>
-                <RecordRow
-                  picture={iconPicture('house')}
-                  title="Whole house"
-                  detail="Insurance, council papers and facts"
-                  onPress={() => navigation.navigate('HouseRoom', { room: null })}
-                />
-                {items.some(isFinish) ? (
-                  <RecordRow
-                    picture={iconPicture('paint')}
-                    title="Finishes"
-                    detail="Paint, tiles and flooring"
-                    onPress={() => navigation.navigate('Finishes')}
-                  />
-                ) : null}
-                <RecordRow
-                  picture={iconPicture('calendar')}
-                  title="Service dates"
-                  detail="What is due next, and how often"
-                  onPress={() => navigation.navigate('Upkeep')}
-                />
-              </>
-            )}
-            {items.length > 0 || vehicle ? (
-              <RecordRow
-                picture={iconPicture('share')}
-                title="Share records"
-                detail="For a repair, a claim or a new owner"
-                onPress={() => navigation.navigate('ShareRecords')}
-              />
-            ) : null}
-            <RecordRow
-              picture={iconPicture('person')}
-              title="Account"
-              detail="Your name, your household and signing out"
-              onPress={() => navigation.navigate('Profile')}
-            />
-          </View>
-        )}
-
         {documents === null && failed ? (
           <EmptyState
             icon="document"
@@ -201,7 +150,7 @@ export default function DocumentsScreen() {
         ) : (
           <>
             {toSort.length + toCheck > 0 ? (
-              <Section title="To sort" first={searching}>
+              <Section title="To sort" first>
                 {toCheck > 0 ? (
                   <RecordRow
                     picture={iconPicture('mail')}
@@ -225,7 +174,7 @@ export default function DocumentsScreen() {
             {sorted.length > 0 || only ? (
               <Section
                 title={only ? DOCUMENT_KIND_PLURALS[only] : 'All types'}
-                first={searching && toSort.length === 0}
+                first={toSort.length + toCheck === 0}
                 action={kinds.length > 1 ? (
                   <LinkButton label="Choose a type" onPress={() => setChoosing(true)} />
                 ) : null}
@@ -234,7 +183,7 @@ export default function DocumentsScreen() {
               </Section>
             ) : null}
             {looseFound.length > 0 ? (
-              <Section title="No details yet" first={searching && toSort.length + sorted.length === 0}>
+              <Section title="No details yet" first={toCheck + toSort.length + sorted.length === 0 && !only}>
                 {looseFound.map((one) => (
                   <LooseFileRow
                     key={one.path}
@@ -255,16 +204,13 @@ export default function DocumentsScreen() {
           <View style={styles.email}>
             <RecordRow
               picture={iconPicture('mail')}
-              title="Add documents by email"
-              detail="Forward receipts and manuals"
-              onPress={() => setEmailing(true)}
+              title="Papers from your email"
+              detail="Find old ones, or forward new ones"
+              onPress={() => navigation.navigate('FindPapers')}
             />
           </View>
         ) : null}
       </ScrollView>
-      {activeProperty ? (
-        <EmailDocumentsSheet visible={emailing} home={activeProperty} onClose={() => setEmailing(false)} />
-      ) : null}
 
       <Sheet visible={choosing} title="Choose a type" onClose={() => setChoosing(false)}>
         <View>
@@ -290,6 +236,10 @@ export default function DocumentsScreen() {
           about={vehicle}
           locations={locations}
           file={detailing}
+          onEmail={vehicle || !documentEmailEnabled() ? undefined : () => {
+            setAdding(false);
+            navigation.navigate('FindPapers');
+          }}
           onClose={() => {
             setAdding(false);
             setDetailing(null);
@@ -309,16 +259,15 @@ export default function DocumentsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   content: { paddingHorizontal: GUTTER, flexGrow: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   title: {
     flex: 1, minWidth: 0, fontSize: 30, lineHeight: 35, letterSpacing: -0.6, fontWeight: Typography.bold,
     color: Colors.textPrimary,
   },
-  homes: { marginHorizontal: -GUTTER },
   waiting: { marginTop: 48 },
   email: { marginTop: 24 },
   search: {
-    flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4, paddingLeft: 14, borderRadius: 28,
+    flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 12, paddingLeft: 14, borderRadius: 28,
     borderWidth: 1, borderColor: Colors.hairline,
   },
   searchOn: { borderColor: Colors.primary },
@@ -326,7 +275,6 @@ const styles = StyleSheet.create({
     flex: 1, minWidth: 0, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 8, borderRadius: 12, fontSize: 16,
     color: Colors.textPrimary,
   },
-  details: { paddingTop: 4 },
   empty: { borderTopWidth: 1, borderTopColor: Colors.hairline, marginTop: GUTTER, paddingTop: GUTTER, gap: 6 },
   emptyTitle: { fontSize: 20, lineHeight: 26, fontWeight: Typography.bold, color: Colors.textPrimary },
   words: { fontSize: 16, lineHeight: 22, color: Colors.textPrimary },

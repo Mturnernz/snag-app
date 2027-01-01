@@ -1,12 +1,14 @@
 import React from 'react';
 
-import { drawing, type DrawingName } from './art';
+import { drawing, viewBox, type DrawingName } from './art';
 
 /** The browser draws its own `<svg>`; react-native-svg would build every shape as a component. */
-export default function Drawing({ name, wall }: { name: DrawingName; wall?: string | null }) {
+export default function Drawing({ name, wall, close }: {
+  name: DrawingName; wall?: string | null; close?: boolean;
+}) {
   return React.createElement('svg', {
     xmlns: 'http://www.w3.org/2000/svg',
-    viewBox: '0 0 350 240',
+    viewBox: viewBox(close),
     preserveAspectRatio: 'xMidYMid slice',
     'aria-hidden': true,
     focusable: 'false',

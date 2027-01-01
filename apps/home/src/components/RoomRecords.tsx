@@ -11,7 +11,7 @@ import { finishesOf, finishOf, isFinish, surfacesOf } from '../lib/finishes';
 import { itemLine, itemPicture } from '../lib/record';
 import type { HouseDocument, RootStackParamList, Thing } from '../types';
 import { ItemPapers } from './DocumentRow';
-import PictureView from './PictureView';
+import { FinishDot } from './PictureView';
 import { PAPERS_UNDER_ROW, RecordRow, Section } from './RecordParts';
 
 const REST: { title: string; kinds: Thing['kind'][] }[] = [
@@ -73,7 +73,6 @@ export default function RoomRecords({ items, all, documents, urls }: {
               const name = thingHeadline(thing);
               const said = surfacesOf(thing);
               const where = [said === name ? '' : said, thingDetailLine(thing)].filter(Boolean).join(', ');
-              const paint = thing.kind === 'finish';
               return (
                 <View key={thing.id} style={styles.finish}>
                   <Pressable
@@ -81,17 +80,7 @@ export default function RoomRecords({ items, all, documents, urls }: {
                     accessibilityRole="button"
                     accessibilityLabel={[name, where].filter(Boolean).join(', ')}
                   >
-                    {/* No colour recorded is an outline, never a grey that could be one. */}
-                    {paint ? (
-                      <View style={[styles.swatch, colour ? { backgroundColor: colour } : styles.noColour]} />
-                    ) : (
-                      <PictureView
-                        picture={itemPicture(thing)}
-                        url={urls[thing.photoPaths[0] ?? '']}
-                        iconSize={28}
-                        style={styles.swatch}
-                      />
-                    )}
+                    <View style={styles.dot}><FinishDot colour={colour} size={64} /></View>
                     <Text style={styles.name} numberOfLines={2}>{name}</Text>
                     {where ? <Text style={styles.where} numberOfLines={2}>{where}</Text> : null}
                   </Pressable>
@@ -112,8 +101,7 @@ const styles = StyleSheet.create({
   stripRow: { gap: 12, paddingHorizontal: 20, paddingTop: 4 },
   finish: { width: 146 },
   finishPapers: { borderLeftWidth: 0, paddingLeft: 0, marginTop: 4 },
-  swatch: { height: 92, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(23, 25, 27, 0.14)', marginBottom: 8 },
-  noColour: { borderStyle: 'dashed', borderColor: '#7C868A' },
+  dot: { marginBottom: 8 },
   name: { fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
   where: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
 });

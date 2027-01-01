@@ -145,8 +145,8 @@ export const surfacesOf = (thing: Thing) => paintAreas(thing.notes).join(', ')
 export function finishPicture(finish: Finish): Picture {
   const withPhoto = finish.records.find((one) => one.photoPaths.length > 0) ?? finish.records[0];
   const picture = itemPicture(withPhoto);
-  return finish.colour && finish.type === 'Paint'
-    ? { ...picture, path: null, colour: finish.colour }
+  return finish.colour
+    ? { ...picture, path: finish.type === 'Paint' ? null : picture.path, colour: finish.colour }
     : picture;
 }
 

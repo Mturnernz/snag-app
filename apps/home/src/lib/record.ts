@@ -5,6 +5,7 @@ import type { IconName } from '@snag/app-core/components/Icon';
 import { roomIcon } from '@snag/app-core/lib/roomIcon';
 
 import type { DrawingName } from '../drawings/art';
+import { drawingFor } from './itemDrawing';
 import type { HouseDocument, Snag, Thing } from '../types';
 import { doneName } from './upkeep';
 
@@ -69,6 +70,8 @@ export interface Picture {
   /** The colour's name, written on it where there is room. */
   colourName: string | null;
   icon: IconName;
+  /** A paint, a tile or any other finish: in a list it is a circle of its colour, never a picture. */
+  finish?: boolean;
 }
 
 const ROOM_DRAWINGS: Partial<Record<IconName, DrawingName>> = {
@@ -110,18 +113,6 @@ const DRAWING_SIDES: Partial<Record<DrawingName, string>> = {
 export const roomSide = (picture: Picture | undefined) => (
   (picture?.drawing && DRAWING_SIDES[picture.drawing.name]) ?? picture?.colour ?? '#6F7B80');
 
-const ITEM_DRAWINGS: [RegExp, DrawingName][] = [
-  [/\bdish\s?(washer|drawer)/i, 'dishwasher'],
-  [/\brange\s?hood\b|\bextractor\b/i, 'rangehood'],
-  [/\b(cook\s?top|hob)\b/i, 'cooktop'],
-  [/\b(oven|stove|range)\b/i, 'oven'],
-  [/\b(fridge|freezer|refrigerator)\b/i, 'fridge'],
-  [/\b(washing machine|washer|dryer)\b/i, 'washer'],
-  [/\bheat\s?pump\b|\bair\s?con/i, 'heatPump'],
-  [/\b(hot water|water heater)\b/i, 'hotWater'],
-  [/\bsmoke (alarm|detector)/i, 'smokeAlarm'],
-];
-
 const KIND_ICONS: Record<Thing['kind'], IconName> = {
   appliance: 'thing',
   finish: 'paint',
@@ -142,23 +133,23 @@ export function itemPicture(thing: Pick<Thing, 'kind' | 'name' | 'spec' | 'photo
       colour: null, colourName: null, icon: 'thing',
     };
   }
-  const colour = thing.kind === 'finish' ? swatchColour(thing.spec) : null;
-  const found = thing.kind === 'finish' || thing.kind === 'consumable'
-    ? undefined
-    : ITEM_DRAWINGS.find(([words]) => words.test(thing.name ?? ''))?.[1];
+  const finish = thing.kind === 'finish' || thing.kind === 'tile';
+  const colour = finish ? swatchColour(thing.spec) : null;
   // A tile is drawn; the other finishes of its kind (lib/finishes.ts) are not tiles.
   const other = thing.kind === 'tile' ? thing.spec?.finish : undefined;
-  const name = other ? undefined : found ?? (thing.kind === 'tile' ? 'tile' : undefined);
+  // Tablets are not a dishwasher, so a consumable is a pack whatever its name.
+  const name: DrawingName | null = thing.kind === 'finish' || thing.kind === 'contact' || other ? null
+    : thing.kind === 'tile' ? 'tile'
+      : thing.kind === 'consumable' ? 'pack'
+        : drawingFor(thing.name) ?? (thing.kind === 'appliance' ? 'appliance' : null);
   return {
     // A tin of paint is known by its colour before the photo of its lid.
-    path: colour ? null : thing.photoPaths[0] ?? null,
+    path: colour && thing.kind === 'finish' ? null : thing.photoPaths[0] ?? null,
     drawing: name ? { name } : null,
     colour,
     colourName: null,
-    icon: other === 'Wallpaper' || other === 'Stain' ? 'paint'
-      : thing.kind === 'fitting' && !/\b(light|lamp|bulb|downlight)/i.test(thing.name ?? '')
-        ? (/\b(tap|mixer|shower|spout)/i.test(thing.name ?? '') ? 'drop' : 'wrench')
-        : KIND_ICONS[thing.kind],
+    icon: other === 'Wallpaper' || other === 'Stain' ? 'paint' : thing.kind === 'fitting' ? 'wrench' : KIND_ICONS[thing.kind],
+    ...(finish ? { finish } : null),
   };
 }
 

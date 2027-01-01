@@ -19,6 +19,7 @@ import { deleteStoredFiles, updateThing } from '@snag/app-core/lib/supabase';
 
 import { clearVehicleDate, deleteVehicle, keepWork, setVehicleDate } from '../lib/dates';
 import { isWorkDone, itemLine, itemPicture, papersNotUnder } from '../lib/record';
+import { drawingFor } from '../lib/itemDrawing';
 import { dueNow } from '../lib/upkeep';
 import {
   datesOf, hasOwnPlace, partsOf, spent, typeOf, vehicleDocuments, vehicleFacts, vehicleHistory, vehicleLine, VEHICLES,
@@ -212,7 +213,7 @@ export default function VehicleView({
         {parts.map((part) => (
           <View key={part.id}>
             <RecordRow
-              picture={part.photoPaths[0] ? itemPicture(part) : iconPicture('wrench')}
+              picture={part.photoPaths[0] || drawingFor(part.name) ? itemPicture(part) : iconPicture('wrench')}
               url={urls[part.photoPaths[0] ?? '']}
               title={thingHeadline(part)}
               detail={part.name ? itemLine(part) || null : null}

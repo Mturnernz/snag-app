@@ -13,7 +13,7 @@ import { hasOwnPlace } from '../lib/vehicles';
 import type { Picture } from '../lib/record';
 import { dueNow, overdue } from '../lib/upkeep';
 import type { Snag } from '../types';
-import PictureView from './PictureView';
+import PictureView, { FinishDot } from './PictureView';
 
 /** The page's own gutter. */
 export const GUTTER = 20;
@@ -47,7 +47,9 @@ export function RecordRow({
 }) {
   const body = (
     <>
-      {lead ?? (picture ? <PictureView picture={picture} url={url} style={styles.thumb} /> : null)}
+      {lead ?? (picture?.finish ? (
+        <View style={[styles.thumb, styles.finish]}><FinishDot colour={picture.colour} size={28} /></View>
+      ) : picture ? <PictureView picture={picture} url={url} style={styles.thumb} /> : null)}
       <View style={styles.words}>
         <Text style={styles.title} numberOfLines={2}>{title}</Text>
         {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
@@ -325,6 +327,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 14,
   },
   thumb: { width: 62, height: 52, borderRadius: 12 },
+  finish: { alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, minWidth: 0 },
   title: { fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
   detail: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },

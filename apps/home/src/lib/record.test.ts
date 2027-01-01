@@ -38,7 +38,7 @@ describe('what an item looks like', () => {
   it('is its photo, then a drawing of one, and a paint is its colour', () => {
     expect(itemPicture(item({ photoPaths: ['h/a.jpg'] }))).toMatchObject({ path: 'h/a.jpg' });
     expect(itemPicture(item({ name: 'Bosch dishwasher' })).drawing).toEqual({ name: 'dishwasher' });
-    expect(itemPicture(item({ name: 'Trailer' })).drawing).toBeNull();
+    expect(itemPicture(item({ name: 'Trailer' })).drawing).toEqual({ name: 'appliance' });
     expect(itemPicture(item({ kind: 'finish', name: 'Wan White', spec: { hex: '#eae8df' }, photoPaths: ['h/tin.jpg'] })))
       .toMatchObject({ path: null, colour: expect.stringMatching(/eae8df/i) });
   });
@@ -82,9 +82,15 @@ describe('history', () => {
 
 it('draws a tap as a tap, and only a tile as a tile', () => {
   const picture = (over: object) => itemPicture({ kind: 'fitting', name: null, spec: {}, photoPaths: [], ...over } as never);
-  expect(picture({ name: 'Sink Tap' }).icon).toBe('drop');
-  expect(picture({ name: 'Hall light' }).icon).toBe('bulb');
-  expect(picture({ name: 'Door handles' }).icon).toBe('wrench');
-  expect(picture({ kind: 'tile' }).drawing).toEqual({ name: 'tile' });
-  expect(picture({ kind: 'tile', spec: { finish: 'Wallpaper' } })).toMatchObject({ drawing: null, icon: 'paint' });
+  expect(picture({ name: 'Sink Tap' }).drawing).toEqual({ name: 'tap' });
+  expect(picture({ name: 'Hall light' }).drawing).toEqual({ name: 'light' });
+  expect(picture({ name: 'Grab bar' })).toMatchObject({ drawing: null, icon: 'wrench' });
+  // Named after what it goes in, and not one.
+  expect(picture({ kind: 'consumable', name: 'Dishwasher tablets' }).drawing).toEqual({ name: 'pack' });
+  // A finish says so, whatever it is called, and a list draws it as a circle.
+  expect(picture({ kind: 'tile', name: 'Shower tile' })).toMatchObject({ drawing: { name: 'tile' }, finish: true });
+  expect(picture({ kind: 'finish', name: 'Door' })).toMatchObject({ drawing: null, finish: true });
+  expect(picture({ kind: 'tile', spec: { finish: 'Wallpaper', hex: '#abc' } }))
+    .toMatchObject({ drawing: null, icon: 'paint', finish: true, colour: '#AABBCC' });
+  expect(picture({ name: 'Sink Tap' }).finish).toBeUndefined();
 });

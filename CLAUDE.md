@@ -155,6 +155,19 @@ The owner's decisions. **Where anything here disagrees about documents in Snag H
   item's row; a room's own have the same on their *Documents* heading (the owner's decision). Each opens alone, a grey
   line down its side joins it to its item, and nothing remembers it. A room's page still shows them all.
 
+#### A drawing for every item (1 January 2027)
+
+The owner's decisions. **Where anything above disagrees about an item's picture in Snag Home, this wins.**
+
+- **In the list of rooms every item has its drawing to the left of its name**, under the room's picture, so no words
+  move. It is always the drawing there, never the item's photo. Everywhere else a photo still comes first.
+- **`lib/itemDrawing.ts` is which name gets which**, and the first match wins: the longer name goes before the word inside
+  it (a microwave oven before an oven). Add the name to `itemDrawing.test.ts` with it. The drawings are
+  `drawings/items.ts`, each one thing in the middle 220 of the box, because that square is all a small one shows
+  (`close`). An appliance none of them names is a plug; a fitting is the wrench; a consumable is a pack, whatever its name.
+- **Paint, tiles, wallpaper and every other finish are always a circle in a list or on a room's page** (`FinishDot`), never
+  a drawing or a photo: filled with the colour recorded, dashed where there is none. An item's own page keeps its photo.
+
 #### The top row (1 January 2027)
 
 The owner's choice from a preview (option A: *Add* keeps its word; a round camera button was turned down).

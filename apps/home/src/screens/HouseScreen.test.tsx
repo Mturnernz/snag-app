@@ -7,6 +7,8 @@ import { FirstCaptureProvider } from '@snag/app-core/hooks/useFirstCapture';
 import { COMMON_ROOMS } from '../types';
 import { document } from '../test/documentFixture';
 import { upkeep } from '../test/upkeepFixture';
+import Drawing from '../drawings/Drawing';
+import { FinishDot } from '../components/PictureView';
 
 // Label reading is off for v1 (lib/labelReading.ts). These specs pin how it
 // behaves when it is on, so it comes back as it went; the off state has its own.
@@ -133,6 +135,7 @@ async function open() {
 }
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 
+afterEach(cleanup);
 beforeEach(() => {
   jest.clearAllMocks();
   arrange();
@@ -632,6 +635,23 @@ describe('the list in place of the cards', () => {
     await press(r, 'Show as cards');
     await turned();
     expect(texts(r)).toContain('4 items');
+  });
+
+  it('draws every item beside its name, never its photo, and a finish as a circle', async () => {
+    mock_getThings.mockResolvedValue([
+      thing({ id: 'mw', name: 'Microwave oven', room: 'Kitchen', photoPaths: ['h/label.jpg'] }),
+      thing({ id: 'p', kind: 'finish', name: 'Wan White', room: 'Kitchen', spec: { hex: '#eae8df' } }),
+      thing({ id: 't', kind: 'tile', name: 'Floor tile', room: 'Kitchen', photoPaths: ['h/tile.jpg'] }),
+    ]);
+    const r = await open();
+    await press(r, 'Show as a list');
+    await turned();
+    const inside = (label: string) => pressable(r, label)!;
+    expect(inside('Microwave oven').findByType(Drawing).props).toMatchObject({ name: 'microwave', close: true });
+    expect(inside('Wan White').findByType(FinishDot).props.colour).toBe('#EAE8DF');
+    // No colour recorded is a dashed circle, not a drawing of tiles and not its photo.
+    expect(inside('Floor tile').findByType(FinishDot).props.colour).toBeNull();
+    expect(inside('Floor tile').findAllByType(Drawing)).toHaveLength(0);
   });
 
   it('opens a room and an item, and still adds a room', async () => {

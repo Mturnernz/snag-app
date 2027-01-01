@@ -1,3 +1,6 @@
+import { ITEM_ART } from './items';
+import { b, l, N, o, p } from './pieces';
+
 /**
  * The drawings that stand in for a photo nobody has taken yet.
  *
@@ -6,14 +9,6 @@
  * recorded is drawn in its own colour. A drawing is never kept and never
  * exported: it is what the page shows while there is no picture.
  */
-const b = (x: number, y: number, w: number, h: number, f: string, r = 0) =>
-  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}"/>`;
-const o = (x: number, y: number, r: number, f: string) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
-const l = (d: string, c: string, w = 3) =>
-  `<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
-const p = (d: string, f: string) => `<path d="${d}" fill="${f}"/>`;
-const N = (n: number) => [...Array(n).keys()];
-
 // Pieces more than one drawing uses.
 const win = (x: number, y: number, w: number, h: number) =>
   b(x-6,y-6,w+12,h+12,'#fff')+b(x,y,w,h,'#a8d0e2')+p(`M${x} ${y+h*.7}q${w*.3} ${-h*.3} ${w*.6} 0t${w*.4} 0v${h*.3}H${x}z`,'#74a267')+b(x+w/2-3,y,6,h,'#fff');
@@ -254,6 +249,7 @@ export const DRAWINGS = {
     b(0,0,350,240,'#dfe6e2')+b(0,176,350,64,'#8c9593')+p('M44 178v-34q4-16 26-20l40-6 30-34q8-8 22-8h66q14 0 22 10l26 34 24 8q12 6 12 24v26z','#2f6f9d')+p('M126 116l26-28q4-4 12-4h26v34h-66z','#d7e8ee')+p('M200 84h28q8 0 12 6l20 28h-60z','#d7e8ee')+o(102,180,25,'#22282a')+o(102,180,12,'#aeb7ba')+o(256,180,25,'#22282a')+o(256,180,12,'#aeb7ba')+b(292,140,20,10,'#f5e7b0',4)+b(44,146,10,14,'#b5402f',3),
   caravan: () =>
     b(0,0,350,240,'#d3e6ea')+b(0,184,350,56,'#86a873')+p('M54 180V92q0-34 38-34h160q30 0 36 36l8 86z','#f7f6f2')+b(54,126,238,14,'#d8a13a')+b(82,80,62,38,'#5f8593',7)+b(214,80,52,38,'#5f8593',7)+b(160,82,40,98,'#e3e6e4',4)+o(192,134,3,'#6b7478')+l('M294 176h44','#4b5557',6)+o(120,184,22,'#22282a')+o(120,184,10,'#aeb7ba'),
+  ...ITEM_ART,
 } satisfies Record<string, Draw>;
 
 export type DrawingName = keyof typeof DRAWINGS;
@@ -262,7 +258,10 @@ export function drawing(name: DrawingName, wall?: string | null): string {
   return (DRAWINGS[name] as Draw)(wall);
 }
 
+/** The whole drawing, or the square in the middle of it for a small picture. */
+export const viewBox = (close?: boolean) => (close ? '65 10 220 220' : '0 0 350 240');
+
 /** The whole `<svg>`, for a renderer that takes a string. */
-export function drawingSvg(name: DrawingName, wall?: string | null): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 240" preserveAspectRatio="xMidYMid slice">${drawing(name, wall)}</svg>`;
+export function drawingSvg(name: DrawingName, wall?: string | null, close?: boolean): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox(close)}" preserveAspectRatio="xMidYMid slice">${drawing(name, wall)}</svg>`;
 }

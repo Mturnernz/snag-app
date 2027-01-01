@@ -7,10 +7,10 @@ import { Text } from '@snag/app-core/components/Text';
 import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
 
 import { finishesOf, finishOf } from '../lib/finishes';
-import { countItems, countPapers, countRoom, itemLine, papersInRoom, papersNotUnder, type Picture } from '../lib/record';
+import { countItems, countPapers, countRoom, itemLine, itemPicture, papersInRoom, papersNotUnder, type Picture } from '../lib/record';
 import { DOCUMENT_KIND_LABELS, type HouseDocument, type Thing } from '../types';
 import { ItemPapers } from './DocumentRow';
-import PictureView from './PictureView';
+import PictureView, { FinishDot } from './PictureView';
 import { LinkButton } from './RecordParts';
 
 /** A room page's own headings, in its order (`RoomRecords`). */
@@ -30,6 +30,9 @@ export interface ListedRoom extends HouseRoom { key: string }
  *
  * **Documents start closed, with how many there are** at the end of the item's row,
  * or of the room's own heading. Each opens alone, and nothing remembers it.
+ *
+ * **An item is always its drawing here, never its photo** (the owner's decision): a
+ * label photographed close up says nothing this small. A finish is always a circle.
  *
  * **Every room is a direct child of the one outer view**, because the animation
  * between the two views unfolds them one at a time (`turnRooms.web.ts`).
@@ -86,21 +89,27 @@ export default function RoomList({
                   {some.map((thing) => {
                     const name = thingHeadline(thing);
                     const detail = thing.name ? itemLine(thing, true) : '';
-                    const colour = thing.kind === 'finish' ? finishOf(finishes, thing.id)?.colour : null;
+                    const icon = itemPicture(thing);
                     return (
                       <View key={thing.id}>
-                        <View style={styles.row}>
+                        <View style={[styles.row, styles.itemRow]}>
                           <Pressable
                             onPress={() => onOpenThing(thing)}
                             style={styles.item}
                             accessibilityRole="button"
                             accessibilityLabel={[name, detail].filter(Boolean).join(', ')}
                           >
-                            <View style={styles.itemHead}>
-                              <Text style={styles.itemName} numberOfLines={2}>{name}</Text>
-                              {colour ? <View style={[styles.paint, { backgroundColor: colour }]} /> : null}
+                            <View style={styles.mark}>
+                              {icon.finish ? (
+                                <FinishDot colour={finishOf(finishes, thing.id)?.colour ?? null} />
+                              ) : (
+                                <PictureView picture={{ ...icon, path: null }} iconSize={20} close style={styles.icon} />
+                              )}
                             </View>
-                            {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
+                            <View style={styles.words}>
+                              <Text style={styles.itemName} numberOfLines={2}>{name}</Text>
+                              {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
+                            </View>
                           </Pressable>
                           <PapersToggle
                             count={countPapers(thing, documents)}
@@ -212,10 +221,16 @@ const styles = StyleSheet.create({
   papers: { borderLeftWidth: 1, paddingLeft: 12, marginBottom: 6 },
   document: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', paddingVertical: 5 },
   joined: { borderLeftColor: '#A9B2B5' },
-  item: { flex: 1, minWidth: 0, minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', paddingVertical: 5 },
-  itemHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  itemName: { flexShrink: 1, minWidth: 0, fontSize: 16, lineHeight: 21, fontWeight: Typography.medium, color: Colors.textPrimary },
-  paint: { width: 15, height: 15, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(23, 25, 27, 0.2)' },
+  // Each item's icon stands under the room's picture, so no words move across for it.
+  itemRow: { marginLeft: -INDENT },
+  item: {
+    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: INDENT - THUMB,
+    minHeight: MIN_TOUCH_TARGET, paddingVertical: 5,
+  },
+  mark: { width: THUMB, alignItems: 'center' },
+  icon: { width: 36, height: 36, borderRadius: 9 },
+  words: { flex: 1, minWidth: 0 },
+  itemName: { fontSize: 16, lineHeight: 21, fontWeight: Typography.medium, color: Colors.textPrimary },
   detail: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
   add: { paddingTop: 8 },
 });

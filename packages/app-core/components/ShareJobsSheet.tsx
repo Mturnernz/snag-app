@@ -1,10 +1,10 @@
 import React from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { Text } from '@snag/app-core/components/Text';
-import Sheet from '@snag/app-core/components/Sheet';
-import Button from '@snag/app-core/components/Button';
-import { Segmented } from '@snag/app-core/components/Grouped';
-import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { Text } from './Text';
+import Sheet from './Sheet';
+import Button from './Button';
+import { Segmented } from './Grouped';
+import { Colors, ROW_INSET, Spacing, Typography } from '../constants/theme';
 
 export type ShareNotes = 'out' | 'in';
 
@@ -55,7 +55,8 @@ export default function ShareJobsSheet({
   const jobs = `${jobCount} ${jobCount === 1 ? 'job' : 'jobs'}`;
   const facts = photoCount === null
     ? jobs
-    : `${jobs} · ${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}`;
+    // Snag Home has no middle dots.
+    : `${jobs}${ROW_INSET === 0 ? ', ' : ' · '}${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}`;
   const ready = state === 'ready';
 
   return (

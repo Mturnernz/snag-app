@@ -16,7 +16,7 @@ import { iconPicture, OutlineButton, RecordRow } from './RecordParts';
 
 /** The app's one chip: a sunken well, ink when chosen, in a 48pt target. */
 export function Chip({ label, on, onPress, accessibilityLabel }: {
-  label: string; on: boolean; onPress: () => void; accessibilityLabel?: string;
+  label: string; on?: boolean; onPress: () => void; accessibilityLabel?: string;
 }) {
   return (
     <Pressable
@@ -24,7 +24,7 @@ export function Chip({ label, on, onPress, accessibilityLabel }: {
       style={[styles.chip, on && styles.chipOn]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ selected: on }}
+      accessibilityState={on === undefined ? undefined : { selected: on }}
     >
       <Text style={[styles.chipLabel, on && styles.chipLabelOn]} numberOfLines={1}>{label}</Text>
     </Pressable>

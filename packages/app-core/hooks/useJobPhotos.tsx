@@ -201,7 +201,10 @@ export function useJobPhotos({ snagId, snag, setSnag, busy, setBusy, navigation,
     }
   }
 
-  if (!snag) return { ask: () => setAddingPhoto(true), strip: null, overlays: null };
+  const ask = () => setAddingPhoto(true);
+  // For a page that draws the first photo itself.
+  const open = (index: number) => setViewing(index);
+  if (!snag) return { ask, open, urls: photoUrls, strip: null, overlays: null };
 
   const strip = (
     <>
@@ -304,7 +307,7 @@ export function useJobPhotos({ snagId, snag, setSnag, busy, setBusy, navigation,
     </>
   );
 
-  return { ask: () => setAddingPhoto(true), strip, overlays };
+  return { ask, open, urls: photoUrls, strip, overlays };
 }
 
 const styles = StyleSheet.create({

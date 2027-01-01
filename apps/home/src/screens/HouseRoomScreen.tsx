@@ -18,10 +18,13 @@ import { deleteLocation, renameLocation } from '@snag/app-core/lib/supabase';
 
 import { DocumentRecordRow } from '../components/DocumentRow';
 import FactSheet from '../components/FactSheet';
+import JobRow from '../components/JobRow';
 import PicturePage from '../components/PicturePage';
 import { AddFoot, iconPicture, LinkButton, RecordRow, Section } from '../components/RecordParts';
 import RoomRecords from '../components/RoomRecords';
 import { useAdd } from '../hooks/useAdd';
+import { useJobs } from '../hooks/useJobs';
+import { useNewJob } from '../hooks/useNewJob';
 import { usePlace } from '../hooks/usePlace';
 import {
   countRoom, factsOf, itemsOf, papersInRoom, papersNotUnder, roomPhotoOf, roomPicture,
@@ -68,6 +71,9 @@ function Room({ room }: { room: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   const renameBusy = useRef(false);
   const adding = useAdd({ things, room, onAdded: reload });
+  const { jobs, urls: jobUrls, finish } = useJobs(place?.id ?? null, navigation);
+  const newJob = useNewJob();
+  const todo = (jobs ?? []).filter((job) => job.room === room);
 
   const all = useMemo(() => itemsOf(things ?? []), [things]);
   const items = useMemo(() => thingsInArea(all, room), [all, room]);
@@ -144,6 +150,18 @@ function Room({ room }: { room: string }) {
         ) : (
           <>
             {own ? null : <LinkButton label="Add a photo of this room" onPress={() => setOpen('photo')} />}
+            <Section title="Jobs">
+              {todo.map((job) => (
+                <JobRow
+                  key={job.id}
+                  job={job}
+                  urls={jobUrls}
+                  onPress={() => navigation.navigate('Job', { snagId: job.id })}
+                  onDone={() => { void finish(job); }}
+                />
+              ))}
+              <LinkButton label="New job in here" onPress={() => { void newJob.start({ room }); }} />
+            </Section>
             <RoomRecords items={items} all={all} documents={documents} urls={urls} />
             {rest.length > 0 ? <Section title="Documents">{rest.map(paperRow)}</Section> : null}
           </>
@@ -224,6 +242,7 @@ function Room({ room }: { room: string }) {
       />
       <PhotoViewer visible={open === 'view'} photos={link ? [link] : []} startIndex={0} onClose={() => setOpen(null)} />
       {adding.sheets}
+      {newJob.sheets}
     </>
   );
 }

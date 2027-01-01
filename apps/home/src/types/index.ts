@@ -7,6 +7,12 @@ export type RootStackParamList = {
   Main: { screen: keyof MainTabParamList } | undefined;
   /** A thing's spec sheet. */
   ThingDetail: { thingId: string };
+  /** One job. Also a `home.snags` row; a service date is `UpkeepDetail`. */
+  Job: { snagId: string };
+  /** Everything the jobs need from the shop. */
+  ToBuy: undefined;
+  FinishedJobs: undefined;
+  SendJobs: undefined;
   /** One room of the house record. `null` is Whole house. */
   HouseRoom: { room: string | null };
   /** Paint, tiles and flooring, each once with every room it is in. */
@@ -30,5 +36,6 @@ export type RootStackParamList = {
 
 export type MainTabParamList = {
   House: undefined;
+  Jobs: undefined;
   Documents: undefined;
 };

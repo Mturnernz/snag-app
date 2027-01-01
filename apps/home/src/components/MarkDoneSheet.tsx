@@ -4,6 +4,7 @@ import { snagHeadline } from '@snag/supabase-queries';
 import { showAlert } from '@snag/app-core/lib/alert';
 import { useToast } from '@snag/app-core/hooks/useToast';
 
+import { undoDone } from '../hooks/useJobs';
 import { markDone } from '../lib/dates';
 import { dayWords } from '../lib/record';
 import type { Snag } from '../types';
@@ -41,9 +42,11 @@ export default function MarkDoneSheet({ job, title, by = null, vehicle = false, 
       onClose={onClose}
       onSave={async (done) => {
         if (!job) return;
-        const { job: now, trouble } = await markDone(job, done, about ?? job.linkedThings.map((t) => t.id));
+        const { job: now, trouble, undo } = await markDone(job, done, about ?? job.linkedThings.map((t) => t.id));
         onDone(now);
         if (trouble) showAlert('Partly saved', trouble);
+        // Only a job has a way back: it has left the list.
+        else if (undo) showToast('Marked done', { label: 'Undo', onPress: () => { void undoDone(undo); } });
         else showToast(now.dueAt && now.status !== 'done' ? `Marked done. Next due ${dayWords(now.dueAt)}` : 'Marked done');
       }}
     />

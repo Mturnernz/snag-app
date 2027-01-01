@@ -25,7 +25,8 @@ const NOT_YOURS: Record<string, string[]> = {
   ],
   home: [
     'getProjects', 'getAllProjects', 'getProjectPage', 'createProject', 'updateProject',
-    'setPartBought', 'getSnagAdvice', 'createSupportRequest',
+    // Jobs are in both apps (the owner's decision), so their writes are not listed here.
+    'getSnagAdvice', 'createSupportRequest',
   ],
   projects: [
     'getSnag', 'getSnags', 'createSnag', 'updateSnag', 'setSnagStatus', 'setPartBought',

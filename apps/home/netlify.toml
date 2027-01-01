@@ -17,8 +17,6 @@
   # Shows each home the address its documents can be emailed to. The migration
   # and both functions it needs are live. See src/lib/documentEmail.ts.
   EXPO_PUBLIC_DOCUMENT_EMAIL = "on"
-  # *Report a problem* on an item files a job in Snag (packages/integrations).
-  EXPO_PUBLIC_SEAM_REPORT_PROBLEM = "on"
 
 [[redirects]]
   from = "/*"

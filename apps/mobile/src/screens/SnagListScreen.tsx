@@ -7,8 +7,6 @@ import {
   Pressable,
   StyleSheet,
   BackHandler,
-  Linking,
-  Platform,
   ActivityIndicator,
 } from 'react-native';
 import { Text, TextInput } from '@snag/app-core/components/Text';
@@ -28,7 +26,6 @@ import CaptureSheet from '../components/CaptureSheet';
 import Fab from '@snag/app-core/components/Fab';
 import ExportFooter from '@snag/app-core/components/ExportFooter';
 import ExportSheet, { type ExportScope } from '@snag/app-core/components/ExportSheet';
-import ShareJobsSheet, { type ShareNotes } from '../components/ShareJobsSheet';
 import StickyActionBar from '@snag/app-core/components/StickyActionBar';
 import Button from '@snag/app-core/components/Button';
 import AmendSnagSheet from '../components/AmendSnagSheet';
@@ -37,13 +34,12 @@ import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { useCreateRoom } from '@snag/app-core/hooks/useCreateRoom';
 import { useFirstCapture } from '@snag/app-core/hooks/useFirstCapture';
+import { useShareJobs } from '@snag/app-core/hooks/useShareJobs';
 import { useOnReturn } from '@snag/app-core/hooks/useOnReturn';
 import {
-  createSnag, getComments, getFileUrls, getNotesSince, getSnags, markListSeen, setPartBought,
+  createSnag, getFileUrls, getNotesSince, getSnags, markListSeen, setPartBought,
   setSnagStatus, updateSnag,
 } from '@snag/app-core/lib/supabase';
-import { canShareFiles, shareFile } from '@snag/app-core/lib/share';
-import { saveFile } from '@snag/app-core/lib/download';
 import { showAlert } from '@snag/app-core/lib/alert';
 import { failureReason } from '@snag/app-core/lib/deadline';
 import { takePhoto } from '@snag/app-core/lib/photoUpload';
@@ -52,11 +48,11 @@ import { isForeground, NEW_VISIT_MS, RETURN_RELOAD_MS } from '@snag/app-core/lib
 import InstallCard from '@snag/app-core/components/InstallCard';
 import HomePickerSheet from '@snag/app-core/components/HomePickerSheet';
 import {
-  dueState, exportDateStamp, exportFileName, placeTitle, quoteBrief, searchSnags,
-  shoppingCount, shoppingList, snagExportPhotos, snagExportTable, snagHeadline, snagQuoteTable,
+  dueState, exportDateStamp, placeTitle, searchSnags,
+  shoppingCount, shoppingList, snagExportPhotos, snagExportTable, snagHeadline,
   snagsWithNewNotes, type NoteStamp,
 } from '@snag/supabase-queries';
-import { loadExportImages, renderPdf, writeExport, type ExportFormat } from '@snag/app-core/lib/exportFile';
+import { loadExportImages, writeExport, type ExportFormat } from '@snag/app-core/lib/exportFile';
 import { RootStackParamList, Snag } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -197,14 +193,6 @@ export default function SnagListScreen() {
    */
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const selecting = selected !== null;
-  const [sharing, setSharing] = useState(false);
-  const [shareNotes, setShareNotes] = useState<ShareNotes>('out');
-  const [shareState, setShareState] = useState<'preparing' | 'ready' | 'failed'>('preparing');
-  const [shareError, setShareError] = useState<string | null>(null);
-  const [sharePdf, setSharePdf] = useState<{ bytes: Uint8Array; fileName: string; photoCount: number } | null>(null);
-  const [shareBusy, setShareBusy] = useState(false);
-  /** Bumped per build, so a slower build for the other notes answer cannot land last. */
-  const shareSeq = useRef(0);
   const [amending, setAmending] = useState(false);
   const seenThisVisit = useRef(false);
 
@@ -281,10 +269,17 @@ export default function SnagListScreen() {
     if (awayMs >= NEW_VISIT_MS) markListSeen().then(setSeenBefore).catch(() => {});
   }, RETURN_RELOAD_MS);
 
+  const chosen = useMemo(
+    () => (selected ? [...snags, ...done].filter((snag) => selected.has(snag.id)) : []),
+    [selected, snags, done],
+  );
+  // The PDF for the chosen jobs. Once it has gone, the choosing is over.
+  const share = useShareJobs({ jobs: chosen, place: activeProperty, onSent: stopChoosing });
+
   // The list reads itself again every two minutes while it is what somebody is
   // looking at — see LIST_REFRESH_MS. Not while a sheet is up over it: the
   // sheet is what they are doing, and a list shifting underneath is noise.
-  const sheetUp = justAdded !== null || showExport || placesOpen || capturing || sharing || menuOpen;
+  const sheetUp = justAdded !== null || showExport || placesOpen || capturing || share.visible || menuOpen;
   useEffect(() => {
     if (sheetUp) return undefined;
     const timer = setInterval(() => {
@@ -343,11 +338,6 @@ export default function SnagListScreen() {
     }
   }, [snags, lens]);
 
-  const chosen = useMemo(
-    () => (selected ? [...snags, ...done].filter((snag) => selected.has(snag.id)) : []),
-    [selected, snags, done],
-  );
-
   function startChoosing(id: string) {
     setSelected(new Set([id]));
   }
@@ -375,117 +365,6 @@ export default function SnagListScreen() {
     });
     return () => sub.remove();
   }, [selecting]);
-
-  /**
-   * The PDF for the chosen jobs, made as the sheet opens — see ShareJobsSheet
-   * for why it is not made on the press. Notes are read one job at a time,
-   * never in parallel: the pool is ten connections.
-   */
-  async function prepareShare(notes: ShareNotes) {
-    const mine = ++shareSeq.current;
-    setShareState('preparing');
-    setShareError(null);
-    setSharePdf(null);
-    try {
-      const rows = chosen;
-      const stamp = exportDateStamp();
-      const where = [activeProperty?.suburb, activeProperty?.town].filter(Boolean).join(', ') || null;
-      let noteMap: Record<string, string[]> | undefined;
-      if (notes === 'in') {
-        noteMap = {};
-        for (const row of rows) {
-          try {
-            noteMap[row.id] = (await getComments(row.id)).map((c) => c.body);
-          } catch {
-            noteMap[row.id] = [];
-          }
-        }
-      }
-      const table = snagQuoteTable(rows, { where, stamp, notes: noteMap });
-      const images = await loadExportImages(snagExportPhotos(rows), getFileUrls);
-      const brief = quoteBrief({ where, stamp, rowCount: rows.length, photoCount: images.length });
-      const bytes = renderPdf(table, images, brief);
-      if (mine !== shareSeq.current) return;
-      setSharePdf({ bytes, fileName: exportFileName(table.name, stamp, 'pdf'), photoCount: images.length });
-      setShareState('ready');
-    } catch (err: any) {
-      if (mine !== shareSeq.current) return;
-      setShareError(err?.message ? `Couldn't make the PDF: ${err.message}` : "Couldn't make the PDF.");
-      setShareState('failed');
-    }
-  }
-
-  function openShare() {
-    if (chosen.length === 0) return;
-    setShareNotes('out');
-    setSharing(true);
-    prepareShare('out');
-  }
-
-  function closeShare() {
-    shareSeq.current += 1;
-    setSharing(false);
-  }
-
-  /** Shared or saved, the choosing is over: the jobs have gone where they were going. */
-  function shareDone(words: string) {
-    closeShare();
-    stopChoosing();
-    showToast(words);
-  }
-
-  async function doShare() {
-    if (!sharePdf) return;
-    setShareBusy(true);
-    try {
-      const jobs = `${chosen.length} ${chosen.length === 1 ? 'job' : 'jobs'}`;
-      const outcome = await shareFile(sharePdf.bytes, sharePdf.fileName, 'application/pdf', `${jobs} to quote`);
-      if (outcome === 'shared') shareDone('Shared');
-      else if (outcome === 'saved') shareDone(`${sharePdf.fileName} downloaded`);
-      else if (outcome === 'failed') showAlert("Couldn't share that", 'Try Download PDF instead.');
-    } finally {
-      setShareBusy(false);
-    }
-  }
-
-  async function doDownload() {
-    if (!sharePdf) return;
-    setShareBusy(true);
-    try {
-      const { path } = await saveFile(sharePdf.fileName, sharePdf.bytes, 'application/pdf');
-      shareDone(path ? `Saved to ${sharePdf.fileName}` : `${sharePdf.fileName} downloaded`);
-    } catch (err: any) {
-      showAlert("Couldn't save that", err?.message ?? 'Please try again.');
-    } finally {
-      setShareBusy(false);
-    }
-  }
-
-  /**
-   * A browser cannot attach a file to a `mailto:` link, so this downloads the
-   * PDF and opens a new message, and the toast says to attach it — rather than
-   * an email that arrives with nothing in it.
-   */
-  async function doEmail() {
-    if (!sharePdf) return;
-    setShareBusy(true);
-    try {
-      await saveFile(sharePdf.fileName, sharePdf.bytes, 'application/pdf');
-      const subject = encodeURIComponent(chosen.length === 1 ? 'A job to quote' : 'Jobs to quote');
-      const body = encodeURIComponent(
-        'Hi — could you quote for the jobs in the attached PDF? Each one has a reference to quote against.',
-      );
-      const mailto = `mailto:?subject=${subject}&body=${body}`;
-      // A mail link hands over to the mail app rather than navigating away.
-      if (Platform.OS === 'web') window.location.href = mailto;
-      else await Linking.openURL(mailto);
-      shareDone(`${sharePdf.fileName} downloaded — attach it to the email`);
-    } catch (err: any) {
-      showAlert("Couldn't open an email", err?.message ?? 'Download the PDF and attach it yourself.');
-    } finally {
-      setShareBusy(false);
-    }
-  }
 
   /**
    * An extract of the list.
@@ -1402,7 +1281,7 @@ export default function SnagListScreen() {
           <Button
             label={selected!.size === 1 ? 'Share 1 job' : `Share ${selected!.size} jobs`}
             icon="share-outline"
-            onPress={openShare}
+            onPress={share.open}
             disabled={selected!.size === 0}
             fullWidth
           />
@@ -1414,24 +1293,7 @@ export default function SnagListScreen() {
           accessibilityLabel="Capture a new job"
         />
       )}
-      <ShareJobsSheet
-        visible={sharing}
-        jobCount={chosen.length}
-        photoCount={sharePdf ? sharePdf.photoCount : null}
-        notes={shareNotes}
-        onNotes={(next) => {
-          setShareNotes(next);
-          prepareShare(next);
-        }}
-        state={shareState}
-        error={shareError}
-        canShare={canShareFiles()}
-        busy={shareBusy}
-        onShare={doShare}
-        onDownload={doDownload}
-        onEmail={doEmail}
-        onClose={closeShare}
-      />
+      {share.sheet}
       <CaptureSheet
         visible={capturing}
         disabled={!activeProperty}

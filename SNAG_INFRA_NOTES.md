@@ -781,7 +781,7 @@ Every repeating job reads `upkeep`; everything else reads `issue`.
 - Environment: copy `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` and, if set,
   `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_GOOGLE_SIGN_IN` from `snagv1`. `EXPO_PUBLIC_LABEL_READING`
   belongs to `snag-home` now. Set no `EXPO_PUBLIC_SEAM_*` in the
-  dashboard: unset is off, and the one that is on, `REPORT_PROBLEM`, is in `apps/home/netlify.toml`.
+  dashboard: unset is off, and none is on.
 - Custom domain `home.snaghq.co.nz` or `projects.snaghq.co.nz`. DNS is Netlify's already.
 
 **Both exist, and neither is linked to the repository.** `snag-home-4srh`
@@ -847,7 +847,6 @@ read at build time and off unless the value is exactly `on`:
 | Variable | Set it on | What appears |
 |---|---|---|
 | `EXPO_PUBLIC_SEAM_JOB_ITEMS` | `snagv1` | Linked items, their parts and their history on a job |
-| `EXPO_PUBLIC_SEAM_REPORT_PROBLEM` | `snag-home` | *Report a problem* on an item, filed in Snag. On, in `apps/home/netlify.toml` |
 | `EXPO_PUBLIC_SEAM_SHOPPING` | `snag-home` | The cart and *Running low* on an item |
 | `EXPO_PUBLIC_SEAM_HANDOVER` | `snag-home` and `snag-projects` | *Installed during* on an item; what a project left behind |
 | `EXPO_PUBLIC_SEAM_PUNCH_LIST` | `snag-projects` | *To sort out* on a project |

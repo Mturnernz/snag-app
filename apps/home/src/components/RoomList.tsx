@@ -7,6 +7,7 @@ import { Text } from '@snag/app-core/components/Text';
 import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
 
 import { finishesOf, finishOf } from '../lib/finishes';
+import { countJobs } from '../lib/jobs';
 import { countItems, countPapers, countRoom, itemLine, itemPicture, papersInRoom, papersNotUnder, type Picture } from '../lib/record';
 import { DOCUMENT_KIND_LABELS, type HouseDocument, type Thing } from '../types';
 import { ItemPapers } from './DocumentRow';
@@ -38,7 +39,7 @@ export interface ListedRoom extends HouseRoom { key: string }
  * between the two views unfolds them one at a time (`turnRooms.web.ts`).
  */
 export default function RoomList({
-  rooms, items, documents, pictures, urls, onOpenRoom, onOpenThing, onOpenDocument, onAddRoom, spot,
+  rooms, items, documents, pictures, jobsIn, urls, onOpenRoom, onOpenThing, onOpenDocument, onAddRoom, spot,
 }: {
   rooms: ListedRoom[];
   /** The home's items, for a paint that takes the colour it was given in another room. */
@@ -46,6 +47,8 @@ export default function RoomList({
   /** The home's documents: each room lists its own. */
   documents: HouseDocument[];
   pictures: Map<string, Picture>;
+  /** How many jobs a room has, said under its name. */
+  jobsIn: (room: string) => number;
   urls: Record<string, string>;
   onOpenRoom: (room: ListedRoom) => void;
   onOpenThing: (thing: Thing) => void;
@@ -66,6 +69,7 @@ export default function RoomList({
       {rooms.map((room, i) => {
         const picture = pictures.get(room.name)!;
         const papers = papersInRoom(documents, room.name);
+        const jobs = jobsIn(room.name);
         const rest = papersNotUnder(room.recorded, papers);
         return (
           <View key={room.key} ref={spot(room.key, 'whole')} style={[styles.room, i > 0 && styles.line]}>
@@ -73,12 +77,17 @@ export default function RoomList({
               onPress={() => onOpenRoom(room)}
               style={styles.head}
               accessibilityRole="button"
-              accessibilityLabel={`${room.name}, ${countRoom(room.recorded.length, papers.length).toLowerCase()}`}
+              accessibilityLabel={[
+                room.name, countRoom(room.recorded.length, papers.length).toLowerCase(), jobs > 0 ? countJobs(jobs) : null,
+              ].filter(Boolean).join(', ')}
             >
               <View ref={spot(room.key, 'picture')}>
                 <PictureView picture={picture} url={urls[picture.path ?? '']} style={styles.thumb} />
               </View>
-              <Text style={styles.name} numberOfLines={2}>{room.name}</Text>
+              <View style={styles.names}>
+                <Text style={styles.name} numberOfLines={2}>{room.name}</Text>
+                {jobs > 0 ? <Text style={styles.jobs}>{countJobs(jobs)}</Text> : null}
+              </View>
             </Pressable>
             {room.recorded.length + papers.length === 0 ? <Text style={styles.none}>{countItems(0)}</Text> : null}
             {SORTS.map(({ title, kinds }) => {
@@ -198,8 +207,10 @@ const styles = StyleSheet.create({
   line: { borderTopWidth: 1, borderTopColor: Colors.hairline },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MIN_TOUCH_TARGET, marginRight: 52 },
   thumb: { width: THUMB, height: THUMB, borderRadius: 12 },
+  names: { flex: 1, minWidth: 0 },
+  jobs: { fontSize: 14, lineHeight: 19, fontWeight: Typography.semibold, color: Colors.primary },
   name: {
-    flex: 1, minWidth: 0, fontSize: 21, lineHeight: 26, fontWeight: Typography.bold, color: Colors.textPrimary,
+    fontSize: 21, lineHeight: 26, fontWeight: Typography.bold, color: Colors.textPrimary,
   },
   none: { marginLeft: INDENT, fontSize: 14, lineHeight: 19, color: Colors.textMuted },
   sort: { marginLeft: INDENT, marginRight: 52, marginTop: 8 },

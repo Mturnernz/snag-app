@@ -59,7 +59,9 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   },
   getLabelReadingsToCheck: (...a: unknown[]) => mock_getLabelReadingsToCheck(...a),
   getThings: (...a: unknown[]) => mock_getThings(...a),
-  getSnags: (...a: unknown[]) => mock_getSnags(...a),
+  // As Postgres does: a service date and a job are two kinds of one row.
+  getSnags: async (filter: any) => ((await mock_getSnags(filter)) ?? [])
+    .filter((row: any) => (row.kind ?? (row.repeatDays ? 'upkeep' : 'issue')) === filter.kind),
   getDocuments: (...a: unknown[]) => mock_getDocuments(...a),
   getFileUrl: async () => null,
   getFileUrls: (...a: unknown[]) => mock_getFileUrls(...a),
@@ -342,23 +344,17 @@ describe('the line about something due', () => {
     expect(texts(await open()).join(' ')).not.toMatch(/gutters|overdue|are due/i);
   });
 
-  it('opens the one thing, on the item it is about when there is one', async () => {
-    mock_getSnags.mockResolvedValue([upkeep({ dueAt: inDays(-3), linkedThings: [{ id: 't9' }] as any })]);
-    const r = await open();
-    await press(r, 'Clear the gutters, 3 days overdue');
-    expect(mock_navigate).toHaveBeenCalledWith('ThingDetail', { thingId: 't9' });
-  });
-
-  it('counts several and lists them, soonest first', async () => {
+  it('names the one, or counts several, and goes to Jobs, where they are listed', async () => {
+    mock_getSnags.mockResolvedValue([upkeep({ dueAt: inDays(-3) })]);
+    await press(await open(), 'Clear the gutters, 3 days overdue');
+    expect(mock_navigate).toHaveBeenLastCalledWith('Main', { screen: 'Jobs' });
+    cleanup();
     mock_getSnags.mockResolvedValue([
       upkeep({ id: 'b', description: 'Service the car', dueAt: inDays(2) }), upkeep({ id: 'a', dueAt: inDays(-3) }),
     ]);
     const r = await open();
     await press(r, '2 things are due, 1 overdue');
-    const all = texts(r);
-    expect(all.indexOf('Clear the gutters')).toBeLessThan(all.indexOf('Service the car'));
-    await press(r, 'Service the car');
-    expect(mock_navigate).toHaveBeenCalledWith('UpkeepDetail', { snagId: 'b' });
+    expect(mock_navigate).toHaveBeenLastCalledWith('Main', { screen: 'Jobs' });
   });
 
   it('says whose they are once there is more than one home, and is red only when one is overdue', async () => {
@@ -382,6 +378,30 @@ describe('the line about something due', () => {
     mock_getSnags.mockRejectedValue(new Error('offline'));
     mock_getThings.mockResolvedValue([thing({ room: 'Deck' })]);
     expect(tiles(await open())).toHaveLength(1);
+  });
+});
+
+describe('jobs, on the records', () => {
+  const todo = (over: object = {}) => upkeep({
+    id: 'j1', kind: 'issue', description: 'Tap drips', room: 'Laundry', dueAt: null, repeatDays: null, ...over,
+  });
+
+  it('says how many a room has, in the cards and in the list, and nothing where there are none', async () => {
+    mock_getThings.mockResolvedValue([thing({ room: 'Laundry' }), thing({ id: 't2', room: 'Kitchen' })]);
+    mock_getSnags.mockResolvedValue([todo(), todo({ id: 'j2' })]);
+    const r = await open();
+    const labels = r.root.findAll((n) => typeof n.type !== 'string' && typeof n.props?.accessibilityLabel === 'string')
+      .map((n) => n.props.accessibilityLabel);
+    expect(labels).toContain('Laundry, 1 item, 2 jobs');
+    expect(labels).toContain('Kitchen, 1 item');
+  });
+
+  it('finds one by its words', async () => {
+    mock_getSnags.mockResolvedValue([todo()]);
+    const r = await open();
+    await search(r, 'drips');
+    await press(r, 'Tap drips, Laundry');
+    expect(mock_navigate).toHaveBeenCalledWith('Job', { snagId: 'j1' });
   });
 });
 

@@ -15,6 +15,7 @@ import Sheet from '@snag/app-core/components/Sheet';
 import SignedImage from '@snag/app-core/components/SignedImage';
 import { Text } from '@snag/app-core/components/Text';
 import { Colors, Spacing, Typography } from '@snag/app-core/constants/theme';
+import { renovations } from '@snag/integrations';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { showAlert } from '@snag/app-core/lib/alert';
 import {
@@ -26,6 +27,7 @@ import { documentIcon } from '../components/DocumentRow';
 import PdfPaper from '../components/PdfPaper';
 import PicturePage from '../components/PicturePage';
 import { Foot, iconPicture, LinkButton, RecordRow, Section, SolidButton } from '../components/RecordParts';
+import RenovationField, { NO_RENOVATION, type RenovationAnswer } from '../components/RenovationField';
 import ShareDocumentSheet from '../components/ShareDocumentSheet';
 import {
   detailsFrom, draftOf, EMPTY_DRAFT, FOR_NOTHING, type DocumentDraft, type DocumentFor,
@@ -55,6 +57,7 @@ export default function DocumentDetailScreen() {
   const [editing, setEditing] = useState<'details' | 'for' | null>(null);
   const [draft, setDraft] = useState<DocumentDraft>(EMPTY_DRAFT);
   const [target, setTarget] = useState<DocumentFor>(FOR_NOTHING);
+  const [reno, setReno] = useState<RenovationAnswer>(NO_RENOVATION);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -105,6 +108,7 @@ export default function DocumentDetailScreen() {
     setTarget({
       wholeHouse: document.wholeHouse, thingIds: document.things.map((t) => t.id), locationIds: document.rooms.map((r) => r.id),
     });
+    setReno({ projectId: document.projectId, paid: false });
     setEditing(what);
   }
 
@@ -115,6 +119,7 @@ export default function DocumentDetailScreen() {
     try {
       if (editing === 'for') {
         await setDocumentFor(document.id, target.wholeHouse, target.thingIds, target.locationIds);
+        if (reno.projectId !== document.projectId) await renovations.setDocument(document.id, reno.projectId, reno.paid);
       } else {
         const result = detailsFrom(draft, things.filter((t) => document.things.some((d) => d.id === t.id)));
         if ('problem' in result) {
@@ -257,6 +262,14 @@ export default function DocumentDetailScreen() {
                 />
               );
             })}
+            {document.projectId ? (
+              <RecordRow
+                picture={iconPicture('projects')}
+                title={document.projectName ?? 'Renovation'}
+                detail="Renovation"
+                onPress={() => navigation.navigate('Renovation', { projectId: document.projectId! })}
+              />
+            ) : null}
           </Section>
         )}
 
@@ -320,13 +333,23 @@ export default function DocumentDetailScreen() {
       >
         {problem ? <Text style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
         {editing === 'for' ? (
-          <DocumentForField
-            value={target}
-            onChange={setTarget}
-            things={subjectsOf(things)}
-            locations={locations}
-            wholeHouseOffered={!things.some((t) => isVehicle(t) && hasOwnPlace(t))}
-          />
+          <>
+            <DocumentForField
+              value={target}
+              onChange={setTarget}
+              things={subjectsOf(things)}
+              locations={locations}
+              wholeHouseOffered={!things.some((t) => isVehicle(t) && hasOwnPlace(t))}
+            />
+            <RenovationField
+              propertyId={document.propertyId}
+              value={reno}
+              was={document.projectId}
+              onChange={setReno}
+              invoice={document.kind === 'receipt'}
+              cost={document.amount === null ? '' : String(document.amount)}
+            />
+          </>
         ) : (
           <DocumentFields draft={draft} onChange={setDraft} />
         )}

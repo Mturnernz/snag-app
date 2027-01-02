@@ -14,6 +14,7 @@ import { failureReason } from '@snag/app-core/lib/deadline';
 import {
   compressAndUpload, PHOTO_PICK_LIMIT, photoFileName, pickPhotos, takePhoto,
 } from '@snag/app-core/lib/photoUpload';
+import { renovations } from '@snag/integrations';
 import { showAlert } from '@snag/app-core/lib/alert';
 import { createDocument, deleteStoredFiles, getSnags, readDocument, uploadFile } from '@snag/app-core/lib/supabase';
 
@@ -27,6 +28,7 @@ import { dateSetBy, datesOf, hasOwnPlace, isVehicle } from '../lib/vehicles';
 import type { Location, Snag, Thing } from '../types';
 import { DocumentFields, DocumentForField } from './DocumentFields';
 import { iconPicture, RecordRow } from './RecordParts';
+import RenovationField, { NO_RENOVATION, type RenovationAnswer } from './RenovationField';
 
 /** `read-document` takes ten. */
 const MAX_PAGES = 10;
@@ -43,6 +45,8 @@ interface Props {
   about?: Thing | null;
   /** Added from a room's page: that room is already chosen, and an item may join it. */
   room?: Location | null;
+  /** Added from a renovation's page: that renovation is already chosen. */
+  renovation?: { id: string; name: string } | null;
   /** A file already attached to an item, being given its details. It moves into the document. */
   file?: { path: string; thing: Thing } | null;
   /** Offers the papers already in somebody's email, where the page can open that. */
@@ -70,13 +74,14 @@ const stem = (path: string) => documentName(path).replace(/\.[a-z0-9]{2,4}$/i, '
  * ever point at them. A file that was already on an item stays there.
  */
 export default function AddDocumentSheet({
-  visible, householdId, propertyId, things, locations, about = null, room = null, file = null, onEmail, onClose, onAdded,
+  visible, householdId, propertyId, things, locations, about = null, room = null, renovation = null, file = null, onEmail, onClose, onAdded,
 }: Props) {
   const [step, setStep] = useState<'choose' | 'pages' | 'details'>('choose');
   const [photos, setPhotos] = useState<string[]>([]);
   const [files, setFiles] = useState<string[]>([]);
   const [draft, setDraft] = useState<DocumentDraft>(EMPTY_DRAFT);
   const [target, setTarget] = useState<DocumentFor>(FOR_NOTHING);
+  const [reno, setReno] = useState<RenovationAnswer>(NO_RENOVATION);
   const [matched, setMatched] = useState<DocumentMatch['by'] | null>(null);
   const [reading, setReading] = useState<'no' | 'reading' | 'read' | 'failed'>('no');
   const [readWords, setReadWords] = useState('');
@@ -108,6 +113,7 @@ export default function AddDocumentSheet({
     setTarget({
       wholeHouse: false, thingIds: item ? [item.id] : [], locationIds: room ? [room.id] : [],
     });
+    setReno({ projectId: renovation?.id ?? null, paid: false });
     setMatched(null);
     setReading('no');
     setBusy('');
@@ -146,7 +152,7 @@ export default function AddDocumentSheet({
         if (match) {
           setTarget((now) => ({ ...now, wholeHouse: false, thingIds: match.things.map((t) => t.id) }));
           setMatched(match.by);
-        } else if (said.wholeHouse && !room) {
+        } else if (said.wholeHouse && !room && !renovation) {
           setTarget({ ...FOR_NOTHING, wholeHouse: true });
         }
       }
@@ -275,6 +281,11 @@ export default function AddDocumentSheet({
           showAlert('Partly saved', `The document is saved. The ${date.name.toLowerCase()} date is not: set it on the ${vehicle.name} page.`);
         });
       }
+      if (reno.projectId) {
+        await renovations.setDocument(id, reno.projectId, reno.paid).catch(() => {
+          showAlert('Partly saved', 'The document is saved. It is not on the renovation: open it to add it there.');
+        });
+      }
       onAdded(id);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "Couldn't save that. Try again.");
@@ -395,6 +406,13 @@ export default function AddDocumentSheet({
             note={matched ? MATCH_WORDS[matched] : null}
           />
           <DocumentFields draft={draft} onChange={setDraft} />
+          <RenovationField
+            propertyId={propertyId}
+            value={reno}
+            onChange={setReno}
+            invoice={draft.kind === 'receipt'}
+            cost={draft.amount}
+          />
           {date && vehicle ? (
             <Text style={styles.hint}>
               {`Saving this also changes the ${date.name.toLowerCase()} date for ${vehicle.name} to ${formatDayFirst(endsOn)}.`}

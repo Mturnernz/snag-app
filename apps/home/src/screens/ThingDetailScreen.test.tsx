@@ -644,7 +644,9 @@ describe('ThingDetailScreen', () => {
       name: 'Heat pump', consumables: ['RFC-24'], projectId: 'p1', projectName: 'Laundry',
     });
     expect(pressable(result, 'Add RFC-24 to the shopping list')).toBeUndefined();
-    expect(pressable(result, 'Installed during Laundry')).toBeUndefined();
+    // The renovation it is part of opens here.
+    await TestRenderer.act(async () => { await pressable(result, 'Laundry').props.onPress(); });
+    expect(mock_navigate).toHaveBeenCalledWith('Renovation', { projectId: 'p1' });
     // What it takes is still this app's to hold.
     expect(pressable(result, 'Copy RFC-24')).toBeDefined();
   });

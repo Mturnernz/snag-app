@@ -2415,6 +2415,11 @@ export interface HouseDocument {
   things: DocumentThing[];
   /** The rooms it is about, in the place's own order. */
   rooms: { id: string; name: string }[];
+  /** The renovation it is for, whatever else it is about. */
+  projectId: string | null;
+  projectName: string | null;
+  /** The invoice it counts as there, kept in step by the database. */
+  quoteId: string | null;
   createdAt: string;
   /** How far an emailed paper has got. Null on one added by hand, or emailed before this was kept. */
   emailedState: 'reading' | 'read' | 'unread' | null;

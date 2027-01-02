@@ -666,6 +666,16 @@ export const readDocument = (paths: string[]) => queries.readDocument(supabase, 
 export const markThingAbsent = (propertyId: string, room: string, name: string) =>
   queries.markThingAbsent(supabase, propertyId, room, name);
 
+// ─── Renovations ──────────────────────────────────────────────────────────────
+
+export const getRenovations = (propertyId: string) => queries.getRenovations(supabase, propertyId);
+export const getRenovation = (projectId: string) => queries.getRenovation(supabase, projectId);
+export const getRenovationPapers = (propertyId: string) => queries.getRenovationPapers(supabase, propertyId);
+export const getRenovationNames = (propertyId: string) => queries.getRenovationNames(supabase, propertyId);
+export const setDocumentProject = (documentId: string, projectId: string | null, paid?: boolean) =>
+  queries.setDocumentProject(supabase, documentId, projectId, paid);
+export const setInvoicePaid = (quoteId: string, paid: boolean) => queries.setInvoicePaid(supabase, quoteId, paid);
+
 // ─── Files ────────────────────────────────────────────────────────────────────
 //
 // A PRIVATE bucket laid out as `<household_id>/<file>`, with documents one level

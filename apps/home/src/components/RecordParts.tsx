@@ -28,7 +28,7 @@ export const PAPERS_UNDER_ROW = { marginLeft: 76 };
 
 /** One line of a list: a picture, a name, a fact under it and a chevron. */
 export function RecordRow({
-  picture, url, lead, title, detail, onPress, accessibilityLabel, accessory, selected, tag, struck,
+  picture, url, lead, title, detail, onPress, accessibilityLabel, accessory, selected, tag, struck, amount, under,
 }: {
   picture?: Picture | null;
   url?: string | null;
@@ -36,6 +36,8 @@ export function RecordRow({
   lead?: React.ReactNode;
   title: string;
   detail?: React.ReactNode;
+  /** A line of its own after the detail, so a long detail never hides it. */
+  under?: React.ReactNode;
   onPress?: () => void;
   accessibilityLabel?: string;
   /** A control after the words. A sibling of the row's own tap, never inside it. */
@@ -44,6 +46,8 @@ export function RecordRow({
   selected?: boolean;
   /** What the row is about, in a pill at its end in place of the chevron. Part of the row's own tap. */
   tag?: { name: string; more: number } | null;
+  /** Money, at the end of the row in place of the chevron. It is never cut. */
+  amount?: string | null;
   /** Got, or done with. */
   struck?: boolean;
 }) {
@@ -55,6 +59,7 @@ export function RecordRow({
       <View style={styles.words}>
         <Text style={[styles.title, struck && styles.struck]} numberOfLines={2}>{title}</Text>
         {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
+        {under ? <Text style={styles.detail} numberOfLines={1}>{under}</Text> : null}
       </View>
       {tag ? (
         <View style={styles.tag}>
@@ -62,11 +67,12 @@ export function RecordRow({
           {tag.more > 0 ? <Text style={styles.tagText}>{`+${tag.more}`}</Text> : null}
         </View>
       ) : null}
+      {amount ? <Text style={styles.amount} numberOfLines={1}>{amount}</Text> : null}
       {selected !== undefined ? (
         <View style={[styles.mark, selected && styles.markOn]}>
           {selected ? <Icon name="check" size={18} color={Colors.white} /> : null}
         </View>
-      ) : onPress && !accessory && !tag ? <Icon name="chevron-right" size={18} color={Colors.textPrimary} /> : null}
+      ) : onPress && !accessory && !tag && !amount ? <Icon name="chevron-right" size={18} color={Colors.textPrimary} /> : null}
     </>
   );
   return (
@@ -366,6 +372,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0, maxWidth: 124, minHeight: 32,
     paddingHorizontal: 12, borderRadius: 16, backgroundColor: Colors.well,
   },
+  amount: { flexShrink: 0, fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
   tagName: { flexShrink: 1 },
   tagText: { fontSize: 14, lineHeight: 19, fontWeight: Typography.medium, color: Colors.textPrimary },
   mark: {

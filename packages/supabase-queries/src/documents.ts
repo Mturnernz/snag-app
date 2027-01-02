@@ -36,6 +36,9 @@ function mapDocument(row: Row): HouseDocument {
     private: row.private ?? false,
     things: (row.things ?? []) as DocumentThing[],
     rooms: (row.rooms ?? []) as HouseDocument['rooms'],
+    projectId: row.project_id ?? null,
+    projectName: row.project_name ?? null,
+    quoteId: row.quote_id ?? null,
     createdAt: row.created_at,
     emailedState: ['reading', 'read', 'unread'].includes(row.emailed_state) ? row.emailed_state : null,
     suggested: suggestedFrom(row.suggested),
@@ -408,16 +411,19 @@ export function looseFiles(things: Thing[]): LooseFile[] {
 }
 
 /** Nobody has said what it is for. */
-export function isToSort(document: Pick<HouseDocument, 'wholeHouse' | 'things' | 'rooms'>): boolean {
-  return !document.wholeHouse && document.things.length === 0 && document.rooms.length === 0;
+export function isToSort(document: Pick<HouseDocument, 'wholeHouse' | 'things' | 'rooms' | 'projectId'>): boolean {
+  return !document.wholeHouse && !document.projectId && document.things.length === 0 && document.rooms.length === 0;
 }
 
 /** What it is for, in words, rooms first: "Bathroom", "Bathroom and Laundry", "Dishwasher and 2 more". */
-export function describeDocumentFor(document: Pick<HouseDocument, 'wholeHouse' | 'things' | 'rooms'>): string {
+export function describeDocumentFor(
+  document: Pick<HouseDocument, 'wholeHouse' | 'things' | 'rooms'> & { projectName?: string | null },
+): string {
   if (document.wholeHouse) return 'Whole house';
   const names = [
     ...document.rooms.map((r) => r.name),
     ...document.things.map((t) => t.name || [t.make, t.model].filter(Boolean).join(' ') || 'Item'),
+    ...(document.projectName ? [document.projectName] : []),
   ];
   if (names.length <= 2) return names.join(' and ');
   return `${names[0]} and ${names.length - 1} more`;

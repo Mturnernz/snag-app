@@ -29,7 +29,11 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   readDocument: (...a: unknown[]) => mock_read(...a),
   uploadFile: (...a: unknown[]) => mock_uploadFile(...a),
   getSnags: (...a: unknown[]) => mock_getSnags(...a),
+  getRenovationNames: async () => mock_renos,
+  setDocumentProject: (...a: unknown[]) => mock_setProject(...a),
 }));
+let mock_renos: any[] = [];
+const mock_setProject = jest.fn();
 const mock_getSnags = jest.fn();
 const mock_setDate = jest.fn();
 jest.mock('../lib/dates', () => ({ setVehicleDate: (...a: unknown[]) => mock_setDate(...a) }));
@@ -254,4 +258,19 @@ describe('rooms', () => {
     await press(r, 'Save');
     expect(mock_create.mock.calls[0][0]).toMatchObject({ locationIds: ['l1'], wholeHouse: false });
   });
+});
+
+// Started from a renovation it is for that, and the invoice asks whether it is paid.
+it('added from a renovation goes on it, and a refusal there keeps the document', async () => {
+  mock_renos = [{ id: 'r1', name: 'Downstairs', status: 'underway' }];
+  mock_setProject.mockRejectedValueOnce(new Error('no'));
+  const r = await open({ renovation: mock_renos[0], things: [] });
+  await photograph(r);
+  await press(r, 'Next');
+  await press(r, 'Already paid');
+  await press(r, 'Save');
+  expect(mock_setProject).toHaveBeenCalledWith('d9', 'r1', true);
+  expect(mock_alert).toHaveBeenCalledWith('Partly saved', expect.stringContaining('not on the renovation'));
+  expect(onAdded).toHaveBeenCalledWith('d9');
+  mock_renos = [];
 });

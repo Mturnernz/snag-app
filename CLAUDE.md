@@ -23,7 +23,7 @@ screen is in, this section wins**; the sections themselves still hold for the sc
 | App | Folder | Address | Tabs |
 |---|---|---|---|
 | **Snag** — one-off jobs and the shopping list | `apps/mobile` | app.snaghq.co.nz | List · You |
-| **Snag Home** — the house record, its jobs and what comes round | `apps/home` | home.snaghq.co.nz | Records · Jobs · All documents, and a Shut-offs button |
+| **Snag Home** — the house record, its jobs and what comes round | `apps/home` | home.snaghq.co.nz | Records · Jobs · Renovations · All documents, and a Shut-offs button |
 | **Snag Projects** — renovations | `apps/projects` | projects.snaghq.co.nz | Projects · You |
 
 - **They share everything below the screens**: one Supabase project, the `home` schema, one login, one
@@ -226,6 +226,29 @@ about jobs or the bottom bar in Snag Home, this wins.** The separate Snag app ca
   is made (`loadExportFile.web.ts`). Snag still carries it from the start, for its export page.
 
 `jobs.test.ts`, `dates.test.ts`, `JobsScreen.test.tsx`, `JobScreen.test.tsx` and `RecordBar.test.tsx` pin it.
+
+#### Renovations (3 January 2027)
+
+The owner's decision, from a mock-up they chose after turning down a fuller one. **Where anything above or below disagrees
+about a renovation in Snag Home, this wins.** Snag Projects carries on, over the same rows.
+
+- **Costs, invoices, documents and items, and nothing else.** No quotes to compare, no stages, nothing expected, no advice,
+  and nothing read out of a conversation. All of that stays in Snag Projects.
+- **It is its own button in the bottom bar** (*Records · Jobs · Renovations · All documents*), so Records has no row for it.
+  Everybody on the home has it, whatever `projects_enabled` says. The bar's open tab is as wide as its name needs.
+- **The total is the sum of the invoices listed under it** (`renovationCosts`). An invoice turned down, or inside another,
+  is neither listed nor counted. Paid and To pay always come to it. Over budget is gold, and only an overdue invoice is red.
+- **An invoice is a document here** (`20270103090000`). One put on a renovation with a cost gets one row in
+  `home.project_quotes`, kept in step by a trigger, so both apps read one total. Its file stays on the document only. Deleting
+  the renovation keeps the document; deleting the document takes its invoice. The trigger runs *after* the write: a *before*
+  one would meet the foreign key clearing `quote_id` on the same row.
+- **Mark as paid records a payment for what is owing**, with no date, and offers *Undo* unless part was paid before. Marking
+  it not paid refuses to remove a payment somebody dated or gave a reference.
+- **The three lists show three each**, then a card of their own. *Choose from your records* ticks items already recorded.
+- **A file kept only in Snag Projects has no page here**, so it opens itself. It is in *All documents* too, under its month.
+- **`packages/integrations/renovations.ts` is the way to the project rows.** It is not a seam: it is always on.
+
+`renovations.test.ts`, `RenovationScreen.test.tsx` and `supabase/tests/renovation_documents.sql` pin it.
 
 #### Finishes and fittings
 

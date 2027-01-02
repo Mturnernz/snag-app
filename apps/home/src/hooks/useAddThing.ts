@@ -41,11 +41,13 @@ export type AddThingStart = {
 export function useAddThing(
   onAdded: () => void | Promise<void>,
   showingRoom?: string | null,
-  { place, vehicle = null }: {
+  { place, vehicle = null, renovation = null }: {
     /** Where it is filed, when that may not be the home being shown. */
     place?: { id: string; householdId: string; kind?: PlaceKind } | null;
     /** The boat, car or caravan it is a part of. It has no rooms, so none is asked. */
     vehicle?: Thing | null;
+    /** The renovation it is part of. */
+    renovation?: { id: string; name: string } | null;
   } = {},
 ) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -90,7 +92,7 @@ export function useAddThing(
     }
     try {
       const created = await createThing({
-        ...input, propertyId: home.id, ...(vehicle ? { spec: { ...input.spec, vehicle: vehicle.id } } : {}),
+        ...input, propertyId: home.id, ...(renovation ? { projectId: renovation.id } : {}), ...(vehicle ? { spec: { ...input.spec, vehicle: vehicle.id } } : {}),
       });
       setVisible(false);
       const room = created.room ?? null;
@@ -120,9 +122,12 @@ export function useAddThing(
     const here = finish.records.find((one) => (one.room ?? null) === room);
     if (!here) return add(finishInput(finish, room, areas));
     const notes = withAreas(here.notes, areas);
+    const joins = !!renovation && here.projectId !== renovation.id;
     try {
-      if (notes !== here.notes) await updateThing(here.id, { notes });
-      showToast(notes !== here.notes ? `Added to ${placeOf(here)}` : `Already recorded in ${placeOf(here)}`);
+      if (notes !== here.notes || joins) {
+        await updateThing(here.id, { notes, ...(joins ? { projectId: renovation.id } : {}) });
+      }
+      showToast(joins ? `Added to ${renovation.name}` : notes !== here.notes ? `Added to ${placeOf(here)}` : `Already recorded in ${placeOf(here)}`);
       await onAdded();
       return true;
     } catch (err: any) {

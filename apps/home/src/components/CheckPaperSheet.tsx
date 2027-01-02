@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import type { PaperToCheck, SavedDetails } from '@snag/supabase-queries';
 import { formatExactDate, formatMoney, matchDocument } from '@snag/supabase-queries';
 import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
+import { renovations } from '@snag/integrations';
 import { PrimaryButton } from '@snag/app-core/components/Grouped';
 import Sheet from '@snag/app-core/components/Sheet';
 import { Text } from '@snag/app-core/components/Text';
@@ -16,6 +17,7 @@ import { hasOwnPlace, isVehicle } from '../lib/vehicles';
 import { DOCUMENT_KIND_LABELS, DOCUMENT_KINDS, type DocumentKind, type Location, type Thing } from '../types';
 import { Chip, DocumentForField } from './DocumentFields';
 import { LinkButton, RecordRow } from './RecordParts';
+import RenovationField, { NO_RENOVATION, type RenovationAnswer } from './RenovationField';
 
 /** One emailed paper: what it is, and what it is for. *Save* saves this one, so nothing chosen here is lost by leaving. */
 export default function CheckPaperSheet({ paper, things, locations, onClose, onOpen, onDone }: {
@@ -29,6 +31,7 @@ export default function CheckPaperSheet({ paper, things, locations, onClose, onO
 }) {
   const [kind, setKind] = useState<DocumentKind>('other');
   const [target, setTarget] = useState<DocumentFor>(FOR_NOTHING);
+  const [reno, setReno] = useState<RenovationAnswer>(NO_RENOVATION);
   const [details, setDetails] = useState<Omit<SavedDetails, 'kind'> | null>(null);
   const [busy, setBusy] = useState<'' | 'saving' | 'reading'>('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -41,6 +44,7 @@ export default function CheckPaperSheet({ paper, things, locations, onClose, onO
     setKind(was);
     setDetails({ name, fromName, dated, amount, endsOn, notes, private: hidden });
     setTarget(paper.target ?? FOR_NOTHING);
+    setReno(NO_RENOVATION);
     setBusy('');
     setProblem(null);
     setDeleting(false);
@@ -74,7 +78,7 @@ export default function CheckPaperSheet({ paper, things, locations, onClose, onO
 
   async function save() {
     if (!details) return;
-    if (!target.wholeHouse && target.thingIds.length + target.locationIds.length === 0) {
+    if (!reno.projectId && !target.wholeHouse && target.thingIds.length + target.locationIds.length === 0) {
       setProblem('Choose what it is for first.');
       return;
     }
@@ -84,6 +88,7 @@ export default function CheckPaperSheet({ paper, things, locations, onClose, onO
       const changed = kind !== document.kind || details.name !== document.name || details.fromName !== document.fromName
         || details.dated !== document.dated || details.amount !== document.amount || details.endsOn !== document.endsOn;
       if (changed) await updateDocument(document.id, { ...details, kind });
+      if (reno.projectId) await renovations.setDocument(document.id, reno.projectId, reno.paid);
       // Last, because this is what takes it off the page.
       await setDocumentFor(document.id, target.wholeHouse, target.thingIds, target.locationIds);
       onDone('Saved');
@@ -139,6 +144,16 @@ export default function CheckPaperSheet({ paper, things, locations, onClose, onO
             ))}
           </View>
         </View>
+        <RenovationField
+          propertyId={document.propertyId}
+          value={reno}
+          onChange={(next) => {
+            setProblem(null);
+            setReno(next);
+          }}
+          invoice={kind === 'receipt'}
+          cost={details.amount === null ? '' : String(details.amount)}
+        />
         <LinkButton label="Delete" colour={Colors.danger} onPress={() => setDeleting(true)} />
       </Sheet>
       <ConfirmDialog

@@ -20,8 +20,9 @@ const mock_api: Record<string, jest.Mock> = {
   deleteStoredFiles: jest.fn(), readDocument: jest.fn(),
 };
 jest.mock('@snag/app-core/lib/supabase', () => new Proxy({}, {
-  get: (_, name: string) => (name === '__esModule' ? false : (...a: unknown[]) => mock_api[name]?.(...a)),
+  get: (_, name: string) => (name === '__esModule' ? false : (...a: unknown[]) => mock_api[name]?.(...a) ?? (name.startsWith('getRenovation') ? Promise.resolve(mock_renos) : undefined)),
 }));
+let mock_renos: any[] = [];
 const mock_toast = jest.fn();
 jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: mock_toast }) }));
 const mock_openUrl = jest.fn();

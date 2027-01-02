@@ -242,7 +242,6 @@ export default function ThingDetailScreen() {
   // Where this app meets the other two. Each is null, and its controls are not
   // drawn, until its seam is switched on.
   const shopping = seam('shopping');
-  const handover = seam('handover');
   const { thingId } = useRoute<Route>().params;
   const { locations, properties } = useHousehold();
   const { showToast } = useToast();
@@ -1168,43 +1167,14 @@ export default function ThingDetailScreen() {
           />
         ) : null}
 
-        {/* ── Where it came from ──
-            The payoff for recording a renovation at all, and the reason the
-            record is worth keeping: three years on, nobody asks what the
-            laundry cost — they ask what the model number of the machine is and
-            whether it is still under warranty. This row is the door back to the
-            job that installed it, where the invoice is attached to the quote
-            that bought it.
-
-            `on delete set null`, never cascade: deleting the record of the
-            renovation must not delete the washing machine. The × is a sibling
-            of the door rather than its child, as everywhere else. */}
-        {handover && thing.projectId && thing.projectName ? (
-          <View style={styles.fromRow}>
-            <Pressable
-              onPress={() => openUrl(handover.projectUrl(thing.projectId!))}
-              style={styles.from}
-              accessibilityRole="button"
-              accessibilityLabel={`Installed during ${thing.projectName}`}
-            >
-              <View style={styles.fromTitles}>
-                <Text style={styles.fromKey}>Installed during</Text>
-                <Text style={styles.fromName} numberOfLines={1}>
-                  {thing.projectName}
-                  {thing.projectFinishedOn ? `, ${formatLooseDate(thing.projectFinishedOn)}` : ''}
-                </Text>
-              </View>
-              <Icon name="chevron-forward" size="sm" color={Colors.primary} />
-            </Pressable>
-            <Pressable
-              onPress={() => patch({ projectId: null }, 'Unlinked')}
-              style={styles.fromClear}
-              accessibilityRole="button"
-              accessibilityLabel="Not from that job"
-            >
-              <Icon name="close" size="sm" color={Colors.textMuted} />
-            </Pressable>
-          </View>
+        {thing.projectId && thing.projectName ? (
+          <Section title="Renovation">
+            <RecordRow
+              picture={iconPicture('projects')}
+              title={thing.projectName}
+              onPress={() => navigation.navigate('Renovation', { projectId: thing.projectId! })}
+            />
+          </Section>
         ) : null}
           {todo.length > 0 ? (
             <Section title="Jobs">
@@ -1836,15 +1806,6 @@ const styles = StyleSheet.create({
   missingTitle: { fontSize: 19, lineHeight: 25, fontWeight: Typography.bold, color: Colors.textPrimary },
   missingButtons: { gap: 10, marginTop: 8 },
   reading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: MIN_TOUCH_TARGET },
-  fromRow: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.primaryLight,
-    borderRadius: Radius.button, paddingLeft: Spacing.md, marginTop: 14,
-  },
-  from: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: MIN_TOUCH_TARGET },
-  fromTitles: { flex: 1, minWidth: 0 },
-  fromKey: { fontSize: 14, color: Colors.primary },
-  fromName: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary },
-  fromClear: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   photoStrip: { marginBottom: Spacing.sm },
   photoWrap: { marginRight: Spacing.sm },
   photo: { width: 220, height: 165, borderRadius: Radius.card, backgroundColor: Colors.border },

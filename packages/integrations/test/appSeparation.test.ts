@@ -24,7 +24,9 @@ const NOT_YOURS: Record<string, string[]> = {
     'getProjects', 'getAllProjects', 'getProjectPage', 'createProject', 'updateProject',
   ],
   home: [
-    'getProjects', 'getAllProjects', 'getProjectPage', 'createProject', 'updateProject',
+    'getProjects', 'getAllProjects', 'getProjectPage', 'createProject', 'updateProject', 'deleteProject',
+    // Renovations are, through their port.
+    'getRenovation', 'getRenovations', 'getRenovationNames', 'getRenovationPapers', 'setDocumentProject', 'setInvoicePaid',
     // Jobs are in both apps (the owner's decision), so their writes are not listed here.
     'getSnagAdvice', 'createSupportRequest',
   ],

@@ -4458,7 +4458,7 @@ function mapItem(row: Row): ProjectItem {
   };
 }
 
-function mapQuote(row: Row): ProjectQuote {
+export function mapQuote(row: Row): ProjectQuote {
   return {
     id: row.id,
     itemId: row.item_id ?? null,
@@ -4668,7 +4668,7 @@ function mapOverride(row: Row): ProjectOverride {
   };
 }
 
-function mapProjectFile(row: Row): ProjectFile {
+export function mapProjectFile(row: Row): ProjectFile {
   return {
     projectId: row.project_id,
     level: row.level,
@@ -7406,3 +7406,4 @@ export * from './projectDates';
 export * from './expectations';
 export * from './checks';
 export * from './documents';
+export * from './renovations';

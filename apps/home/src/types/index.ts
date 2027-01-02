@@ -26,6 +26,10 @@ export type RootStackParamList = {
   /** Searches for the papers already in somebody's email, and the ones that have come. */
   FindPapers: undefined;
   CheckPapers: undefined;
+  /** One renovation. Also a `home.projects` row, which Snag Projects opens too. */
+  Renovation: { projectId: string };
+  /** Everything of one sort on it. */
+  RenovationList: { projectId: string; show: 'invoices' | 'documents' | 'items' };
   ShutOff: { thingId: string };
   /** Service dates. */
   Upkeep: undefined;
@@ -37,5 +41,6 @@ export type RootStackParamList = {
 export type MainTabParamList = {
   House: undefined;
   Jobs: undefined;
+  Renovations: undefined;
   Documents: undefined;
 };

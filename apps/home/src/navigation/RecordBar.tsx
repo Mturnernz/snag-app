@@ -10,11 +10,11 @@ import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import { useDock } from '@snag/app-core/navigation/Dock';
 
 /**
- * The bar at the foot: Records, Jobs, All documents, and Shut-offs apart from
+ * The bar at the foot: Records, Jobs, Renovations, All documents, and Shut-offs apart from
  * them in black, because it is the one thing somebody opens in a hurry.
  *
  * **Names fold away** (the owner's decision): only the page being looked at says
- * its name, beside its icon, and Shut-offs is its bolt. Four names did not fit
+ * its name, beside its icon, and Shut-offs is its bolt. Every name did not fit
  * across a phone. A screen reader still hears every one.
  *
  * No +: each page's Add button is on the page. It goes while the keyboard is up.
@@ -67,15 +67,16 @@ const lift = {
 };
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: 14, right: 14, flexDirection: 'row', gap: 9 },
+  wrap: { position: 'absolute', left: 8, right: 8, flexDirection: 'row', gap: 8 },
   bar: {
     flex: 1, minWidth: 0, flexDirection: 'row', height: 66, padding: 4, borderRadius: 33,
     backgroundColor: Colors.white, ...lift,
   },
   tab: {
-    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 29,
+    flex: 1, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 29,
   },
-  tabOn: { flex: 2.6, backgroundColor: Colors.primaryLight },
+  // As wide as its name needs, before the others share what is left.
+  tabOn: { flexGrow: 1.6, flexShrink: 0, flexBasis: 'auto', paddingHorizontal: 9, backgroundColor: Colors.primaryLight },
   label: { flexShrink: 1, fontSize: 14, lineHeight: 19, fontWeight: Typography.semibold, color: ON },
   shut: {
     width: 66, height: 66, borderRadius: 33, alignItems: 'center', justifyContent: 'center',

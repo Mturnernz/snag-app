@@ -105,7 +105,7 @@ const nothing = { models: [], serials: [], item: null, wholeHouse: false, rooms:
 const paper = (id: string, over: Partial<HouseDocument> = {}): HouseDocument => ({
   id, householdId: 'h', propertyId: 'p', kind: 'receipt', name: id, fromName: 'Shop', dated: '2026-01-02', amount: null, endsOn: null,
   notes: null, photoPaths: [], documentPaths: [], wholeHouse: false, private: false, things: [], rooms: [],
-  createdAt: '2026-12-30T09:59:00Z', emailedState: 'read', suggested: nothing, ...over,
+  createdAt: '2026-12-30T09:59:00Z', projectId: null, projectName: null, quoteId: null, emailedState: 'read', suggested: nothing, ...over,
 });
 const oven = { id: 'oven', name: 'Oven', kind: 'appliance', room: 'Kitchen', model: 'SF6400', serial: null, spec: {} } as unknown as Thing;
 const rooms = [{ id: 'k', name: 'Kitchen' }, { id: 'l', name: 'Laundry' }];

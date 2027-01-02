@@ -18,9 +18,17 @@ import FindPapersScreen from '../screens/FindPapersScreen';
 import FinishScreen from '../screens/FinishScreen';
 import FinishesScreen from '../screens/FinishesScreen';
 import HouseRoomScreen from '../screens/HouseRoomScreen';
+import FinishedJobsScreen from '../screens/FinishedJobsScreen';
 import HouseScreen from '../screens/HouseScreen';
+import JobScreen from '../screens/JobScreen';
+import JobsScreen from '../screens/JobsScreen';
+import RenovationListScreen from '../screens/RenovationListScreen';
+import RenovationScreen from '../screens/RenovationScreen';
+import RenovationsScreen from '../screens/RenovationsScreen';
+import SendJobsScreen from '../screens/SendJobsScreen';
 import ShutOffScreen from '../screens/ShutOffScreen';
 import ThingDetailScreen from '../screens/ThingDetailScreen';
+import ToBuyScreen from '../screens/ToBuyScreen';
 import UpkeepDetailScreen from '../screens/UpkeepDetailScreen';
 import UpkeepScreen from '../screens/UpkeepScreen';
 import RecordBar from './RecordBar';
@@ -48,6 +56,8 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
         screenOptions={{ headerShown: false }}
       >
         <Tab.Screen name="House" component={HouseScreen} options={{ tabBarLabel: 'Records' }} />
+        <Tab.Screen name="Jobs" component={JobsScreen} options={{ tabBarLabel: 'Jobs' }} />
+        <Tab.Screen name="Renovations" component={RenovationsScreen} options={{ tabBarLabel: 'Renovations' }} />
         <Tab.Screen name="Documents" component={DocumentsScreen} options={{ tabBarLabel: 'All documents' }} />
       </Tab.Navigator>
       <ShutOffsSheet
@@ -78,6 +88,26 @@ export default function RootNavigator() {
         <Stack.Screen name="Finishes" component={FinishesScreen} />
         <Stack.Screen name="Finish" component={FinishScreen} />
         <Stack.Screen name="ThingDetail" component={ThingDetailScreen} />
+        {/* So is a job. */}
+        <Stack.Screen
+          name="Job"
+          component={JobScreen}
+          options={{ presentation: 'transparentModal', animation: 'fade' }}
+        />
+        <Stack.Screen name="ToBuy" component={ToBuyScreen} />
+        <Stack.Screen name="FinishedJobs" component={FinishedJobsScreen} />
+        <Stack.Screen name="SendJobs" component={SendJobsScreen} />
+        {/* So is a renovation, and each of its lists. */}
+        <Stack.Screen
+          name="Renovation"
+          component={RenovationScreen}
+          options={{ presentation: 'transparentModal', animation: 'fade' }}
+        />
+        <Stack.Screen
+          name="RenovationList"
+          component={RenovationListScreen}
+          options={{ presentation: 'transparentModal', animation: 'fade' }}
+        />
         {/* So is a document. */}
         <Stack.Screen
           name="DocumentDetail"

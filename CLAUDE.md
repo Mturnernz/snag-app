@@ -23,7 +23,7 @@ screen is in, this section wins**; the sections themselves still hold for the sc
 | App | Folder | Address | Tabs |
 |---|---|---|---|
 | **Snag** — one-off jobs and the shopping list | `apps/mobile` | app.snaghq.co.nz | List · You |
-| **Snag Home** — the house record and what comes round | `apps/home` | home.snaghq.co.nz | Records · All documents, and a Shut-offs button |
+| **Snag Home** — the house record, its jobs and what comes round | `apps/home` | home.snaghq.co.nz | Records · Jobs · Renovations · All documents, and a Shut-offs button |
 | **Snag Projects** — renovations | `apps/projects` | projects.snaghq.co.nz | Projects · You |
 
 - **They share everything below the screens**: one Supabase project, the `home` schema, one login, one
@@ -122,7 +122,7 @@ disagrees about a Snag Home screen, this wins.** The one turned down: moving the
 - **The calendar is gone.** `/schedule` opens Service dates. The `calendar` seam and `scheduleMarks` stay, unused here.
 - **A consumable is a part to rebuy**, never an item: the walkthrough does not offer one and a room has no heading for
   it. One recorded before still opens, under *Other items*. *Used with* and *Uses* are gone from the page.
-- **Report a problem is on** (`EXPO_PUBLIC_SEAM_REPORT_PROBLEM`, in `apps/home/netlify.toml`), under *Something wrong?*.
+- **Report a problem is always there**, under *Something wrong?*. It is *New job* about that item (*Jobs* below).
 - **Papers from your email is one row**, at the foot of Documents and in *Add a document*, to one page: forward new
   ones, or find old ones.
 - **Account and Household follow the look** through `ROW_INSET === 0` (`PLAIN`), in the shared files. The other two
@@ -199,6 +199,56 @@ The owner's decision. **Where anything above or below disagrees about adding in 
 - **An item added on a vehicle's page is its part** (`spec.vehicle`), and no room is asked.
 - **A note about one item joins that item's note** (`noteAdded`). About anything else it is a `note` document with **no
   date**, because a dated one about an item reads as work done. *Add a document* no longer offers a note.
+
+#### Jobs (2 January 2027)
+
+The owner's decision: Snag Home holds its own jobs, from a mock-up they chose. **Where anything above or below disagrees
+about jobs or the bottom bar in Snag Home, this wins.** The separate Snag app carries on, over the same rows.
+
+- **They are the same `home.snags` rows, kind `issue`**, so there was no migration, and a job filed in either app is in
+  both. `lib/jobs.ts` is what one is here; `useJobs` reads them and ticks them off.
+- **Jobs is the middle tab.** From the top: what is to buy, *New* (somebody else's since the last look, or a note they
+  wrote), *Service dates due* (overdue or this week, at any home), then a room at a time in the home's order. At the
+  foot, *Finished jobs* and *Send jobs for a quote*. The due line on Records opens this tab.
+- **The names in the bottom bar fold away** (the owner's choice from a preview): only the page being looked at says its
+  name, beside its icon, and Shut-offs is a round bolt. Four names were cramped. A screen reader hears every name.
+- **New job is the camera at once.** The photo is filed before anything is asked; then *What is wrong?* and the room, and
+  *Done* opens the job. With no photo the words are asked for, and nothing is made until *Add job*. It is **not one of
+  Add's three choices**, and its button says *New job*.
+- **A job is a card with an x**: what it is about, notes, what to buy, then *Mark done*. With nothing linked it offers
+  what is recorded in its room, one press each.
+- **Ticking one off asks nothing and offers *Undo*.** *Mark done* on its page is the same sheet a service date uses, for
+  who did it and the cost. Either way a job about an item goes into that item's history in the job's own words
+  (`historyName`), and *Undo* takes it out again. A service date has no *Undo*: it has rolled on.
+- **A room says how many jobs it has**, on its card and in the list, and lists them on its page. An item lists its own. A
+  boat's or car's own place has everything filed there.
+- **Sending jobs for a quote is Snag's own PDF** (`useShareJobs`, shared). The PDF library is fetched only when one
+  is made (`loadExportFile.web.ts`). Snag still carries it from the start, for its export page.
+
+`jobs.test.ts`, `dates.test.ts`, `JobsScreen.test.tsx`, `JobScreen.test.tsx` and `RecordBar.test.tsx` pin it.
+
+#### Renovations (3 January 2027)
+
+The owner's decision, from a mock-up they chose after turning down a fuller one. **Where anything above or below disagrees
+about a renovation in Snag Home, this wins.** Snag Projects carries on, over the same rows.
+
+- **Costs, invoices, documents and items, and nothing else.** No quotes to compare, no stages, nothing expected, no advice,
+  and nothing read out of a conversation. All of that stays in Snag Projects.
+- **It is its own button in the bottom bar** (*Records · Jobs · Renovations · All documents*), so Records has no row for it.
+  Everybody on the home has it, whatever `projects_enabled` says. The bar's open tab is as wide as its name needs.
+- **The total is the sum of the invoices listed under it** (`renovationCosts`). An invoice turned down, or inside another,
+  is neither listed nor counted. Paid and To pay always come to it. Over budget is gold, and only an overdue invoice is red.
+- **An invoice is a document here** (`20270103090000`). One put on a renovation with a cost gets one row in
+  `home.project_quotes`, kept in step by a trigger, so both apps read one total. Its file stays on the document only. Deleting
+  the renovation keeps the document; deleting the document takes its invoice. The trigger runs *after* the write: a *before*
+  one would meet the foreign key clearing `quote_id` on the same row.
+- **Mark as paid records a payment for what is owing**, with no date, and offers *Undo* unless part was paid before. Marking
+  it not paid refuses to remove a payment somebody dated or gave a reference.
+- **The three lists show three each**, then a card of their own. *Choose from your records* ticks items already recorded.
+- **A file kept only in Snag Projects has no page here**, so it opens itself. It is in *All documents* too, under its month.
+- **`packages/integrations/renovations.ts` is the way to the project rows.** It is not a seam: it is always on.
+
+`renovations.test.ts`, `RenovationScreen.test.tsx` and `supabase/tests/renovation_documents.sql` pin it.
 
 #### Finishes and fittings
 
@@ -370,7 +420,6 @@ that already exist. `seam('shopping')` answers null while off, so the control ca
 | Seam | App | What it shows |
 |---|---|---|
 | `jobItems` | Snag | Linked items, their parts and history on a job |
-| `reportProblem` | Home | *Report a problem* on an item |
 | `shopping` | Home | The cart and *Running low* |
 | `handover` | Home, Projects | *Installed during*; what a project left behind |
 | `punchList` | Projects | *To sort out* |

@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { PrimaryButton } from '@snag/app-core/components/Grouped';
 import Sheet from '@snag/app-core/components/Sheet';
 import { Text } from '@snag/app-core/components/Text';
-import { Colors, MIN_TOUCH_TARGET, Typography } from '@snag/app-core/constants/theme';
+import { Colors, Typography } from '@snag/app-core/constants/theme';
 
 import {
   FINISH_AREAS, finishTitle, type Finish,
 } from '../lib/finishes';
 import type { Location } from '../types';
 import FieldBox from './FieldBox';
+import { Chip } from './DocumentFields';
+import { chipWrap } from './RecordParts';
 
 /**
  * A finish this home already has, used somewhere else. It is asked only where it
@@ -72,7 +74,7 @@ export default function AddFinishSheet({ visible, room, finish, locations, onAdd
       {room === undefined ? (
         <View>
           <Text style={styles.heading} accessibilityRole="header">Which room?</Text>
-          <View style={styles.chips}>
+          <View style={chipWrap}>
             {locations.map((one) => (
               <Chip
                 key={one.id}
@@ -88,7 +90,7 @@ export default function AddFinishSheet({ visible, room, finish, locations, onAdd
         <Text style={styles.heading} accessibilityRole="header">
           {room ? `Where did it go in ${room}?` : 'Where did it go?'}
         </Text>
-        <View style={styles.chips}>
+        <View style={chipWrap}>
           {FINISH_AREAS[chosen.type].map((area) => (
             <Chip
               key={area}
@@ -104,29 +106,7 @@ export default function AddFinishSheet({ visible, room, finish, locations, onAdd
   );
 }
 
-function Chip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[styles.chip, on && styles.chipOn]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={on === undefined ? undefined : { selected: on }}
-    >
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   heading: { fontSize: 17, lineHeight: 23, fontWeight: Typography.bold, color: Colors.textPrimary, marginBottom: 8 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 16, borderRadius: MIN_TOUCH_TARGET / 2,
-    backgroundColor: Colors.well, justifyContent: 'center',
-  },
-  chipOn: { backgroundColor: Colors.selected },
-  chipText: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary },
-  chipTextOn: { color: Colors.onSelected },
   problem: { fontSize: Typography.subhead, lineHeight: 20, color: Colors.danger },
 });

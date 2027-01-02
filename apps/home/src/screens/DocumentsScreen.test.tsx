@@ -19,8 +19,10 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   getThings: (...a: unknown[]) => mock_getThings(...a),
   getDocumentInboxAddress: async () => 'abc@bills.snaghq.co.nz',
   getFileUrl: jest.fn().mockResolvedValue('https://signed'),
+  getRenovationPapers: async () => mock_papers,
 }));
 jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
+let mock_papers: any[] = [];
 const mock_openUrl = jest.fn();
 jest.mock('@snag/app-core/lib/openUrl', () => ({ openUrl: (...a: unknown[]) => mock_openUrl(...a) }));
 const mock_vehicles: any = { vehicles: [], vehicle: null, show: jest.fn(), reload: jest.fn() };
@@ -186,4 +188,18 @@ describe('what is not a document', () => {
   it('offers no sharing of the records', async () => {
     expect(by(await open([], [item()]), 'Share records')).toBeUndefined();
   });
+});
+
+it('lists a renovation\'s own papers with the rest, by date', async () => {
+  const paper = (over: any) => ({ path: 'h/docs/1-1-inv.pdf', name: 'inv.pdf', detail: 'Invoice from ReliaBuilder',
+    dated: '2026-08-20', projectId: 'r1', projectName: 'Downstairs', ...over });
+  mock_papers = [paper({}), paper({ path: 'h/docs/1-2-old.pdf', name: 'old.pdf', dated: null, detail: 'Document' })];
+  mock_getDocuments.mockResolvedValue([document({ wholeHouse: true })]);
+  mock_getThings.mockResolvedValue([]);
+  let r!: RenderResult;
+  await TestRenderer.act(async () => { r = render(<DocumentsScreen />); });
+  r.getByText('3 documents');
+  const named = r.getAllByType('Text').map((n) => n.props.children).filter((w) => ['inv.pdf', 'Oven receipt', 'old.pdf'].includes(w));
+  expect(named).toEqual(['inv.pdf', 'Oven receipt', 'old.pdf']);
+  mock_papers = [];
 });

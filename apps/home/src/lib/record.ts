@@ -237,6 +237,12 @@ export function dayWords(instant: string, now: Date = new Date()): string {
   return `${d} ${MONTHS[m - 1]}${y === now.getFullYear() ? '' : ` ${y}`}`;
 }
 
+/** The same for a day with no time in it, which is that day wherever the phone is. */
+export function onDay(iso: string, now: Date = new Date()): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]}${y === now.getFullYear() ? '' : ` ${y}`}`;
+}
+
 /** *November 2023*, or *12 November 2023* when a day was given. */
 export function dateWords(iso: string | null): string {
   if (!iso) return '';
@@ -296,19 +302,20 @@ export function historyOf(thing: Thing, documents: HouseDocument[], service: Sna
  * document about the whole house is linked to no one thing, so it has none.
  */
 export function documentTag(
-  document: Pick<HouseDocument, 'things' | 'rooms'>, about?: string,
+  document: Pick<HouseDocument, 'things' | 'rooms' | 'projectName'>, about?: string,
 ): { name: string; more: number } | null {
   const names = [
     ...document.things.filter((t) => t.id !== about)
       .map((t) => t.name || [t.make, t.model].filter(Boolean).join(' ') || 'Item'),
     ...document.rooms.map((r) => r.name),
+    ...(document.projectName ? [document.projectName] : []),
   ];
   return names.length > 0 ? { name: names[0], more: names.length - 1 } : null;
 }
 
 /** Documents under the month on each one, in the order they come (newest first), with the undated last. */
-export function documentsByMonth(documents: HouseDocument[]): { title: string; documents: HouseDocument[] }[] {
-  const months = new Map<string, HouseDocument[]>();
+export function documentsByMonth<T extends { dated: string | null }>(documents: T[]): { title: string; documents: T[] }[] {
+  const months = new Map<string, T[]>();
   for (const one of documents) {
     // The date is a day with no time in it, so its month is read off the words.
     const key = one.dated?.slice(0, 7) ?? '';

@@ -68,15 +68,6 @@ describe('the shopping port', () => {
   });
 });
 
-it('files a reported problem about the item and in its room', async () => {
-  process.env.EXPO_PUBLIC_SEAM_REPORT_PROBLEM = 'on';
-  mock_createSnag.mockResolvedValue({ id: 's1' });
-  await seam('reportProblem')!.file(thing, { photoPaths: ['h/p.jpg'], description: 'Leaking' });
-  expect(mock_createSnag).toHaveBeenCalledWith({
-    propertyId: 'p', room: 'Kitchen', thingId: 't1', photoPaths: ['h/p.jpg'], description: 'Leaking',
-  });
-});
-
 it('gives each record an address in the app that owns it', () => {
   expect(jobUrl('1')).toBe(`${APPS.issues.url}/snags/1`);
   expect(upkeepUrl('1')).toBe(`${APPS.home.url}/upkeep/1`);

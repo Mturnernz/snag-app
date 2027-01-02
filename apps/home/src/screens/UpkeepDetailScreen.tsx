@@ -6,10 +6,8 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { dayKey, formatExactDate, snagHeadline } from '@snag/supabase-queries';
-import { jobUrl } from '@snag/integrations/links';
 import ConfirmDialog from '@snag/app-core/components/ConfirmDialog';
 import EditSnagSheet from '@snag/app-core/components/EditSnagSheet';
-import EmptyState from '@snag/app-core/components/EmptyState';
 import Icon from '@snag/app-core/components/Icon';
 import JobNotes from '@snag/app-core/components/JobNotes';
 import LinkAssetsSheet from '@snag/app-core/components/LinkAssetsSheet';
@@ -24,7 +22,6 @@ import { useJobPhotos } from '@snag/app-core/hooks/useJobPhotos';
 import { useKeyboardInset } from '@snag/app-core/hooks/useKeyboardInset';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { showAlert } from '@snag/app-core/lib/alert';
-import { openUrl } from '@snag/app-core/lib/openUrl';
 import {
   deleteSnag, deleteStoredFiles, getComments, getSnag, getThings, setSnagStatus, setSnagThings, updateSnag,
 } from '@snag/app-core/lib/supabase';
@@ -77,6 +74,11 @@ export default function UpkeepDetailScreen() {
   const load = useCallback(async () => {
     try {
       const [next, said] = await Promise.all([getSnag(params.snagId), getComments(params.snagId)]);
+      // A job has a page of its own.
+      if (next.kind === 'issue') {
+        navigation.replace('Job', { snagId: params.snagId });
+        return;
+      }
       setJob(next);
       setComments(said);
     } catch (err: unknown) {
@@ -164,24 +166,6 @@ export default function UpkeepDetailScreen() {
     return (
       <View style={styles.loading}>
         <ActivityIndicator size="large" color={Colors.primary} />
-      </View>
-    );
-  }
-
-  // A one-off job is Snag's. This only happens from a link typed or kept.
-  if (job.kind === 'issue') {
-    return (
-      <View style={styles.flex}>
-        <ScreenHeader title={job.room ?? 'Job'} onBack={() => navigation.goBack()} />
-        <View style={styles.elsewhere}>
-          <EmptyState
-            icon="open-outline"
-            title="This is in Snag"
-            message={`${snagHeadline(job)} is a one-off job, which is in the Snag app.`}
-            actionLabel="Open it in Snag"
-            onAction={() => openUrl(jobUrl(job.id))}
-          />
-        </View>
       </View>
     );
   }
@@ -403,7 +387,6 @@ export default function UpkeepDetailScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: Colors.background },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.background },
-  elsewhere: { flex: 1, justifyContent: 'center', paddingHorizontal: GUTTER },
   headerAction: {
     width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center',
   },

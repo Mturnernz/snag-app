@@ -17,7 +17,7 @@ it('offers an item, a document and a note, and nothing else', () => {
 
 it('is what every Add button opens', () => {
   const buttons = screens.flatMap(({ name, source }) => (source.match(/<Add(?:Pill|Foot)[^>]*>/g) ?? []).map((tag) => ({ name, tag })));
-  expect(new Set(buttons.map((one) => one.name)).size).toBe(7);
+  expect(new Set(buttons.map((one) => one.name)).size).toBe(9);
   for (const { name, tag } of buttons) {
     expect({ name, tag }).toEqual({ name, tag: expect.stringMatching(/onPress=\{\w+\.menu\} \/>/) });
   }

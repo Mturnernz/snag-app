@@ -5,7 +5,7 @@ import { upkeep } from '../test/upkeepFixture';
 const mock_order: unknown[][] = [];
 const mock_answer: Record<string, any> = {};
 jest.mock('@snag/app-core/lib/supabase', () => Object.fromEntries(
-  ['addComment', 'createDocument', 'createSnag', 'deleteSnag', 'deleteStoredFiles', 'deleteThing', 'setSnagStatus', 'updateSnag'].map((name) => [
+  ['addComment', 'createDocument', 'createSnag', 'deleteDocument', 'deleteSnag', 'deleteStoredFiles', 'deleteThing', 'setSnagStatus', 'updateSnag'].map((name) => [
     name, async (...a: unknown[]) => {
       mock_order.push([name, ...a]);
       const answer = mock_answer[name];
@@ -14,6 +14,10 @@ jest.mock('@snag/app-core/lib/supabase', () => Object.fromEntries(
     },
   ]),
 ));
+// eslint-disable-next-line import/first
+import { dayKey } from '@snag/supabase-queries';
+// eslint-disable-next-line import/first
+import { doneName } from './upkeep';
 // eslint-disable-next-line import/first
 import { clearVehicleDate, deleteVehicle, finishJob, markDone, moveDate, setVehicleDate, startOfDay } from './dates';
 
@@ -63,6 +67,38 @@ describe('Mark done', () => {
     mock_answer.setSnagStatus = upkeep();
     mock_answer.createDocument = new Error('offline');
     expect((await markDone(upkeep(), done, ['t1'])).trouble).toBe('It is marked done. What was done did not save.');
+  });
+});
+
+describe('a job, which leaves the list when it is done', () => {
+  const job = (over: object = {}) => upkeep({ kind: 'issue', description: 'Rattles since the service', dueAt: null, repeatDays: null, status: 'doing', ...over });
+  const today = dayKey(new Date().toISOString());
+  const done = { what: 'Rattles since the service', when: today, by: null, amount: null, next: null };
+
+  it('says nothing in its notes that its own date does not', async () => {
+    mock_answer.setSnagStatus = job({ status: 'done' });
+    await markDone(job(), done, []);
+    expect(mock_order).toEqual([['setSnagStatus', 'u1', 'done']]);
+    await markDone(job(), { ...done, by: 'Jo' }, []);
+    expect(mock_order.slice(1).map((one) => one[0])).toEqual(['setSnagStatus', 'addComment']);
+  });
+
+  it('goes back as it was, and out of the history', async () => {
+    mock_answer.setSnagStatus = job({ status: 'done' });
+    mock_answer.createDocument = 'd9';
+    const { undo } = await markDone(job(), done, ['t1']);
+    mock_order.length = 0;
+    await undo!();
+    expect(mock_order).toEqual([['setSnagStatus', 'u1', 'doing'], ['deleteDocument', 'd9']]);
+    mock_answer.deleteDocument = new Error('offline');
+    await expect(undo!()).rejects.toThrow('back on the list');
+  });
+
+  it('keeps its own words in the history, and a date that came round has no undo', async () => {
+    expect(doneName(job())).toBe('Rattles since the service');
+    expect(doneName(job({ description: 'x'.repeat(200) }))).toHaveLength(120);
+    mock_answer.setSnagStatus = upkeep();
+    expect((await markDone(upkeep(), done, ['t1'])).undo).toBeNull();
   });
 });
 

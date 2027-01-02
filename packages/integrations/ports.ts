@@ -18,11 +18,6 @@ export interface Ports {
     history(thingId: string, exceptSnagId: string): Promise<ThingNote[]>;
     itemUrl(thingId: string): string;
   };
-  reportProblem: {
-    /** Files a job about the item, in its room, with what was photographed or said. */
-    file(thing: Thing, input: { photoPaths: string[]; description: string | null }): Promise<Snag>;
-    jobUrl(snagId: string): string;
-  };
   shopping: {
     /**
      * Files a small job about the item, with the part on its shopping list.
@@ -50,12 +45,6 @@ const ports: Ports = {
     link: (snagId, thingIds) => setSnagThings(snagId, thingIds),
     history: (thingId, exceptSnagId) => getThingNotes(thingId, exceptSnagId),
     itemUrl: thingUrl,
-  },
-  reportProblem: {
-    file: (thing, input) => createSnag({
-      propertyId: thing.propertyId, room: thing.room, thingId: thing.id, ...input,
-    }),
-    jobUrl,
   },
   shopping: {
     async addPart(thing, item, description) {

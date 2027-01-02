@@ -1,5 +1,8 @@
 import { dayKey, formatExactDate, formatMoney } from '@snag/supabase-queries';
-import { addComment, createDocument, createSnag, deleteSnag, deleteStoredFiles, deleteThing, setSnagStatus, updateSnag } from '@snag/app-core/lib/supabase';
+import {
+  addComment, createDocument, createSnag, deleteComment, deleteDocument, deleteSnag, deleteStoredFiles, deleteThing,
+  getComments, setSnagStatus, updateSnag,
+} from '@snag/app-core/lib/supabase';
 
 import type { Snag, Thing } from '../types';
 import { partsOf, vehicleFacts, type VehicleDate } from './vehicles';
@@ -43,27 +46,52 @@ export const keepWork = (propertyId: string, thingIds: string[], done: WorkDone)
  *
  * Throws only when the tick itself was refused. After that `trouble` says what
  * did not save, because pressing *Save* again would tick it twice.
+ *
+ * `undo` is for a job, which leaves the list when it is done: it goes back as it
+ * was, and out of the history. A date that came round has none.
  */
-export async function markDone(job: Snag, done: WorkDone, thingIds: string[]): Promise<{ job: Snag; trouble: string | null }> {
+export async function markDone(
+  job: Snag, done: WorkDone, thingIds: string[],
+): Promise<{ job: Snag; trouble: string | null; undo: (() => Promise<void>) | null }> {
   const { job: ticked, unset } = await finishJob(job, done.next);
+  const issue = job.kind === 'issue';
   let now = ticked;
   let kept = true;
+  let document: string | null = null;
+  let said: string | null = null;
   try {
-    if (thingIds.length > 0) await keepWork(job.propertyId, thingIds, done);
+    if (thingIds.length > 0) document = await keepWork(job.propertyId, thingIds, done);
     else {
       const words = [done.by, done.amount === null ? null : formatMoney(done.amount)].filter(Boolean).join(', ');
-      await addComment(job.id, `Done ${formatExactDate(done.when)}${words ? `, ${words}` : ''}`);
+      // A job ticked off today already says so; its notes are for what it does not.
+      if (!issue || words || done.when !== dayKey(new Date().toISOString())) {
+        said = `Done ${formatExactDate(done.when)}${words ? `, ${words}` : ''}`;
+        await addComment(job.id, said);
+      }
       // A note starts a job, and this one is only waiting for its next day.
       if (now.status !== 'done') now = await setSnagStatus(job.id, 'open');
     }
   } catch {
     kept = false;
+    said = null;
   }
   const trouble = [
     unset ? 'Its next date did not save.' : null,
     kept ? null : 'What was done did not save.',
   ].filter(Boolean).join(' ');
-  return { job: now, trouble: trouble ? `It is marked done. ${trouble}` : null };
+  const undo = async () => {
+    await setSnagStatus(job.id, job.status);
+    try {
+      if (document) await deleteDocument(document);
+      if (said) {
+        const note = (await getComments(job.id)).reverse().find((one) => one.body === said);
+        if (note) await deleteComment(note.id);
+      }
+    } catch {
+      throw new Error('It is back on the list, but what was done is still in its history.');
+    }
+  };
+  return { job: now, trouble: trouble ? `It is marked done. ${trouble}` : null, undo: issue ? undo : null };
 }
 
 /** Moves a job's date. Rearranging is not starting, so one that was open stays open. */

@@ -27,7 +27,10 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   getLocations: jest.fn(async () => [{ id: 'l1', name: 'Bathroom' }, { id: 'l2', name: 'Laundry' }]),
   getFileUrls: jest.fn(async () => ({ 'h/a.jpg': 'https://signed' })),
   getFileUrl: jest.fn(async () => 'https://signed'),
+  getRenovationNames: async () => [{ id: 'r1', name: 'Downstairs', status: 'underway' }, { id: 'r2', name: 'Roof', status: 'done' }],
+  setDocumentProject: (...a: unknown[]) => mock_setProject(...a),
 }));
+const mock_setProject = jest.fn();
 jest.mock('@snag/app-core/hooks/useToast', () => ({ useToast: () => ({ showToast: jest.fn() }) }));
 const mock_alert = jest.fn();
 jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: (...a: unknown[]) => mock_alert(...a) }));
@@ -163,4 +166,30 @@ it('is a card closed by an x, and says so when it has been deleted', async () =>
   r.getByText('This document has been deleted');
   await press(r, 'Close');
   expect(mock_nav.goBack).toHaveBeenCalledTimes(2);
+});
+
+// An invoice put on a renovation counts in its total, so it asks once whether it is paid.
+it('goes on a renovation, and says so where it is read', async () => {
+  const r = await open(document({ wholeHouse: true }));
+  await press(r, 'Edit this document');
+  await press(r, 'Change what it is for');
+  expect(by(r, 'Roof')).toHaveLength(0);
+  await press(r, 'Show finished renovations');
+  expect(by(r, 'Roof').length).toBeGreaterThan(0);
+  await press(r, 'Downstairs');
+  await press(r, 'Already paid');
+  await press(r, 'Save');
+  expect(mock_setProject).toHaveBeenCalledWith('d1', 'r1', true);
+});
+
+it('opens its renovation, and never offers to sort one that has one', async () => {
+  const r = await open(document({ projectId: 'r1', projectName: 'Downstairs', quoteId: 'q' }));
+  expect(by(r, 'Choose what it is for')).toHaveLength(0);
+  await press(r, 'Downstairs');
+  expect(mock_nav.navigate).toHaveBeenCalledWith('Renovation', { projectId: 'r1' });
+  await press(r, 'Change what it is for');
+  // Already counted, so whether it is paid is the invoice's to say.
+  expect(by(r, 'Already paid')).toHaveLength(0);
+  await press(r, 'Save');
+  expect(mock_setProject).not.toHaveBeenCalled();
 });

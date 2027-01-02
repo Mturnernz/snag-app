@@ -52,15 +52,18 @@ import {
   historyOf, isWorkDone, itemPicture, ownerOf, subjectsOf,
 } from '../lib/record';
 import { fieldWords, isFinish, surfacesOf } from '../lib/finishes';
+import { jobsAbout, onJobsChanged } from '../lib/jobs';
 import { dueNow } from '../lib/upkeep';
 import { keepWork } from '../lib/dates';
 import { isVehicle } from '../lib/vehicles';
 import { useAdd } from '../hooks/useAdd';
+import { useJobs } from '../hooks/useJobs';
+import { useNewJob } from '../hooks/useNewJob';
 import { useVehicles } from '../hooks/useVehicles';
 import Sheet from '@snag/app-core/components/Sheet';
 import { documentsAt } from '../lib/documentsAt';
 import { openFile } from '../lib/openFile';
-import ComposeBar from '@snag/app-core/components/ComposeBar';
+import JobRow from '../components/JobRow';
 import LabelReadingCard from '../components/LabelReadingCard';
 import PaintAreaSheet from '../components/PaintAreaSheet';
 import ProductFactsCard from '../components/ProductFactsCard';
@@ -239,8 +242,6 @@ export default function ThingDetailScreen() {
   // Where this app meets the other two. Each is null, and its controls are not
   // drawn, until its seam is switched on.
   const shopping = seam('shopping');
-  const report = seam('reportProblem');
-  const handover = seam('handover');
   const { thingId } = useRoute<Route>().params;
   const { locations, properties } = useHousehold();
   const { showToast } = useToast();
@@ -350,6 +351,13 @@ export default function ThingDetailScreen() {
     onAdded: async () => { await Promise.all([refreshDocuments(), refreshPlace()]); },
     onNoted: noted,
   });
+  /** What needs doing about it, and the way to say something else does. */
+  const { jobs, urls: jobUrls, finish } = useJobs(propertyId ?? null, navigation);
+  const todo = jobsAbout(jobs ?? [], thingId);
+  const newJob = useNewJob({ place: thing ? { id: thing.propertyId, householdId: thing.householdId } : null });
+  // One finished, or put back, is a line in its history.
+  useEffect(() => onJobsChanged(() => { void refreshDocuments(); }), [refreshDocuments]);
+
   function openDocumentSheet(path: string | null) {
     setDocumentSheet({ path });
     // The other items it might also be for. Without them it is still for this one.
@@ -878,19 +886,6 @@ export default function ThingDetailScreen() {
   }
 
   /**
-   * Something wrong with this thing, filed through the capture bar into Snag.
-   * Nothing exists until it is sent. Drawn only while the `reportProblem` seam
-   * is on.
-   */
-  const [reporting, setReporting] = useState(false);
-  async function fileReport(input: { photoPaths: string[]; description: string | null }) {
-    if (!thing || !report) return;
-    const snag = await report.file(thing, input);
-    setReporting(false);
-    showToast('Added to Snag', { label: 'Open', onPress: () => openUrl(report.jobUrl(snag.id)) });
-  }
-
-  /**
    * Opening the regime sheet, filled in with whatever is already arranged.
    *
    * A default cycle rather than nothing selected: somebody who pressed
@@ -1172,44 +1167,29 @@ export default function ThingDetailScreen() {
           />
         ) : null}
 
-        {/* ── Where it came from ──
-            The payoff for recording a renovation at all, and the reason the
-            record is worth keeping: three years on, nobody asks what the
-            laundry cost — they ask what the model number of the machine is and
-            whether it is still under warranty. This row is the door back to the
-            job that installed it, where the invoice is attached to the quote
-            that bought it.
-
-            `on delete set null`, never cascade: deleting the record of the
-            renovation must not delete the washing machine. The × is a sibling
-            of the door rather than its child, as everywhere else. */}
-        {handover && thing.projectId && thing.projectName ? (
-          <View style={styles.fromRow}>
-            <Pressable
-              onPress={() => openUrl(handover.projectUrl(thing.projectId!))}
-              style={styles.from}
-              accessibilityRole="button"
-              accessibilityLabel={`Installed during ${thing.projectName}`}
-            >
-              <View style={styles.fromTitles}>
-                <Text style={styles.fromKey}>Installed during</Text>
-                <Text style={styles.fromName} numberOfLines={1}>
-                  {thing.projectName}
-                  {thing.projectFinishedOn ? `, ${formatLooseDate(thing.projectFinishedOn)}` : ''}
-                </Text>
-              </View>
-              <Icon name="chevron-forward" size="sm" color={Colors.primary} />
-            </Pressable>
-            <Pressable
-              onPress={() => patch({ projectId: null }, 'Unlinked')}
-              style={styles.fromClear}
-              accessibilityRole="button"
-              accessibilityLabel="Not from that job"
-            >
-              <Icon name="close" size="sm" color={Colors.textMuted} />
-            </Pressable>
-          </View>
+        {thing.projectId && thing.projectName ? (
+          <Section title="Renovation">
+            <RecordRow
+              picture={iconPicture('projects')}
+              title={thing.projectName}
+              onPress={() => navigation.navigate('Renovation', { projectId: thing.projectId! })}
+            />
+          </Section>
         ) : null}
+          {todo.length > 0 ? (
+            <Section title="Jobs">
+              {todo.map((job) => (
+                <JobRow
+                  key={job.id}
+                  job={job}
+                  urls={jobUrls}
+                  about={false}
+                  onPress={() => navigation.navigate('Job', { snagId: job.id })}
+                  onDone={() => { void finish(job); }}
+                />
+              ))}
+            </Section>
+          ) : null}
           <ItemView
             thing={thing}
             service={serviceJob}
@@ -1299,11 +1279,14 @@ export default function ThingDetailScreen() {
             ) : null}
             <LinkButton label="Add a photo" onPress={() => setPhotoSheet(true)} />
           </Section>
-          {report ? (
-            <Section title="Something wrong?">
-              <OutlineButton label="Report a problem" icon="wrench" full onPress={() => setReporting(true)} />
-            </Section>
-          ) : null}
+          <Section title="Something wrong?">
+            <OutlineButton
+              label="Report a problem"
+              icon="camera"
+              full
+              onPress={() => { void newJob.start({ room: thing.room, thing }); }}
+            />
+          </Section>
         </PicturePage>
       )}
 
@@ -1705,23 +1688,7 @@ export default function ThingDetailScreen() {
         ) : null}
       </Sheet>
 
-      {/* The shared capture bar, in a sheet, filing into Snag. */}
-      {report ? (
-        <Sheet
-          visible={reporting}
-          title="Report a problem"
-          subtitle={thingHeadline(thing)}
-          onClose={() => setReporting(false)}
-        >
-          <ComposeBar
-            pathPrefix={thing.householdId}
-            onAdd={fileReport}
-            words={{ placeholder: 'What is wrong?', sendLabel: 'Add to Snag' }}
-            embedded
-          />
-          <Text style={styles.hint}>It goes on your list in Snag.</Text>
-        </Sheet>
-      ) : null}
+      {newJob.sheets}
 
       {isPaint ? (
         <PaintAreaSheet
@@ -1748,7 +1715,7 @@ export default function ThingDetailScreen() {
       <ConfirmDialog
         visible={confirmDelete}
         title="Remove this?"
-        message="Any job about it stays, in Upkeep and in Snag. It just stops pointing at this."
+        message="Any job about it stays. It just stops pointing at this."
         confirmLabel="Remove"
         destructive
         onConfirm={handleDelete}
@@ -1839,15 +1806,6 @@ const styles = StyleSheet.create({
   missingTitle: { fontSize: 19, lineHeight: 25, fontWeight: Typography.bold, color: Colors.textPrimary },
   missingButtons: { gap: 10, marginTop: 8 },
   reading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: MIN_TOUCH_TARGET },
-  fromRow: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.primaryLight,
-    borderRadius: Radius.button, paddingLeft: Spacing.md, marginTop: 14,
-  },
-  from: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: MIN_TOUCH_TARGET },
-  fromTitles: { flex: 1, minWidth: 0 },
-  fromKey: { fontSize: 14, color: Colors.primary },
-  fromName: { fontSize: 16, fontWeight: Typography.semibold, color: Colors.textPrimary },
-  fromClear: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   photoStrip: { marginBottom: Spacing.sm },
   photoWrap: { marginRight: Spacing.sm },
   photo: { width: 220, height: 165, borderRadius: Radius.card, backgroundColor: Colors.border },

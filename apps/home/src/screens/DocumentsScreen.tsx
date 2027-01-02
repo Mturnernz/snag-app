@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { isToCheck, looseFiles, searchDocuments, searchLooseFiles, type LooseFile } from '@snag/supabase-queries';
+import {
+  isToCheck, looseFiles, searchDocuments, searchLooseFiles, type LooseFile, type RenovationPaper,
+} from '@snag/supabase-queries';
 import EmptyState from '@snag/app-core/components/EmptyState';
 import Icon from '@snag/app-core/components/Icon';
 import Sheet from '@snag/app-core/components/Sheet';
@@ -13,6 +15,7 @@ import { useEdgeInsets } from '@snag/app-core/hooks/useEdgeInsets';
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { useDockClearance } from '@snag/app-core/navigation/Dock';
+import { renovations } from '@snag/integrations';
 
 import AddDocumentSheet from '../components/AddDocumentSheet';
 import { ListedDocumentRow, LooseFileRow } from '../components/DocumentRow';
@@ -20,6 +23,7 @@ import { NO_OUTLINE } from '../components/noOutline';
 import {
   AddPill, GUTTER, HomeChips, iconPicture, LinkButton, RecordRow, Section,
 } from '../components/RecordParts';
+import { PaperRow } from '../components/RenovationRows';
 import { documentEmailEnabled } from '../lib/documentEmail';
 import { useAdd } from '../hooks/useAdd';
 import { useDocuments } from '../hooks/useDocuments';
@@ -28,7 +32,7 @@ import { openFile } from '../lib/openFile';
 import { documentsByMonth, isWorkDone, itemsOf, subjectsOf } from '../lib/record';
 import { homeDocuments, partsOf, vehicleDocuments } from '../lib/vehicles';
 import {
-  DOCUMENT_KIND_PLURALS, DOCUMENT_KINDS, type DocumentKind, type RootStackParamList,
+  DOCUMENT_KIND_PLURALS, DOCUMENT_KINDS, type DocumentKind, type HouseDocument, type RootStackParamList,
 } from '../types';
 
 /**
@@ -53,6 +57,16 @@ export default function DocumentsScreen() {
   const { vehicle } = useVehicles();
   const { documents, things, failed, load } = useDocuments(activeProperty?.id ?? null, navigation);
 
+  // Kept in Snag Projects, and for this home all the same. Read after the page is up, and never fatal.
+  const placeId = activeProperty?.id ?? null;
+  const [kept, setKept] = useState<RenovationPaper[]>([]);
+  useEffect(() => {
+    let live = true;
+    if (placeId && documents) renovations.papers(placeId).then((rows) => { if (live) setKept(rows); }, () => {});
+    return () => { live = false; };
+  }, [placeId, documents]);
+  useEffect(() => setKept([]), [placeId]);
+
   const adding = useAdd({ things, vehicle, onAdded: load });
   const [query, setQuery] = useState('');
   const [typing, setTyping] = useState(false);
@@ -74,8 +88,16 @@ export default function DocumentsScreen() {
   const listed = found.filter((d) => (toCheck === 0 || !isToCheck(d)) && (!only || d.kind === only));
   const loose = looseFiles(vehicle ? partsOf(vehicle, things) : itemsOf(things));
   const looseFound = only ? [] : searchLooseFiles(loose, query);
-  const total = all.length + loose.length;
-  const shown = listed.length + looseFound.length;
+  const typed = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // A file with no type of its own is under no type but *All types*.
+  const ours = vehicle || only ? [] : kept.filter((one) => {
+    const text = `${one.name} ${one.detail} ${one.projectName} ${one.dated?.slice(0, 4) ?? ''}`.toLowerCase();
+    return typed.every((word) => text.includes(word));
+  });
+  const everything: (HouseDocument | RenovationPaper)[] = ours.length === 0 ? listed : [...listed, ...ours]
+    .sort((a, b) => (b.dated ?? '').localeCompare(a.dated ?? ''));
+  const total = all.length + loose.length + (vehicle ? 0 : kept.length);
+  const shown = listed.length + looseFound.length + ours.length;
 
   const open = (documentId: string, sort = false) => (
     navigation.navigate('DocumentDetail', sort ? { documentId, sort } : { documentId })
@@ -163,10 +185,10 @@ export default function DocumentsScreen() {
                 {kinds.length > 1 ? <LinkButton label="Choose a type" onPress={() => setChoosing(true)} /> : null}
               </View>
             ) : null}
-            {documentsByMonth(listed).map((month) => (
+            {documentsByMonth(everything).map((month) => (
               <View key={month.title} style={styles.month}>
                 <Text style={styles.monthTitle} accessibilityRole="header">{month.title}</Text>
-                {month.documents.map((d) => (
+                {month.documents.map((d) => ('path' in d ? <PaperRow key={d.path} paper={d} tag /> : (
                   <ListedDocumentRow
                     key={d.id}
                     document={d}
@@ -174,11 +196,11 @@ export default function DocumentsScreen() {
                     onPress={() => open(d.id)}
                     onSort={() => open(d.id, true)}
                   />
-                ))}
+                )))}
               </View>
             ))}
             {looseFound.length > 0 ? (
-              <Section title="No details yet" first={toCheck + listed.length === 0}>
+              <Section title="No details yet" first={toCheck + listed.length + ours.length === 0}>
                 {looseFound.map((one) => (
                   <LooseFileRow
                     key={one.path}

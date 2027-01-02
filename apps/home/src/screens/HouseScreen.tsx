@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import {
-  houseRooms, roomAlreadyHere, roomsToOffer, searchDocuments, snagHeadline, swatchColour, wholePlace, type HouseRoom,
+  houseRooms, roomAlreadyHere, roomsToOffer, searchDocuments, searchSnags, snagHeadline, swatchColour, wholePlace, type HouseRoom,
 } from '@snag/supabase-queries';
 import AddPlaceSheet from '@snag/app-core/components/AddPlaceSheet';
 import AddRoomSheet from '@snag/app-core/components/AddRoomSheet';
@@ -28,6 +28,7 @@ import AddUpkeepSheet from '../components/AddUpkeepSheet';
 import { VehicleForm } from '../components/VehicleSheets';
 import VehicleView, { type VehicleSheet } from '../components/VehicleView';
 import { DocumentRecordRow } from '../components/DocumentRow';
+import JobRow from '../components/JobRow';
 import PictureView from '../components/PictureView';
 import SearchHint from '../components/SearchHint';
 import RoomGrid from '../components/RoomGrid';
@@ -35,13 +36,15 @@ import RoomList from '../components/RoomList';
 import ViewSwitch from '../components/ViewSwitch';
 import { NO_OUTLINE } from '../components/noOutline';
 import {
-  AddPill, DueText, GUTTER, HomeChips, iconPicture, RecordRow, RoundButton, Section,
+  AddPill, GUTTER, HomeChips, iconPicture, RecordRow, RoundButton, Section,
 } from '../components/RecordParts';
 import { useAdd } from '../hooks/useAdd';
+import { useJobs } from '../hooks/useJobs';
 import { useRecordsView } from '../hooks/useRecordsView';
 import { useVehicles } from '../hooks/useVehicles';
 import { noteFound } from '../lib/notes';
 import { documentsAt } from '../lib/documentsAt';
+import { countJobs } from '../lib/jobs';
 import { labelsToCheck } from '../lib/labelChecks';
 import {
   countRoom, itemLine, itemPicture, itemsOf, ownerOf, papersInRoom, roleOf, roomPicture, roomSide, SHUT_OFFS, OTHER_SHUT_OFF,
@@ -56,7 +59,7 @@ import type { HouseDocument, RootStackParamList, Snag, Thing } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 /** One home's record, for a search across all of them. */
-interface Found { id: string; name: string; things: Thing[]; documents: HouseDocument[] }
+interface Found { id: string; name: string; things: Thing[]; documents: HouseDocument[]; jobs: Snag[] }
 
 /**
  * The first page: search, what is due, and a picture of every room that holds something.
@@ -81,6 +84,8 @@ export default function HouseScreen() {
   const { showToast } = useToast();
   const { vehicles, vehicle: shown, show, reload: reloadVehicles } = useVehicles();
   const placeId = activeProperty?.id ?? null;
+  /** What needs doing here. `jobs` below are the service dates, every home's. */
+  const { jobs: todo, urls: jobUrls, finish } = useJobs(placeId, navigation);
 
   const [query, setQuery] = useState('');
   const [typing, setTyping] = useState(false);
@@ -92,7 +97,7 @@ export default function HouseScreen() {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [refreshing, setRefreshing] = useState(false);
-  const [open, setOpen] = useState<'date' | 'room' | 'due' | 'record' | 'vehicle' | 'place' | null>(null);
+  const [open, setOpen] = useState<'date' | 'room' | 'record' | 'vehicle' | 'place' | null>(null);
   const [sheet, setSheet] = useState<VehicleSheet>(null);
   const [type, setType] = useState<VehicleType>('car');
 
@@ -208,7 +213,8 @@ export default function HouseScreen() {
       for (const home of properties.filter((one) => one.id !== placeId)) {
         const rows = await getThings(home.id).catch(() => []);
         const papers = await documentsAt(home.id);
-        setOthers((now) => [...(now ?? []), { id: home.id, name: home.name, things: rows, documents: papers }]);
+        const open = await getSnags({ propertyId: home.id, kind: 'issue', status: ['open', 'doing'] }).catch(() => []);
+        setOthers((now) => [...(now ?? []), { id: home.id, name: home.name, things: rows, documents: papers, jobs: open }]);
       }
     })();
   }, [searching, others, properties, placeId]);
@@ -251,6 +257,7 @@ export default function HouseScreen() {
     [rooms, things],
   );
   const holds = (room: HouseRoom) => countRoom(room.recorded.length, papersInRoom(documents, room.name).length);
+  const jobsIn = (room: string) => (todo ?? []).filter((job) => job.room === room).length;
   const views = useRecordsView({
     scroll: scroll.current,
     scrollTo: (y) => {
@@ -266,25 +273,17 @@ export default function HouseScreen() {
   const drawn = (which: RecordsView) => views.view === which || views.leaving === which;
   const slot = (which: RecordsView) => (views.leaving && views.view === which ? styles.coming : null);
   const homes: Found[] = searching && activeProperty
-    ? [{ id: activeProperty.id, name: activeProperty.name, things, documents }, ...(others ?? [])]
+    ? [{ id: activeProperty.id, name: activeProperty.name, things, documents, jobs: todo ?? [] }, ...(others ?? [])]
     : [];
   const results = homes
     .map((home) => ({
       ...home,
       things: findThings(home.things.filter((t) => roleOf(t) !== 'room'), query),
       documents: searchDocuments(home.documents, query),
+      jobs: searchSnags(home.jobs, query),
     }))
-    .filter((home) => home.things.length + home.documents.length > 0);
+    .filter((home) => home.things.length + home.documents.length + home.jobs.length > 0);
 
-  /** A service belongs to an item, so it opens there; anything else opens on its own page. */
-  function openDue(job: Snag) {
-    setOpen(null);
-    const about = job.linkedThings[0];
-    const its = vehicles.find((one) => job.linkedThings.some((t) => t.id === one.id));
-    if (its) show(its);
-    else if (about) navigation.navigate('ThingDetail', { thingId: about.id });
-    else navigation.navigate('UpkeepDetail', { snagId: job.id });
-  }
   const dueTitle = (job: Snag) => vehicleJobTitle(job, vehicles) ?? snagHeadline(job);
   // A vehicle's date already says whose it is.
   const placeOf = (job: Snag) => (properties.length > 1 && !vehicleJobTitle(job, vehicles)
@@ -435,6 +434,16 @@ export default function HouseScreen() {
                       />
                     );
                   })}
+                  {home.jobs.map((job) => (
+                    <JobRow
+                      key={job.id}
+                      job={job}
+                      urls={jobUrls}
+                      room
+                      onPress={() => navigation.navigate('Job', { snagId: job.id })}
+                      onDone={() => { void finish(job); }}
+                    />
+                  ))}
                   {home.documents.map((document) => (
                     <DocumentRecordRow
                       key={document.id}
@@ -481,7 +490,7 @@ export default function HouseScreen() {
                     <RoomGrid
                       rooms={rooms}
                       renderRoom={roomTile}
-                      labelOf={(room) => `${room.name}, ${holds(room).toLowerCase()}`}
+                      labelOf={(room) => [room.name, holds(room).toLowerCase(), jobsIn(room.name) ? countJobs(jobsIn(room.name)) : null].filter(Boolean).join(', ')}
                       // The first room is drawn across the page when it has a picture to draw.
                       isWide={(room) => {
                         const picture = pictures.get(room.name);
@@ -509,6 +518,7 @@ export default function HouseScreen() {
                         items={items}
                         documents={documents}
                         pictures={pictures}
+                        jobsIn={jobsIn}
                         urls={urls}
                         onOpenRoom={(room) => navigation.navigate('HouseRoom', { room: room.room })}
                         onOpenThing={(thing) => navigation.navigate('ThingDetail', { thingId: thing.id })}
@@ -594,19 +604,6 @@ export default function HouseScreen() {
           await setUpNewHome(saved.householdId, type === 'boat' ? 'boat' : 'vehicle');
         }}
       />
-      <Sheet visible={open === 'due'} title="Due now" onClose={() => setOpen(null)} closeLabel="Close">
-        <View>
-          {due.map((job) => (
-            <RecordRow
-              key={job.id}
-              title={dueTitle(job)}
-              detail={<><DueText job={job}>{dueWords(job)}</DueText>{placeOf(job) ? `, ${placeOf(job)}` : ''}</>}
-              onPress={() => openDue(job)}
-            />
-          ))}
-        </View>
-      </Sheet>
-
       {adding.sheets}
       <AddUpkeepSheet
         visible={open === 'date'}
@@ -657,7 +654,7 @@ export default function HouseScreen() {
           <Quiet
             dot={due.some((job) => overdue(job)) ? Colors.danger : Colors.due.soonFg}
             words={dueLine()}
-            onPress={() => (due.length === 1 ? openDue(due[0]) : setOpen('due'))}
+            onPress={() => navigation.navigate('Main', { screen: 'Jobs' })}
           />
         ) : null}
         {labels.length > 0 ? (
@@ -690,7 +687,10 @@ export default function HouseScreen() {
           <Text style={styles.tileName} numberOfLines={1}>{room.name}</Text>
           {paints.map((hex) => <View key={hex} style={[styles.paint, { backgroundColor: hex }]} />)}
         </View>
-        <Text style={styles.tileCount}>{holds(room)}</Text>
+        <Text style={styles.tileCount}>
+          {holds(room)}
+          {jobsIn(room.name) > 0 ? <>, <Text style={styles.tileJobs}>{countJobs(jobsIn(room.name))}</Text></> : null}
+        </Text>
       </View>
     );
   }
@@ -762,6 +762,7 @@ const styles = StyleSheet.create({
   },
   paint: { width: 17, height: 17, borderRadius: 9, borderWidth: 1, borderColor: 'rgba(23, 25, 27, 0.2)' },
   tileCount: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
+  tileJobs: { color: Colors.primary, fontWeight: Typography.semibold },
   results: { paddingHorizontal: GUTTER },
   none: { paddingTop: 12, gap: 6 },
   noneTitle: { fontSize: 20, lineHeight: 26, fontWeight: Typography.bold, color: Colors.textPrimary },

@@ -28,7 +28,7 @@ export const PAPERS_UNDER_ROW = { marginLeft: 76 };
 
 /** One line of a list: a picture, a name, a fact under it and a chevron. */
 export function RecordRow({
-  picture, url, lead, title, detail, onPress, accessibilityLabel, accessory, selected, tag,
+  picture, url, lead, title, detail, onPress, accessibilityLabel, accessory, selected, tag, struck, amount, under,
 }: {
   picture?: Picture | null;
   url?: string | null;
@@ -36,6 +36,8 @@ export function RecordRow({
   lead?: React.ReactNode;
   title: string;
   detail?: React.ReactNode;
+  /** A line of its own after the detail, so a long detail never hides it. */
+  under?: React.ReactNode;
   onPress?: () => void;
   accessibilityLabel?: string;
   /** A control after the words. A sibling of the row's own tap, never inside it. */
@@ -44,6 +46,10 @@ export function RecordRow({
   selected?: boolean;
   /** What the row is about, in a pill at its end in place of the chevron. Part of the row's own tap. */
   tag?: { name: string; more: number } | null;
+  /** Money, at the end of the row in place of the chevron. It is never cut. */
+  amount?: string | null;
+  /** Got, or done with. */
+  struck?: boolean;
 }) {
   const body = (
     <>
@@ -51,8 +57,9 @@ export function RecordRow({
         <View style={[styles.thumb, styles.finish]}><FinishDot colour={picture.colour} size={28} /></View>
       ) : picture ? <PictureView picture={picture} url={url} style={styles.thumb} /> : null)}
       <View style={styles.words}>
-        <Text style={styles.title} numberOfLines={2}>{title}</Text>
+        <Text style={[styles.title, struck && styles.struck]} numberOfLines={2}>{title}</Text>
         {detail ? <Text style={styles.detail} numberOfLines={2}>{detail}</Text> : null}
+        {under ? <Text style={styles.detail} numberOfLines={1}>{under}</Text> : null}
       </View>
       {tag ? (
         <View style={styles.tag}>
@@ -60,11 +67,12 @@ export function RecordRow({
           {tag.more > 0 ? <Text style={styles.tagText}>{`+${tag.more}`}</Text> : null}
         </View>
       ) : null}
+      {amount ? <Text style={styles.amount} numberOfLines={1}>{amount}</Text> : null}
       {selected !== undefined ? (
         <View style={[styles.mark, selected && styles.markOn]}>
           {selected ? <Icon name="check" size={18} color={Colors.white} /> : null}
         </View>
-      ) : onPress && !accessory && !tag ? <Icon name="chevron-right" size={18} color={Colors.textPrimary} /> : null}
+      ) : onPress && !accessory && !tag && !amount ? <Icon name="chevron-right" size={18} color={Colors.textPrimary} /> : null}
     </>
   );
   return (
@@ -173,16 +181,44 @@ export function RoundButton({ icon, onPress, accessibilityLabel }: {
 }
 
 /** The green pill with a camera, at the top of each tab. */
-export function AddPill({ onPress }: { onPress: () => void }) {
+export function PillButton({ label, onPress, onLongPress, disabled }: {
+  label: string; onPress: () => void; onLongPress?: () => void; disabled?: boolean;
+}) {
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
+      disabled={disabled}
       style={styles.addPill}
       accessibilityRole="button"
-      accessibilityLabel="Add"
+      accessibilityLabel={label}
     >
       <Icon name="camera" size={22} color={Colors.white} />
-      <Text style={styles.addPillText}>Add</Text>
+      <Text style={styles.addPillText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** What can be added is the same three things everywhere (`useAdd`). */
+export const AddPill = ({ onPress }: { onPress: () => void }) => <PillButton label="Add" onPress={onPress} />;
+
+export const chipWrap = { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } as const;
+
+/** The round tick at the end of a row, beside the row's own tap. */
+export function Tick({ on = false, onPress, accessibilityLabel }: {
+  on?: boolean; onPress: () => void; accessibilityLabel: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={styles.tick}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={accessibilityLabel}
+    >
+      <View style={[styles.mark, on && styles.markOn]}>
+        {on ? <Icon name="check" size={18} color={Colors.white} /> : null}
+      </View>
     </Pressable>
   );
 }
@@ -330,17 +366,20 @@ const styles = StyleSheet.create({
   finish: { alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, minWidth: 0 },
   title: { fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
+  struck: { textDecorationLine: 'line-through', color: Colors.textMuted },
   detail: { fontSize: 14, lineHeight: 19, color: Colors.textMuted },
   tag: {
     flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0, maxWidth: 124, minHeight: 32,
     paddingHorizontal: 12, borderRadius: 16, backgroundColor: Colors.well,
   },
+  amount: { flexShrink: 0, fontSize: 16, lineHeight: 21, fontWeight: Typography.semibold, color: Colors.textPrimary },
   tagName: { flexShrink: 1 },
   tagText: { fontSize: 14, lineHeight: 19, fontWeight: Typography.medium, color: Colors.textPrimary },
   mark: {
     width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#7C868A',
     alignItems: 'center', justifyContent: 'center',
   },
+  tick: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   markOn: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   section: { borderTopWidth: 1, borderTopColor: Colors.hairline, marginTop: GUTTER, paddingTop: GUTTER },
   sectionFirst: { borderTopWidth: 0, marginTop: 0 },

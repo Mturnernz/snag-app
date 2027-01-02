@@ -59,12 +59,20 @@ export function howOften(job: Snag): string | null {
   return job.repeatDays ? `every ${describeCycle(job.repeatDays)}` : null;
 }
 
+/** What its line in a history says, in the hundred and twenty letters one may have. */
+export function historyName(job: Snag): string {
+  const words = snagHeadline(job).replace(/\s+/g, ' ').trim();
+  return words.length > 120 ? `${words.slice(0, 119).trimEnd()}…` : words;
+}
+
 /**
  * What the history calls it once it is done: a service is *Serviced*, a
- * vehicle's warrant is renewed, and anything else keeps its own words.
+ * vehicle's warrant is renewed, and anything else keeps its own words. So does a
+ * job, whatever it is about: *Noisy since the service* is not a service.
  */
 export function doneName(job: Snag, vehicle = false): string {
   const name = snagHeadline(job);
+  if (job.kind === 'issue') return historyName(job);
   if (/servic/i.test(name)) return 'Serviced';
   return vehicle ? `${name} renewed` : name;
 }

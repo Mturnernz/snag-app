@@ -5,7 +5,7 @@ import UpkeepDetailScreen from './UpkeepDetailScreen';
 import { upkeep } from '../test/upkeepFixture';
 
 const mock_nav = {
-  navigate: jest.fn(), goBack: jest.fn(), addListener: () => () => {}, isFocused: () => true,
+  navigate: jest.fn(), replace: jest.fn(), goBack: jest.fn(), addListener: () => () => {}, isFocused: () => true,
 };
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mock_nav, useRoute: () => ({ params: { snagId: 'u1' } }),
@@ -31,8 +31,6 @@ jest.mock('@snag/app-core/hooks/useToast', () => ({
   useToast: () => ({ showToast: mock_toast }), TOAST_ACTION_MS: 8000,
 }));
 jest.mock('@snag/app-core/lib/alert', () => ({ showAlert: jest.fn() }));
-const mock_openUrl = jest.fn();
-jest.mock('@snag/app-core/lib/openUrl', () => ({ openUrl: (...a: unknown[]) => mock_openUrl(...a) }));
 const mock_home = { profile: { id: 'me' }, locations: [], reloadLocations: jest.fn(), activeProperty: null };
 jest.mock('@snag/app-core/hooks/useHousehold', () => ({ useHousehold: () => mock_home }));
 
@@ -111,9 +109,7 @@ it('stops by clearing the repeat first, then finishing, once it has asked', asyn
   expect(mock_nav.goBack).toHaveBeenCalled();
 });
 
-it('sends a one-off job to the app it lives in', async () => {
-  const r = await open({ kind: 'issue', repeatDays: null });
-  r.getByText('This is in Snag');
-  await act(() => r.root.findAll((n) => n.props?.onAction)[0].props.onAction());
-  expect(mock_openUrl).toHaveBeenCalledWith('https://app.snaghq.co.nz/snags/u1');
+it('opens a job on the page for jobs', async () => {
+  await open({ kind: 'issue', repeatDays: null });
+  expect(mock_nav.replace).toHaveBeenCalledWith('Job', { snagId: 'u1' });
 });

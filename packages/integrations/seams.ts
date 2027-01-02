@@ -4,7 +4,6 @@
  * | Seam            | Shown in      | What it joins                                   |
  * |-----------------|---------------|-------------------------------------------------|
  * | `jobItems`      | Issues        | a job to the items it is about                  |
- * | `reportProblem` | Home          | an item to a new job about it                   |
  * | `shopping`      | Home          | an item's part to the shopping list             |
  * | `handover`      | Projects/Home | an installed item to the house record           |
  * | `punchList`     | Projects      | a renovation to the jobs filed against it       |
@@ -15,11 +14,10 @@
  * time is undefined in every build people install.
  */
 export type SeamName =
-  | 'jobItems' | 'reportProblem' | 'shopping' | 'handover' | 'punchList' | 'calendar';
+  | 'jobItems' | 'shopping' | 'handover' | 'punchList' | 'calendar';
 
 const switches: Record<SeamName, () => string | undefined> = {
   jobItems: () => process.env.EXPO_PUBLIC_SEAM_JOB_ITEMS,
-  reportProblem: () => process.env.EXPO_PUBLIC_SEAM_REPORT_PROBLEM,
   shopping: () => process.env.EXPO_PUBLIC_SEAM_SHOPPING,
   handover: () => process.env.EXPO_PUBLIC_SEAM_HANDOVER,
   punchList: () => process.env.EXPO_PUBLIC_SEAM_PUNCH_LIST,

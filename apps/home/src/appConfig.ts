@@ -11,9 +11,11 @@ export const config: AppConfig = {
   scheme: 'snaghome',
   look,
   tagline: 'What your house has in it, and what comes round',
-  preservedPaths: [/^\/things\/[^/]+/, /^\/upkeep\/[^/]+/, /^\/documents\/[^/]+/],
+  preservedPaths: [/^\/things\/[^/]+/, /^\/upkeep\/[^/]+/, /^\/jobs\/[^/]+/, /^\/renovations\/[^/]+/, /^\/documents\/[^/]+/],
   tabGlyphs: {
     House: ['house', 'house'],
+    Jobs: ['wrench', 'wrench'],
+    Renovations: ['projects', 'projects'],
     Documents: ['document', 'document'],
   },
   // Its bar has no + (`navigation/RecordBar.tsx`): each page's Add button is its own.

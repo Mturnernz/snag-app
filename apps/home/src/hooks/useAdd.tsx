@@ -4,9 +4,11 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { useHousehold } from '@snag/app-core/hooks/useHousehold';
+import { showAlert } from '@snag/app-core/lib/alert';
 import { useToast } from '@snag/app-core/hooks/useToast';
 import { getThings } from '@snag/app-core/lib/supabase';
 import Sheet from '@snag/app-core/components/Sheet';
+import { renovations } from '@snag/integrations';
 
 import AddDocumentSheet from '../components/AddDocumentSheet';
 import AddFinishSheet from '../components/AddFinishSheet';
@@ -30,6 +32,8 @@ interface Options {
   /** The item, boat, car or caravan whose page this is. */
   item?: Thing | null;
   vehicle?: Thing | null;
+  /** The renovation whose page this is. */
+  renovation?: { id: string; name: string } | null;
   onAdded: () => void | Promise<void>;
   /** The item a note was added to, as it now is. */
   onNoted?: (thing: Thing) => void;
@@ -43,7 +47,7 @@ interface Options {
  * Anything particular to one page (a fact, a part, work done, a photo of a
  * room) has its own link in the section it belongs to, never a fourth choice.
  */
-export function useAdd({ things, place, room, item = null, vehicle = null, onAdded, onNoted }: Options) {
+export function useAdd({ things, place, room, item = null, vehicle = null, renovation = null, onAdded, onNoted }: Options) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { activeProperty, locations } = useHousehold();
   const { showToast } = useToast();
@@ -51,7 +55,7 @@ export function useAdd({ things, place, room, item = null, vehicle = null, onAdd
   const [finish, setFinish] = useState<{ finish: Finish; room: string | null } | null>(null);
   const [read, setRead] = useState<Thing[]>([]);
   const home = place ?? activeProperty;
-  const walkthrough = useAddThing(onAdded, room, { place, vehicle });
+  const walkthrough = useAddThing(onAdded, room, { place, vehicle, renovation });
 
   const all = things ?? read;
   const about = item ?? vehicle;
@@ -61,7 +65,8 @@ export function useAdd({ things, place, room, item = null, vehicle = null, onAdd
   const location = room ? locations.find((one) => one.name === room) ?? null : null;
   const target: DocumentFor = about
     ? { ...FOR_NOTHING, thingIds: [about.id] }
-    : location ? { ...FOR_NOTHING, locationIds: [location.id] } : { ...FOR_NOTHING, wholeHouse: true };
+    : location ? { ...FOR_NOTHING, locationIds: [location.id] }
+      : renovation ? FOR_NOTHING : { ...FOR_NOTHING, wholeHouse: true };
 
   function menu() {
     setOpen('menu');
@@ -128,6 +133,7 @@ export function useAdd({ things, place, room, item = null, vehicle = null, onAdd
             locations={locations}
             about={about}
             room={location}
+            renovation={renovation}
             onEmail={vehicle || !documentEmailEnabled() ? undefined : () => {
               setOpen(null);
               navigation.navigate('FindPapers');
@@ -143,7 +149,13 @@ export function useAdd({ things, place, room, item = null, vehicle = null, onAdd
             target={target}
             onClose={() => setOpen(null)}
             onSaved={(kept) => {
-              if ('documentId' in kept) return saved('Note saved', kept.documentId);
+              if ('documentId' in kept) {
+                if (!renovation) return saved('Note saved', kept.documentId);
+                // The note is kept whatever happens here, so a refusal is said and never thrown.
+                return void renovations.setDocument(kept.documentId, renovation.id).catch(() => {
+                  showAlert('Partly saved', `The note is saved. It is not on ${renovation.name}: open it to add it there.`);
+                }).then(() => saved('Note saved', kept.documentId));
+              }
               setOpen(null);
               showToast('Note saved', kept.thing.id === item?.id ? undefined : {
                 label: 'Open', onPress: () => navigation.navigate('ThingDetail', { thingId: kept.thing.id }),

@@ -55,20 +55,6 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mock_nav,
   useRoute: () => ({ params: { thingId: 't1' } }),
 }));
-jest.mock('@snag/app-core/components/ComposeBar', () => {
-  const React = require('react');
-  const { Pressable, Text } = require('react-native');
-  return {
-    __esModule: true,
-    // The bar itself is pinned in ComposeBar.test.tsx; here it only has to
-    // hand over what was captured.
-    default: ({ onAdd }: any) => React.createElement(
-      Pressable,
-      { accessibilityLabel: 'Send report', onPress: () => onAdd({ photoPaths: ['h1/p.jpg'], description: 'Leaking' }) },
-      React.createElement(Text, null, 'compose bar'),
-    ),
-  };
-});
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('@snag/app-core/components/StickyActionBar', () => {
@@ -105,7 +91,9 @@ jest.mock('@snag/app-core/lib/supabase', () => ({
   getThing: (...a: unknown[]) => mock_getThing(...a),
   updateThing: (...a: unknown[]) => mock_updateThing(...a),
   createSnag: (...a: unknown[]) => mock_createSnag(...a),
-  getSnags: (...a: unknown[]) => mock_getSnags(...a),
+  // As Postgres does: a service date and a job are two kinds of one row.
+  getSnags: async (filter: any) => ((await mock_getSnags(filter)) ?? [])
+    .filter((row: any) => (row.kind ?? (row.repeatDays ? 'upkeep' : 'issue')) === filter.kind),
   updateSnag: (...a: unknown[]) => mock_updateSnag(...a),
   getFileUrls: jest.fn().mockResolvedValue({}),
   getFileUrl: jest.fn().mockResolvedValue(null),
@@ -655,28 +643,38 @@ describe('ThingDetailScreen', () => {
     const result = await open({
       name: 'Heat pump', consumables: ['RFC-24'], projectId: 'p1', projectName: 'Laundry',
     });
-    expect(pressable(result, 'Report a problem')).toBeUndefined();
     expect(pressable(result, 'Add RFC-24 to the shopping list')).toBeUndefined();
-    expect(pressable(result, 'Installed during Laundry')).toBeUndefined();
+    // The renovation it is part of opens here.
+    await TestRenderer.act(async () => { await pressable(result, 'Laundry').props.onPress(); });
+    expect(mock_navigate).toHaveBeenCalledWith('Renovation', { projectId: 'p1' });
     // What it takes is still this app's to hold.
     expect(pressable(result, 'Copy RFC-24')).toBeDefined();
   });
 
-  // It used to create "Heat pump — " the moment it was pressed, and a press
-  // walked away from left that on everybody's list.
-  it('files a problem through the capture bar, and nothing before it is sent', async () => {
-    seamsOn('REPORT_PROBLEM');
-    mock_createSnag.mockResolvedValue({ id: 'new' });
+  // The camera at once, the photo kept first, and only then the two questions.
+  it('files a problem about itself, in its room, and opens the job', async () => {
+    mock_takePhoto.mockResolvedValue('blob:x');
+    mock_compressAndUpload.mockResolvedValue({ path: 'h1/p.jpg', error: null });
+    mock_createSnag.mockResolvedValue({ id: 'new', room: 'Kitchen' });
     const result = await open({ name: 'Heat pump', room: 'Kitchen' });
-
-    await TestRenderer.act(async () => { pressable(result, 'Report a problem').props.onPress(); });
-    expect(mock_createSnag).not.toHaveBeenCalled();
-
-    await TestRenderer.act(async () => { await pressable(result, 'Send report').props.onPress(); });
+    await TestRenderer.act(async () => { await pressable(result, 'Report a problem').props.onPress(); });
     expect(mock_createSnag).toHaveBeenCalledWith({
-      propertyId: 'p', room: 'Kitchen', description: 'Leaking', photoPaths: ['h1/p.jpg'], thingId: 't1',
+      propertyId: 'p', room: 'Kitchen', description: null, photoPaths: ['h1/p.jpg'], thingId: 't1',
     });
-    expect(mock_showToast).toHaveBeenCalledWith('Added to Snag', expect.objectContaining({ label: 'Open' }));
+    await TestRenderer.act(async () => { await pressable(result, 'Done').props.onPress(); });
+    expect(mock_navigate).toHaveBeenCalledWith('Job', { snagId: 'new' });
+  });
+
+  it('lists what needs doing about it, and nothing about anything else', async () => {
+    const todo = (id: string, description: string, on: string) => ({
+      id, kind: 'issue', description, room: 'Kitchen', status: 'open', photoPaths: [], parts: [], bought: [],
+      linkedThings: [{ id: on, name: 'Heat pump', kind: 'appliance' }],
+    });
+    mock_getSnags.mockResolvedValue([todo('j1', 'Rattles', 't1'), todo('j2', 'Leaks', 't2')]);
+    const result = await open({ name: 'Heat pump' });
+    await TestRenderer.act(async () => { pressable(result, 'Rattles').props.onPress(); });
+    expect(mock_navigate).toHaveBeenCalledWith('Job', { snagId: 'j1' });
+    expect(pressable(result, 'Leaks')).toBeUndefined();
   });
 });
 
@@ -687,7 +685,7 @@ describe('the cart beside what it takes', () => {
   // about this thing carrying the item — and asks first, so a second press or
   // the other phone never puts one cartridge on the trip sheet twice.
   const onList = (over: Partial<any> = {}): any => ({
-    id: 's9', status: 'doing', thingId: null, linkedThings: [{ id: 't1' }],
+    id: 's9', status: 'doing', thingId: null, photoPaths: [], linkedThings: [{ id: 't1' }],
     parts: ['RFC-24'], bought: [], ...over,
   });
 
